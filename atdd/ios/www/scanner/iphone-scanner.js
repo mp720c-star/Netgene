@@ -363,7 +363,7 @@ async function readVehicle() {
         log("MIL looks on but Mode 03/07 returned no codes.");
       }
     } else {
-      log("Tap Clear engine / brake lights to send Mode 04 (and ABS clear if a module answered).");
+      log("Tap Clear engine / brake / traction to send Mode 04 (and ABS / traction clear if a module answered).");
     }
   });
 }
@@ -394,7 +394,7 @@ async function probeAbsOnly() {
       log(
         "ABS codes clear targets: " +
           report.chassisCodes.join(", ") +
-          ". Tap Clear engine / brake lights."
+          ". Tap Clear engine / brake / traction."
       );
     } else if (hits.length) {
       log("ABS/EBCM answered but returned no C-codes. Clear can still try module erase.");
@@ -411,7 +411,7 @@ function confirmClear() {
   if (!dialog || typeof dialog.showModal !== "function" || !confirmBtn) {
     return Promise.resolve(
       window.confirm(
-        "Clear engine (Mode 04) and try ABS/brake module clear on " +
+        "Clear engine (Mode 04) and try ABS / brake / traction module clear on " +
           primaryVehicleLabel() +
           "? Park, key on, engine off."
       )
@@ -463,7 +463,7 @@ async function clearVehicle() {
     log(
       "Clear for " +
         primaryVehicleLabel() +
-        " — engine Mode 04, then ABS clear via " +
+        " — engine Mode 04, then ABS / brake / traction clear via " +
         profile.label +
         "."
     );
@@ -513,9 +513,9 @@ async function clearVehicle() {
         ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
         : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
     log(
-      "Clearing ABS/EBCM via " +
+      "Clearing ABS / EBCM / traction via " +
         profile.label +
-        " — J1850 + CAN, read-before-clear, multiple erase forms (beyond FIXD app)."
+        " — J1850 + CAN, read-before-clear, multiple erase forms (beyond FIXD app). Targets brake, ABS, Stabilitrak, and Traction Control Off warnings."
     );
     let absCleared = 0;
     for (const command of setup) await sendOptional(scanner, command, 2000);
@@ -616,7 +616,7 @@ function wireScannerUi() {
     "Read codes is emissions (Mode 03/07/0A). Probe ABS / EBCM and Clear run J1850 VPW + CAN EBCM on FIXD — beyond the FIXD app. No simulated data."
   );
   setText(connect, "Connect");
-  if (clear) setText(clear, "Clear engine / brake lights");
+  if (clear) setText(clear, "Clear engine / brake / traction");
   if (probeAbsBtn) setText(probeAbsBtn, "Probe ABS / EBCM");
   if (scanAll) scanAll.hidden = false;
   const demoBtn = el("btnBtDemo");

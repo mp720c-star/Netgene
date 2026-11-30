@@ -119,7 +119,7 @@
     if (!dialog || typeof dialog.showModal !== "function") {
       return Promise.resolve(
         window.confirm(
-          "Clear engine (Mode 04) and try ABS/brake module clear on " +
+          "Clear engine (Mode 04) and try ABS / brake / traction module clear on " +
             primaryVehicleLabel() +
             "? Park, key on, engine off."
         )
@@ -456,7 +456,7 @@
         "No engine codes returned. If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear (ATDD uses J1850 + CAN on FIXD)."
       );
     } else {
-      log("Tap Clear engine / brake lights to send Mode 04 (and ABS clear if a module answered).");
+      log("Tap Clear engine / brake / traction to send Mode 04 (and ABS / traction clear if a module answered).");
     }
   }
 
@@ -571,7 +571,7 @@
       log(
         "ABS codes clear targets: " +
           report.chassisCodes.join(", ") +
-          ". Tap Clear engine / brake lights."
+          ". Tap Clear engine / brake / traction."
       );
       const api = global.ATDDScanReadout;
       if (api) {
@@ -601,7 +601,7 @@
     log(
       "Clear for " +
         primaryVehicleLabel() +
-        " — engine Mode 04, then ABS clear via " +
+        " — engine Mode 04, then ABS / brake / traction clear via " +
         profile.label +
         "."
     );
@@ -652,9 +652,9 @@
           ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
           : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
       log(
-        "Clearing ABS/EBCM via " +
+        "Clearing ABS / EBCM / traction via " +
           profile.label +
-          " — J1850 + CAN, read-before-clear, multiple erase forms (beyond FIXD app)."
+          " — J1850 + CAN, read-before-clear, multiple erase forms (beyond FIXD app). Targets brake, ABS, Stabilitrak, and Traction Control Off warnings."
       );
       for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
       outer: for (const protocol of protocols) {

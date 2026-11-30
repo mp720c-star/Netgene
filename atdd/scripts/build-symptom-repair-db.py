@@ -3370,8 +3370,8 @@ add(dict(
     system="brakes",
     title="Service Stabilitrak / traction control message or lamp",
     symptom="The DIC shows Service Stabilitrak, traction control is disabled, or the stability / traction lamp stays on after the bulb check. The amber ABS lamp may or may not be on.",
-    means="Stability and traction systems need the EBCM, wheel-speed sensors, steering-angle / yaw inputs where equipped, and clean serial data. A single bad wheel-speed signal or a U-code to the EBCM is a common driveway find — prove sensors and power before replacing the module.",
-    keywords=["Stabilitrak", "traction control", "stability light", "Service Stabilitrak", "TCS"],
+    means="Stability and traction systems need the EBCM, wheel-speed sensors, steering-angle / yaw inputs where equipped, and clean serial data. A single bad wheel-speed signal or a U-code to the EBCM is a common driveway find - prove sensors and power before replacing the module.",
+    keywords=["Stabilitrak", "traction control", "stability light", "Service Stabilitrak", "TCS", "traction control off"],
     tier="generated-general",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE, "With stability / traction disabled, leave more following distance on slick roads."],
@@ -3381,7 +3381,7 @@ add(dict(
     related_jobs=["brakes"],
     causes=[
         C("Wheel-speed or ABS code shared with the stability system", "high", [
-            scan_codes("Read ABS / EBCM. Stabilitrak messages often share C0035–C0050 wheel-speed families with the ABS lamp."),
+            scan_codes("Read ABS / EBCM. Stabilitrak messages often share C0035-C0050 wheel-speed families with the ABS lamp."),
             T("Live wheel-speed PIDs at a walking pace in a safe area",
               "A corner that disagrees with the others will disable traction / stability even if base brakes feel fine.",
               "All four speeds track together",
@@ -3401,6 +3401,56 @@ add(dict(
               "No steering-angle or yaw code; calibration is current per the manual",
               "A steering-angle or yaw code after recent steering or alignment work"),
         ], "Perform the manual's sensor calibration with a capable scan tool. Do not replace the EBCM for a calibration-only code."),
+    ],
+))
+
+add(dict(
+    id="brk-traction-off",
+    system="brakes",
+    title="Traction Control Off warning on the dash",
+    symptom="The cluster or DIC shows Traction Control Off, Traction Off, or a traction lamp that stays on after the bulb check. You did not press a Traction Control Off button, or the message returns after you turn traction back on.",
+    means="On many GM light trucks the EBCM turns traction off when it cannot trust a wheel-speed signal, yaw/steering input, or its own power. That is different from you pressing the Traction Off switch. Clear and power-down only help after the fault is gone - otherwise the warning returns on the next drive.",
+    keywords=[
+        "traction control off",
+        "traction off",
+        "TCS off",
+        "traction warning",
+        "dash traction",
+        "traction lamp",
+        "Stabilitrak off",
+    ],
+    tier="generated-general",
+    sources=["ftc_basics"],
+    safety=[SAFE_BRAKE, "With traction disabled, leave more following distance on slick roads and avoid hard throttle on loose surfaces."],
+    difficulty="moderate",
+    time="30-90 minutes to scan and inspect; clear + power-down is shorter once the fault is fixed",
+    tools=["Scan tool with ABS / chassis", "Flashlight", "Multimeter", "Key"],
+    related_dtcs=["C0035", "C0040", "C0045", "C0050", "C0561", "U0121"],
+    related_jobs=["brakes"],
+    causes=[
+        C("Driver Traction Off switch latched, or a sticky switch that keeps traction disabled", "high", [
+            T("Eyes on the Traction Control / Stabilitrak button and the dash message after a key cycle",
+              "Press the switch once to re-enable if the owner's manual says a lamp means you turned it off. Note whether the message returns by itself.",
+              "Traction re-enables and the warning stays off through a key cycle",
+              "The warning returns with no button press, or the switch feels stuck"),
+        ], "Re-enable traction with the switch. If the message returns alone, treat it as an EBCM fault and scan ABS next - do not keep toggling the button."),
+        C("EBCM / wheel-speed fault forcing Traction Control Off", "high", [
+            scan_codes("Read ABS / EBCM. Traction Control Off with no button press almost always shares C-codes or U0121 with ABS / Stabilitrak."),
+            T("Live wheel-speed PIDs at a walking pace in a safe area",
+              "One dead or noisy corner will disable traction even when base brakes feel fine.",
+              "All four speeds track together",
+              "One corner stays at zero or drops out"),
+            wiggle_harness("the suspect wheel-speed sensor lead at the knuckle"),
+        ], [
+            "Repair the sensor, ring, harness, fuse, or ground the codes name.",
+            "Then use Clear engine / brake / traction lights, key off, open the driver door, wait 60 seconds, and drive above about 10 mph so the EBCM can drop Traction Control Off.",
+        ]),
+        C("Cleared codes but Traction Control Off still displayed", "medium", [
+            T("After a clear accept: key off, remove the key, open and close the driver door, wait at least 60 seconds, then key on and drive above about 10 mph",
+              "Same EBCM power-down / self-test path used for ABS and Stabilitrak lamps. Traction Off can stick until that finishes.",
+              "Warning goes out after the wait and short drive, and a rescan stays clear",
+              "Warning stays on and the same C- or U-codes return - the fault is still present"),
+        ], "Finish the power-down and drive self-test before replacing parts. If codes return, fix that circuit; clearing alone will not keep Traction Control Off off."),
     ],
 ))
 

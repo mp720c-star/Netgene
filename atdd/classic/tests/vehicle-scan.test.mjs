@@ -98,7 +98,7 @@ assert.equal(missed.items.length, 0);
 const html = fs.readFileSync(path.join(classic, "index.html"), "utf8");
 assert.match(html, /id="btnBtClearVehicle"/);
 assert.match(html, /id="clearCodesDialog"/);
-assert.match(html, /Clear engine \/ brake lights/);
+assert.match(html, /Clear engine \/ brake \/ traction/);
 assert.match(html, /Probe ABS \/ EBCM/);
 assert.match(html, /src="\.\/obdVehicleScan\.js"/);
 assert.match(html, /id="btnClearCodes"/);
@@ -158,7 +158,7 @@ assert.equal(scan.clearAccepted("NO DATA\r>"), false);
 assert.equal(scan.replyLooksLikeAbs("6C F1 29 59 01 72 17\r>"), true);
 assert.equal(scan.absCodeBadge("C0035"), "ABS");
 assert.equal(scan.absCodeBadge("U0121"), "ABS link");
-assert.match(scan.postClearBrakeLampHint(), /60s|10 mph/i);
+assert.match(scan.postClearBrakeLampHint(), /60s|10 mph|Traction Control Off|Stabilitrak/i);
 assert.ok(scan.MODULE_READS_SAFE.every((step) => step.command !== "1902FF"));
 assert.ok(!scan.MODULE_READS_SAFE.some((step) => step.command === "1003"));
 

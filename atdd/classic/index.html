@@ -57,7 +57,7 @@
             <button class="secondary" id="btnBtScanAll">Scan any BLE device</button>
             <button class="secondary" id="btnBtReadCodes" disabled>Read codes</button>
             <button class="secondary" id="btnBtProbeAbs" disabled>Probe ABS / EBCM</button>
-            <button class="warn" id="btnBtClearVehicle" disabled>Clear engine / brake lights</button>
+            <button class="warn" id="btnBtClearVehicle" disabled>Clear engine / brake / traction</button>
             <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
           </div>
           <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
@@ -339,12 +339,12 @@
 
   <dialog id="clearCodesDialog" class="confirm-dialog" aria-labelledby="clearCodesDialogTitle">
     <form method="dialog" id="clearCodesForm">
-      <h2 id="clearCodesDialogTitle">Clear engine and brake / ABS lights?</h2>
-      <p>This sends Mode 04 (standard OBD clear) and a clear-all request to each module that answered the last scan, including the ABS/chassis computer when it answered. The check-engine and ABS lights go off only if the vehicle accepts those clears. Park, switch the key on, and leave the engine off.</p>
+      <h2 id="clearCodesDialogTitle">Clear engine, brake / ABS, and traction lights?</h2>
+      <p>This sends Mode 04 (standard OBD clear) and a clear-all request to each module that answered the last scan, including the ABS/EBCM when it answered. Check-engine, brake, ABS, Stabilitrak, and Traction Control Off warnings go off only if the vehicle accepts those clears — then key off, open the driver door, wait 60s, and drive above 10 mph. Park, switch the key on, and leave the engine off.</p>
       <p class="small">New scan does not clear codes. Permanent codes (Mode 0A) and OEM-locked ABS faults may remain. No codes are added if a module does not answer.</p>
       <div class="row dialog-actions">
         <button type="button" class="secondary" id="btnClearVehicleCancel">Cancel</button>
-        <button type="submit" class="warn" id="btnClearVehicleConfirm" value="confirm">Clear engine / brake lights</button>
+        <button type="submit" class="warn" id="btnClearVehicleConfirm" value="confirm">Clear engine / brake / traction</button>
       </div>
     </form>
   </dialog>

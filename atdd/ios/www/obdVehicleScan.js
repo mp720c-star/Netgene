@@ -207,8 +207,9 @@
 
   function postClearBrakeLampHint() {
     return (
-      "After ABS clear accept: key off, remove key, open/close the driver door, wait 60s, " +
-      "then key on and drive above 10 mph so the EBCM self-test can drop the brake / ABS lamp."
+      "After ABS / traction clear accept: key off, remove key, open/close the driver door, wait 60s, " +
+      "then key on and drive above 10 mph so the EBCM self-test can drop brake, ABS, Stabilitrak, " +
+      "and Traction Control Off warnings."
     );
   }
 
