@@ -1,6 +1,10 @@
 name: atdd-ios-testflight
 
 on:
+  # One-shot: upload FIXD-beyond-app ABS clear (J1850 + CAN) to TestFlight, then remove this push trigger.
+  push:
+    branches:
+      - cursor/atdd-chassis-adapter-connect-0b63
   workflow_dispatch:
     inputs:
       upload:
