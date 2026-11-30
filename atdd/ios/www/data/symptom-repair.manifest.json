@@ -1,10 +1,10 @@
 {
   "file": "symptom-repair-db.js",
-  "sha256": "d48dd02bb43a68d6daaff0a2184d74b9135f05d217b3aed85a8f360cac21643b",
-  "entry_count": 212,
+  "sha256": "6bb28bc2c12fc9aee6674fd480a5df4cfb4f7c61674cf8a1c43074a4f1d48540",
+  "entry_count": 217,
   "by_system": {
     "body_srs": 6,
-    "brakes": 12,
+    "brakes": 17,
     "cooling": 12,
     "drivetrain": 8,
     "electrical": 10,
@@ -29,8 +29,8 @@
     "transmission_manual": 6
   },
   "by_tier": {
-    "cited": 82,
-    "generated-general": 130
+    "cited": 85,
+    "generated-general": 132
   },
   "sources": [
     {
