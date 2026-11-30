@@ -1,7 +1,7 @@
 {
   "file": "symptom-repair-db.js",
-  "sha256": "931c0da30698b535ea502aab910a6f04cff8f2461ff022054ea9e9daf39e3e37",
-  "entry_count": 218,
+  "sha256": "4bd5de4e32cdc1eb6885c4ac3d5293c34e7a150efb526b02fa2a06d421578dcb",
+  "entry_count": 219,
   "by_system": {
     "body_srs": 6,
     "brakes": 18,
@@ -13,7 +13,7 @@
     "four_wd": 6,
     "fuel": 10,
     "hvac": 8,
-    "ignition": 8,
+    "ignition": 9,
     "leaks": 8,
     "misfire": 8,
     "noises_vibrations": 14,
@@ -30,7 +30,7 @@
   },
   "by_tier": {
     "cited": 85,
-    "generated-general": 133
+    "generated-general": 134
   },
   "sources": [
     {
