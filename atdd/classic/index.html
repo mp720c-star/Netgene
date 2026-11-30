@@ -28,7 +28,7 @@
         <section class="card hero compact" id="scanIntro">
           <p class="sub">Connect a scanner or enter a code, then diagnose. Repair steps open on Results.</p>
           <ol class="flow-steps" aria-label="Scan flow">
-            <li><strong>Connect</strong> or type a code</li>
+            <li><strong>Connect</strong> (with Read codes) or type a code</li>
             <li><strong>Diagnose</strong></li>
             <li>Read the <strong>Results</strong></li>
           </ol>
@@ -40,7 +40,6 @@
         </section>
 
         <div class="row scan-actions" aria-label="Scan actions">
-          <button class="warn" id="btnBluetoothTop" title="Connect scanner over Bluetooth">Connect</button>
           <button class="warn" id="btnRunDiagnosisTop">Diagnose</button>
           <button id="btnRebuildTop">Code</button>
           <button id="btnLookupTop">Listen</button>
@@ -48,12 +47,29 @@
           <button class="secondary" id="btnGuidesTop" data-open-hub="scanners" title="Open how-to guides">Guides</button>
         </div>
 
+        <section class="card" id="bluetoothCard">
+          <h2>Bluetooth · OBD-II Scanner</h2>
+          <p class="lead">Pair an ELM327-style BLE reader. ABS / brake clear uses a chassis-capable adapter (OBDLink MX+/CX or Vgate iCar Pro). Only codes the vehicle returns are listed.</p>
+          <p class="small" id="btSupport">Checking Bluetooth…</p>
+          <div class="status-banner warn" id="btIphoneGate" hidden></div>
+          <div class="row secondary-actions">
+            <button class="warn" id="btnBtConnect">Connect</button>
+            <button class="secondary" id="btnBtScanAll">Scan any BLE device</button>
+            <button class="secondary" id="btnBtReadCodes" disabled>Read codes</button>
+            <button class="secondary" id="btnBtProbeAbs" disabled>Probe ABS / EBCM</button>
+            <button class="warn" id="btnBtClearVehicle" disabled>Clear engine / brake lights</button>
+            <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
+          </div>
+          <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
+          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Probe ABS / EBCM</strong> and <strong>Clear</strong> use the chassis adapter path (CAN SP6/SP7, ISO-TP headers). FIXD stays emissions-only for ABS. Protocol claim <code>UNVERIFIED</code>.</p>
+        </section>
+
         <section class="card primary-card" id="lookupCard">
           <h2>Scan</h2>
 
           <div class="scan-step" id="codeStep">
             <h3>1. Code</h3>
-            <p class="small">Type what the scanner showed, tap an example, or use <strong>Connect</strong> to read live codes.</p>
+            <p class="small">Type what the scanner showed, tap an example, or use <strong>Connect</strong> above with Read codes for live codes.</p>
             <label for="codes">Scanner code</label>
             <textarea id="codes" placeholder="P0300" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea>
             <div class="chip-row" id="exampleCodes" aria-label="Example codes">
@@ -124,27 +140,6 @@
             <label for="notes">Notes</label>
             <textarea id="notes" placeholder="Stalls warm, fuel smell, battery light on."></textarea>
           </details>
-        </section>
-
-        <section class="card" id="bluetoothCard" hidden>
-          <h2>Bluetooth · OBD-II Scanner</h2>
-          <p class="lead">Pair any Bluetooth ELM327-style reader. Only codes the vehicle returns are listed.</p>
-          <p class="small" id="btSupport">Checking Bluetooth…</p>
-          <div class="status-banner warn" id="btIphoneGate" hidden></div>
-          <div class="row secondary-actions">
-            <button class="warn" id="btnBtConnect">Connect OBD-II Scanner</button>
-            <button class="secondary" id="btnBtScanAll">Scan any BLE device</button>
-            <button class="secondary" id="btnBtReadCodes" disabled>Read codes</button>
-            <button class="secondary" id="btnBtProbeAbs" disabled>Probe ABS / EBCM</button>
-            <button class="warn" id="btnBtClearVehicle" disabled>Clear engine / brake lights</button>
-            <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
-          </div>
-          <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
-          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is a short emissions scan only (Mode 03/07/0A) so the truck stays quiet. <strong>Probe ABS / EBCM</strong> turns FIXD into an EBCM path: CAN SP6/SP7, soft then CRA headers, ABS C-codes listed clearly. <strong>Clear engine / brake lights</strong> sends Mode 04 plus ABS module clear on those headers. Protocol claim <code>UNVERIFIED</code>.</p>
-          <div class="row mt-8">
-            <button type="button" class="secondary" data-open-hub="scanners">Scanner how-to</button>
-            <button type="button" class="secondary" data-open-hub="abs_chassis">ABS how-to</button>
-          </div>
         </section>
 
         <section class="card" id="scanReadoutCard" hidden>

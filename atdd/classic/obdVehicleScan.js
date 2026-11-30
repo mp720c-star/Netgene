@@ -93,6 +93,55 @@
     { command: "ATSP0", label: "adapter auto protocol" }
   ]);
 
+  // Chassis-capable adapters (OBDLink STN, Vgate iCar, generic ELM that honors
+  // ATCAF0 + CRA/flow-control). Same protocol pins; richer ISO-TP setup.
+  var CHASSIS_EBCM_PROTOCOLS = Object.freeze([
+    { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)" },
+    { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)" },
+    { command: "ATSP0", label: "adapter auto protocol" }
+  ]);
+
+  var CHASSIS_EBCM_SETUP = Object.freeze(["ATH1", "ATAL", "ATCAF0"]);
+  var FIXD_EBCM_SETUP = Object.freeze(["ATH1", "ATAL"]);
+
+  /**
+   * Classify the connected dongle for ABS/EBCM reachability.
+   * FIXD-class stays emissions-safe (soft headers first). Chassis-capable and
+   * generic ELM use CRA/flow-control first so ABS clear can reach the module.
+   */
+  function classifyAdapter(deviceName, identityText) {
+    var blob = (String(deviceName || "") + " " + String(identityText || "")).toUpperCase();
+    if (/OBDLINK|STN[0-9]|VGATE|ICAR\b|VLINKER|LELINK|KIWI|CARISTA|BIAFAO|KONNWEI/.test(blob)) {
+      return Object.freeze({
+        id: "chassis",
+        label: "chassis-capable (OBDLink / Vgate / STN)",
+        absCapable: true
+      });
+    }
+    if (/\bFIXD\b/.test(blob)) {
+      return Object.freeze({
+        id: "fixd",
+        label: "FIXD-class (emissions)",
+        absCapable: false
+      });
+    }
+    return Object.freeze({
+      id: "generic",
+      label: "generic ELM-class",
+      absCapable: true
+    });
+  }
+
+  function ebcmProtocolsFor(profile) {
+    if (profile && profile.id === "fixd") return FIXD_EBCM_PROTOCOLS;
+    return CHASSIS_EBCM_PROTOCOLS;
+  }
+
+  function ebcmSetupFor(profile) {
+    if (profile && profile.id === "fixd") return FIXD_EBCM_SETUP;
+    return CHASSIS_EBCM_SETUP;
+  }
+
   // ABS/chassis candidates first so a slow FIXD-class adapter still reaches them
   // before a long silent powertrain/29-bit sweep.
   function allProbeNodes() {
@@ -454,12 +503,13 @@
     return commands;
   }
 
-  // Header attempts for one ABS/EBCM node: soft first, then CRA/flow-control.
-  function ebcmHeaderAttempts(node) {
-    return [
-      { label: "soft ATSH", commands: adapterHeaderSoft(node) },
-      { label: "CRA + flow-control", commands: adapterHeader(node) }
-    ];
+  // Header attempts for one ABS/EBCM node.
+  // FIXD: soft first (many FIXD firmwares reject CRA). Chassis/generic: CRA first.
+  function ebcmHeaderAttempts(node, profile) {
+    var soft = { label: "soft ATSH", commands: adapterHeaderSoft(node) };
+    var cra = { label: "CRA + flow-control", commands: adapterHeader(node) };
+    if (profile && profile.id === "fixd") return [soft, cra];
+    return [cra, soft];
   }
 
   function clearAccepted(reply) {
@@ -514,6 +564,12 @@
     GM_CANDIDATE_NODES: GM_CANDIDATE_NODES,
     SIERRA_ABS_PROBE_NODES: SIERRA_ABS_PROBE_NODES,
     FIXD_EBCM_PROTOCOLS: FIXD_EBCM_PROTOCOLS,
+    CHASSIS_EBCM_PROTOCOLS: CHASSIS_EBCM_PROTOCOLS,
+    CHASSIS_EBCM_SETUP: CHASSIS_EBCM_SETUP,
+    FIXD_EBCM_SETUP: FIXD_EBCM_SETUP,
+    classifyAdapter: classifyAdapter,
+    ebcmProtocolsFor: ebcmProtocolsFor,
+    ebcmSetupFor: ebcmSetupFor,
     MODULE_READS: MODULE_READS,
     MODULE_READS_SAFE: MODULE_READS_SAFE,
     RESTORE_HEADER: RESTORE_HEADER,

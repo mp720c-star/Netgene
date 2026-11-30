@@ -119,7 +119,20 @@ assert.ok(scan.SIERRA_ABS_PROBE_NODES.length <= 6);
 assert.ok(scan.SIERRA_ABS_PROBE_NODES.some((node) => node.request === "18DA28F1"));
 assert.ok(scan.FIXD_EBCM_PROTOCOLS.some((step) => step.command === "ATSP6"));
 assert.ok(scan.FIXD_EBCM_PROTOCOLS.some((step) => step.command === "ATSP7"));
-assert.deepEqual(list(scan.ebcmHeaderAttempts({ request: "241", response: "641" })[0].commands), ["ATSH241"]);
+assert.ok(scan.CHASSIS_EBCM_PROTOCOLS.some((step) => step.command === "ATSP6"));
+assert.deepEqual(list(scan.CHASSIS_EBCM_SETUP), ["ATH1", "ATAL", "ATCAF0"]);
+assert.equal(scan.classifyAdapter("OBDLink CX", "STN2120").id, "chassis");
+assert.equal(scan.classifyAdapter("Vgate iCar Pro", "").id, "chassis");
+assert.equal(scan.classifyAdapter("FIXD", "ELM327").id, "fixd");
+assert.equal(scan.classifyAdapter("FIXD", "ELM327").absCapable, false);
+assert.equal(scan.classifyAdapter("VEEPEAK", "ELM327 v1.5").id, "generic");
+assert.deepEqual(list(scan.ebcmHeaderAttempts({ request: "241", response: "641" }, { id: "fixd" })[0].commands), ["ATSH241"]);
+assert.deepEqual(
+  list(scan.ebcmHeaderAttempts({ request: "241", response: "641" }, { id: "chassis" })[0].commands),
+  ["ATSH241", "ATCRA641", "ATFCSH241", "ATFCSD300000", "ATFCSM1"]
+);
+assert.deepEqual(list(scan.ebcmSetupFor({ id: "chassis" })), ["ATH1", "ATAL", "ATCAF0"]);
+assert.deepEqual(list(scan.ebcmSetupFor({ id: "fixd" })), ["ATH1", "ATAL"]);
 assert.equal(scan.clearAccepted("54\r>"), true);
 assert.equal(scan.clearAccepted("NO DATA\r>"), false);
 assert.equal(scan.absCodeBadge("C0035"), "ABS");
@@ -132,8 +145,10 @@ assert.match(bluetooth, /CLEAR_MODULE/);
 assert.match(bluetooth, /acceptAllDevices:\s*true/);
 assert.match(bluetooth, /NAME_FILTERS/);
 assert.match(bluetooth, /SIERRA_ABS_PROBE_NODES|probeAbsShortLive/);
-assert.match(bluetooth, /FIXD_EBCM_PROTOCOLS|ATSP6/);
+assert.match(bluetooth, /FIXD_EBCM_PROTOCOLS|ATSP6|CHASSIS_EBCM|classifyAdapter|ebcmProtocolsFor/);
 assert.match(bluetooth, /MODULE_READS_SAFE/);
+assert.match(bluetooth, /absNeedsChassisAdapterMessage|chassis-capable adapter/);
+assert.doesNotMatch(bluetooth, /btnBluetoothTop/);
 assert.doesNotMatch(bluetooth, /allProbeNodes\(\)/);
 assert.doesNotMatch(bluetooth, /EXTENDED_SESSION/);
 
