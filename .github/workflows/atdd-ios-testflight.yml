@@ -1,6 +1,10 @@
 name: atdd-ios-testflight
 
 on:
+  # One-shot: upload Clear ECM/BCM + cam/crank relearn to TestFlight, then remove this push trigger.
+  push:
+    branches:
+      - cursor/atdd-ecm-bcm-relearn-b652
   workflow_dispatch:
     inputs:
       upload:
