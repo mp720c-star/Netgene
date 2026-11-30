@@ -1649,30 +1649,79 @@ add(dict(
 add(dict(
     id="ign-cam-crank-correlation",
     system="ignition",
-    title="Cam/crank correlation error, or a jumped timing chain or belt",
-    symptom="A hard start or no start, a rattle on cold start (chain), or a correlation code (P0016 family). The engine may have a jumped tooth after a low-oil event or a worn tensioner.",
-    means="The module sees the cam and crank in the wrong relationship. That can be a sensor, a slipped reluctor, or actually jumped timing. Do not assume it is only a sensor.",
-    keywords=["P0016", "timing chain", "correlation", "jumped time"],
+    title="Cam/crank correlation error (P0016–P0019) — make the relationship correct",
+    symptom="Check-engine light with P0016, P0017, P0018, or P0019 (crankshaft–camshaft position correlation), often with hard start, rough idle, or a cold-start rattle from the front cover. Clearing the code alone does not fix it — the PCM keeps setting it until cam and crank agree again.",
+    means=(
+        "The PCM compares cam and crank pulses. Correlation is only 'correct' when mechanical timing, oil-controlled phasers, and the sensors all agree. "
+        "No OBD clear or app command can force a wrong chain, belt, or stuck phaser to read right. Prove oil and VVT first, then sensors, then timing marks. "
+        "After a real repair, use Clear engine / brake / traction (Mode 04), then a short drive so monitors can confirm the relationship stays correct."
+    ),
+    keywords=[
+        "P0016", "P0017", "P0018", "P0019",
+        "cam crank correlation", "crankshaft camshaft correlation",
+        "timing chain", "jumped time", "VVT", "correlation code",
+    ],
     tier="generated-general",
     sources=[],
-    safety=[SAFE_RUNNING, "On an interference engine, a jumped belt or chain can bend valves. Stop cranking once you suspect jumped time."],
+    safety=[
+        SAFE_RUNNING,
+        "On an interference engine, a jumped belt or chain can bend valves. Stop cranking once you suspect jumped time.",
+        "Do not keep clearing P0016-family codes and driving — if timing is off, valves and pistons can meet.",
+    ],
     difficulty="advanced",
-    related_dtcs=["P0016", "P0011", "P0014", "P0335"],
+    time="30-90 minutes for oil/solenoid/sensor checks; front-cover timing work is a longer job",
+    tools=["Scan tool (Mode 03/07 and live cam/crank or VVT data if offered)", "Flashlight", "Multimeter", "Oil drain tools if changing oil"],
+    related_dtcs=["P0016", "P0017", "P0018", "P0019", "P0011", "P0014", "P0335", "P0340"],
+    related_jobs=["spark_plugs"],
     causes=[
-        C("Failed cam or crank sensor giving a false correlation error", "medium", [
-            connector_tug("the cam and crank sensors"),
-            T("Scan tool correlation PIDs and the manual's sensor tests",
-              "Check power, ground, and the tone-wheel for damage before tearing the front cover off.",
-              "Sensors and the reluctor are sound, and the code was caused by a connector or a failed sensor",
-              "The sensors are good and the mechanical timing is still wrong"),
-        ], "Replace a failed sensor or repair the connector. Recheck the code."),
-        C("Jumped or stretched chain or belt, or a failed tensioner", "high", [
-            T("The service-manual timing-mark procedure, or a scope correlation if you have one",
-              "Set the engine to the manual's marks and compare cam and crank. Listen for a cold-start rattle from the chain area.",
-              "Marks line up and correlation is in the manual's range",
-              "Marks do not line up, or the chain is slack",
+        C("Wrong oil level, dirty oil, or a stuck VVT / oil-control solenoid (most common DIY fix before a chain job)", "high", [
+            fluid_level("Engine oil", "On level ground, read the dipstick cold or as the manual requires. Low or sludge-thick oil starves VVT and fakes a jumped chain."),
+            scan_codes("Note P0016-P0019 plus any P0010/P0011/P0013/P0014 VVT codes. Companion VVT codes point at oil or the solenoid first."),
+            T("Bank VVT / oil-control solenoid: unplug, inspect, and clean or replace the screen as the service manual allows",
+              "A caked screen or stuck solenoid holds the phaser off the base position and sets correlation even with a good chain.",
+              "Oil is at the mark with the specified grade; the solenoid screen is clean and the coil circuit tests good",
+              "Oil is low/sludgy, the screen is packed, or the solenoid fails the manual's resistance / command test",
               MANUAL),
-        ], "Repair the chain or belt, guides, and tensioner as a set if the manual requires it. Check for bent valves on an interference engine before a hopeful restart."),
+        ], [
+            "Correct the oil level or change oil and filter with the viscosity the manual specifies.",
+            "Clean or replace the VVT solenoid. Clear codes, then idle and road-test. If P0016-family stays gone, correlation is correct again — no timing cover required.",
+        ]),
+        C("Cam or crank sensor, connector, or tone wheel giving a false correlation error", "medium", [
+            connector_tug("the camshaft and crankshaft position sensors"),
+            T("Scan-tool cam/crank or correlation PIDs plus the manual's sensor power/ground/signal checks",
+              "A half-seated cam sensor after a valve-cover job is a classic false P0016. Check the reluctor/tone wheel for damage before opening the front cover.",
+              "Sensors have clean power, ground, and signal; the tone wheel is intact; the code was a connector or failed sensor",
+              "Sensors and wiring are good and mechanical timing is still wrong",
+              MANUAL),
+        ], [
+            "Repair the connector or replace the failed CMP/CKP sensor.",
+            "Clear codes and verify. If this vehicle requires a crankshaft variation / CASE learn after CKP replacement, use a scan tool that supports that OEM procedure — a simple Mode 04 clear is not the same as a learn.",
+        ]),
+        C("Jumped, stretched, or mis-marked timing chain or belt (mechanical correlation actually wrong)", "high", [
+            T("Cold-start listen at the front cover, plus the service-manual timing-mark or locking-tool procedure",
+              "Set the engine to the manual's marks and compare cam and crank. A tooth off, a slack chain, or a belt past interval is real mis-correlation.",
+              "Marks line up and any scan-tool correlation reading is in the manual's range",
+              "Marks do not line up, the chain is slack, or the belt is overdue / broken",
+              MANUAL),
+            T("Interference-engine leak-down or compression check if the engine slammed silent or has been cranked while mistimed",
+              "Bent valves will keep correlation and misfire codes alive after a new chain if you assemble over damage.",
+              "Compression / leak-down is in the manual's range on every cylinder",
+              "One or more cylinders are flat — stop and address valvetrain damage before another timing kit",
+              MANUAL),
+        ], [
+            "Repair the chain or belt with the guides and tensioner the manual requires as a set. Recheck marks before the cover goes on.",
+            "Only after mechanical timing is proven: Clear engine / brake / traction (Mode 04), then a short drive. Correlation is 'set correct' when P0016-P0019 stay off and the engine runs clean.",
+        ]),
+        C("Code cleared but P0016-family returns — correlation never actually fixed", "medium", [
+            scan_codes("After Mode 04 clear: note whether P0016-P0019 return on the next start or first drive. Pending vs stored matters."),
+            T("Repeat oil, solenoid, and sensor checks before another clear",
+              "Clearing without a repair only turns the light off until the PCM compares cam and crank again.",
+              "After a real repair, codes stay clear through a heat cycle and a short drive",
+              "The same correlation code returns immediately — the relationship is still wrong"),
+        ], [
+            "Do not keep clearing. Fix the cause above, then clear once and verify.",
+            "Correlation is correct only when the code stays gone — the app cannot write a fake 'good' cam/crank relationship over bad timing.",
+        ]),
     ],
 ))
 
