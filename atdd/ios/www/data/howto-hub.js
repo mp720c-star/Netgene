@@ -100,6 +100,20 @@
             [
               { kind: "scroll", target: "bluetoothCard", label: "Clear codes control" }
             ]
+          ),
+          article(
+            "fixd-abs-capture",
+            "Capture FIXD app ABS traffic",
+            "FIXD ABS clear for ATDD needs a BLE capture of the official FIXD app talking ABS on your Sierra. Drop the export in atdd/fixd-capture/inbox/ and run the analyzer.",
+            [
+              "Install nRF Connect (or enable Android Bluetooth HCI snoop). Plug FIXD in; key on, engine off.",
+              "Start capturing ATT for the FIXD device, then in the official FIXD app open ABS / clear the brake light.",
+              "Export CSV (nRF) or Wireshark JSON. Copy into atdd/fixd-capture/inbox/.",
+              "Run: node fixd-capture/analyze-capture.mjs fixd-capture/inbox/YOURFILE — then send the written profile so ATDD can load the proprietary ABS writes."
+            ],
+            [
+              { kind: "scroll", target: "bluetoothCard", label: "Scanner card" }
+            ]
           )
         ]
       },
