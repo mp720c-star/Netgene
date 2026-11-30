@@ -30,7 +30,9 @@ const EXTRA_ADAPTER = new Set([
   "ATDPN",
   "ATL1",
   "ATH1",
+  "ATCAF0",
   "ATCAF1",
+  "ATAL",
   "ATAT1",
   "ATAR",
   "ATFCSM0",
@@ -38,6 +40,9 @@ const EXTRA_ADAPTER = new Set([
   "ATCP18",
   "ATSH7DF",
   "ATFCSD300000",
+  // FIXD / ELM class EBCM path: pin ISO-TP CAN when auto (ATSP0) never reaches ABS.
+  "ATSP6",
+  "ATSP7",
 ]);
 
 export function normalizeObdCommand(command) {

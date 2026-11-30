@@ -417,7 +417,7 @@
     if (api) api.showScanReadout({ ok: true, codes: report.uniqueCodes, reply, report });
     if (!report.uniqueCodes.length) {
       log(
-        "No engine codes returned. If the brake / ABS light is on, tap Probe ABS (short), then Clear. FIXD often cannot reach Sierra EBCM."
+        "No engine codes returned. If the brake / ABS light is on, tap Probe ABS / EBCM (FIXD SP6/SP7 path), then Clear."
       );
     } else {
       log("Tap Clear engine / brake lights to send Mode 04 (and ABS clear if a module answered).");
@@ -432,38 +432,78 @@
       return;
     }
     const nodes = scan.SIERRA_ABS_PROBE_NODES || scan.GM_CANDIDATE_NODES || [];
+    const protocols = scan.FIXD_EBCM_PROTOCOLS || [{ command: "ATSP0", label: "adapter auto protocol" }];
     const sections = [];
     const answered = [];
+    const seenAnswer = new Set();
     log(
-      "Short ABS probe for " +
+      "FIXD EBCM path for " +
         primaryVehicleLabel() +
-        " (" +
+        " — " +
+        protocols.length +
+        " protocols × " +
         nodes.length +
-        " candidates, soft headers, no extended session)."
+        " ABS candidates (soft then CRA headers, no extended session)."
     );
     await sendOptional("ATH1", 800);
-    for (let index = 0; index < nodes.length; index++) {
-      const node = nodes[index];
-      log("ABS candidate " + (node.label || node.request) + " (" + (index + 1) + " of " + nodes.length + ").");
-      const soft = typeof scan.adapterHeaderSoft === "function" ? scan.adapterHeaderSoft(node) : ["ATSH" + node.request];
-      for (const command of soft) await sendOptional(command, 400);
-      const steps = scan.MODULE_READS_SAFE || [
-        { command: "03", timeoutMs: 2500, label: "stored codes" },
-        { command: "07", timeoutMs: 2500, label: "pending codes" },
-      ];
-      let nodeAnswered = false;
-      for (const step of steps) {
-        const reply = await sendOptional(step.command, Math.min(step.timeoutMs || 2500, 2500));
-        if (reply) {
-          sections.push({ label: (node.label || node.request) + " " + step.label, raw: reply });
-          log((node.label || node.request) + " " + step.label + ": " + reply);
+    await sendOptional("ATAL", 400);
+    for (let p = 0; p < protocols.length; p++) {
+      const protocol = protocols[p];
+      log("Protocol " + protocol.command + " (" + protocol.label + ").");
+      await sendOptional(protocol.command, 1200);
+      for (let index = 0; index < nodes.length; index++) {
+        const node = nodes[index];
+        const attempts =
+          typeof scan.ebcmHeaderAttempts === "function"
+            ? scan.ebcmHeaderAttempts(node)
+            : [{ label: "soft ATSH", commands: ["ATSH" + node.request] }];
+        let nodeAnswered = false;
+        for (const attempt of attempts) {
+          log(
+            "ABS/EBCM " +
+              (node.label || node.request) +
+              " via " +
+              attempt.label +
+              " (" +
+              (index + 1) +
+              "/" +
+              nodes.length +
+              ")."
+          );
+          for (const command of attempt.commands || []) await sendOptional(command, 400);
+          const steps = scan.MODULE_READS_SAFE || [
+            { command: "03", timeoutMs: 2500, label: "stored codes" },
+            { command: "07", timeoutMs: 2500, label: "pending codes" },
+          ];
+          for (const step of steps) {
+            const reply = await sendOptional(step.command, Math.min(step.timeoutMs || 2500, 2500));
+            if (reply) {
+              sections.push({
+                label: protocol.command + " " + (node.label || node.request) + " " + step.label,
+                raw: reply,
+              });
+              log((node.label || node.request) + " " + step.label + ": " + reply);
+            }
+            if (scan.replyHasVehicleData(reply)) nodeAnswered = true;
+          }
+          if (nodeAnswered) break;
         }
-        if (scan.replyHasVehicleData(reply)) nodeAnswered = true;
+        if (nodeAnswered) {
+          const key = String(node.request || "").toUpperCase();
+          if (!seenAnswer.has(key)) {
+            seenAnswer.add(key);
+            answered.push(node);
+          }
+        }
       }
-      if (nodeAnswered) answered.push(node);
+      if (answered.length) {
+        log("EBCM/ABS answered under " + protocol.command + " — skipping remaining protocols.");
+        break;
+      }
     }
     answeredNodes = answered;
     for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 350);
+    await sendOptional("ATH0", 400);
     const report = scan.buildReport(sections);
     if (report.uniqueCodes.length) {
       const field = byId("codes");
@@ -475,14 +515,27 @@
       applyCodesToScanner(merged);
     }
     if (report.chassisCodes && report.chassisCodes.length) {
-      log("ABS/chassis codes: " + report.chassisCodes.join(", ") + ". Tap Clear to try clearing them.");
+      log(
+        "ABS codes clear targets: " +
+          report.chassisCodes.join(", ") +
+          ". Tap Clear engine / brake lights to clear them through FIXD's EBCM path."
+      );
+      const api = global.ATDDScanReadout;
+      if (api) {
+        api.showScanReadout({
+          ok: true,
+          codes: report.uniqueCodes,
+          reply: sections.map((section) => section.raw).join("\n"),
+          report,
+        });
+      }
     } else if (answered.length) {
-      log("ABS candidates answered but returned no C-codes.");
+      log("ABS/EBCM answered on FIXD but returned no C-codes. Clear can still try module erase.");
     } else {
       log(
-        "No ABS/EBCM answer on FIXD for " +
+        "FIXD EBCM path got no ABS answer for " +
           primaryVehicleLabel() +
-          ". Brake light cannot be cleared through this adapter — need an EBCM-capable tool."
+          " after SP6/SP7/auto. Key on, engine off, then retry Probe ABS / EBCM. If still silent, this dongle firmware may filter chassis traffic."
       );
     }
   }
@@ -527,26 +580,63 @@
     }
     answeredNodes = nodes;
     let absCleared = 0;
+    const accept = scan && typeof scan.clearAccepted === "function"
+      ? scan.clearAccepted
+      : (reply) => {
+          const text = String(reply || "").toUpperCase();
+          return !!text.trim() && !/\bNO DATA\b|\b\?\b/.test(text) && (/\bOK\b|44|54/.test(text) || /[0-9A-F]/.test(text));
+        };
     if (scan && nodes.length) {
-      log("Trying brake / ABS module clear on " + nodes.length + " short-list candidates (soft headers only).");
+      const protocols = scan.FIXD_EBCM_PROTOCOLS || [{ command: "ATSP0", label: "adapter auto protocol" }];
+      log(
+        "Clearing ABS/EBCM through FIXD on " +
+          nodes.length +
+          " candidates across " +
+          protocols.length +
+          " protocols."
+      );
       await sendOptional("ATH1", 800);
-      for (const node of nodes) {
-        const soft = typeof scan.adapterHeaderSoft === "function" ? scan.adapterHeaderSoft(node) : scan.adapterHeader(node);
-        for (const command of soft) await sendOptional(command, 400);
-        const cleared = await sendOptional(scan.CLEAR_MODULE, 2000);
-        if (cleared && !/\bNO DATA\b|\b\?\b/i.test(cleared)) absCleared++;
-        log("Module clear " + node.request + ": " + (cleared || "(no reply)"));
+      await sendOptional("ATAL", 400);
+      outer: for (const protocol of protocols) {
+        log("Clear protocol " + protocol.command + " (" + protocol.label + ").");
+        await sendOptional(protocol.command, 1200);
+        for (const node of nodes) {
+          const attempts =
+            typeof scan.ebcmHeaderAttempts === "function"
+              ? scan.ebcmHeaderAttempts(node)
+              : [{ label: "soft ATSH", commands: scan.adapterHeaderSoft ? scan.adapterHeaderSoft(node) : ["ATSH" + node.request] }];
+          for (const attempt of attempts) {
+            for (const command of attempt.commands || []) await sendOptional(command, 400);
+            const cleared = await sendOptional(scan.CLEAR_MODULE, 2500);
+            log("Module clear " + node.request + " (" + attempt.label + "): " + (cleared || "(no reply)"));
+            if (accept(cleared)) {
+              absCleared++;
+              log("ABS/EBCM clear accepted at " + (node.label || node.request) + " under " + protocol.command + ".");
+              break outer;
+            }
+            const physical04 = await sendOptional(scan.CLEAR_EMISSIONS, 2000);
+            log("Physical Mode 04 at " + node.request + ": " + (physical04 || "(no reply)"));
+            if (accept(physical04)) {
+              absCleared++;
+              log("Physical Mode 04 accepted at " + (node.label || node.request) + ".");
+              break outer;
+            }
+          }
+        }
       }
       for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
+      await sendOptional("ATH0", 400);
     } else {
       log("No answering modules remembered for ABS/module clear. Emissions clear still ran.");
     }
     if (!absCleared) {
       log(
-        "No ABS/EBCM accepted a clear on FIXD. Brake / ABS dash light may stay on for " +
+        "FIXD EBCM clear path got no ABS accept for " +
           primaryVehicleLabel() +
-          " until an EBCM-capable tool clears it."
+          ". Engine Mode 04 still ran. Retry Probe ABS / EBCM with key on, then Clear again."
       );
+    } else {
+      log("ABS codes clear path accepted on FIXD. Rescanning emissions.");
     }
     await readCodesLive();
   }

@@ -171,17 +171,7 @@ async function readModeFamily(scanner, command, label, timeoutMs) {
   }
 }
 
-async function applyNodeHeaderSoft(scanner, node) {
-  const api = scanApi();
-  const commands = typeof api.adapterHeaderSoft === "function"
-    ? api.adapterHeaderSoft(node)
-    : ["ATSH" + node.request];
-  for (const command of commands) {
-    await sendOptional(scanner, command, 2000);
-  }
-}
-
-async function readModuleStepsSafe(scanner, node, sections) {
+async function readModuleStepsSafe(scanner, node, sections, prefix) {
   const api = scanApi();
   const steps = api.MODULE_READS_SAFE || [
     { command: "03", timeoutMs: 2500, label: "stored codes" },
@@ -191,33 +181,74 @@ async function readModuleStepsSafe(scanner, node, sections) {
   for (const step of steps) {
     // No 1902FF / 1003 here — extended session and long UDS probes upset some GMT900 trucks mid-scan.
     const reply = await sendOptional(scanner, step.command, step.timeoutMs || 2500);
-    sections.push({ label: (node.label || node.response) + " " + step.label, raw: reply });
+    sections.push({
+      label: (prefix ? prefix + " " : "") + (node.label || node.response) + " " + step.label,
+      raw: reply,
+    });
     if (api.replyHasVehicleData(reply)) nodeAnswered = true;
   }
   return nodeAnswered;
 }
 
-/** Optional short ABS probe only — never the old 22-module marathon. */
+/** FIXD EBCM path: pin CAN SP6/SP7, soft then CRA headers — not the old 22-module marathon. */
 async function probeAbsShort(scanner, sections) {
   const api = scanApi();
   const nodes = api.SIERRA_ABS_PROBE_NODES || api.GM_CANDIDATE_NODES || [];
+  const protocols = api.FIXD_EBCM_PROTOCOLS || [{ command: "ATSP0", label: "adapter auto protocol" }];
   const answered = [];
+  const seen = new Set();
   log(
-    "Short ABS probe for " +
+    "FIXD EBCM path for " +
       primaryVehicleLabel() +
-      " (" +
+      " — " +
+      protocols.length +
+      " protocols × " +
       nodes.length +
-      " candidates, soft headers, no extended session)."
+      " ABS candidates (soft then CRA headers, no extended session)."
   );
   await sendOptional(scanner, "ATH1", 2000);
-  for (let index = 0; index < nodes.length; index++) {
-    const node = nodes[index];
-    log("ABS candidate " + (node.label || node.request) + " (" + (index + 1) + " of " + nodes.length + ").");
-    await applyNodeHeaderSoft(scanner, node);
-    const nodeAnswered = await readModuleStepsSafe(scanner, node, sections);
-    if (nodeAnswered) {
-      answered.push({ request: node.request, response: node.response, label: node.label || "" });
-      rememberNode(node);
+  await sendOptional(scanner, "ATAL", 2000);
+  for (let p = 0; p < protocols.length; p++) {
+    const protocol = protocols[p];
+    log("Protocol " + protocol.command + " (" + protocol.label + ").");
+    await sendOptional(scanner, protocol.command, 4000);
+    for (let index = 0; index < nodes.length; index++) {
+      const node = nodes[index];
+      const attempts =
+        typeof api.ebcmHeaderAttempts === "function"
+          ? api.ebcmHeaderAttempts(node)
+          : [{ label: "soft ATSH", commands: ["ATSH" + node.request] }];
+      let nodeAnswered = false;
+      for (const attempt of attempts) {
+        log(
+          "ABS/EBCM " +
+            (node.label || node.request) +
+            " via " +
+            attempt.label +
+            " (" +
+            (index + 1) +
+            "/" +
+            nodes.length +
+            ")."
+        );
+        for (const command of attempt.commands || []) {
+          await sendOptional(scanner, command, 2000);
+        }
+        nodeAnswered = await readModuleStepsSafe(scanner, node, sections, protocol.command);
+        if (nodeAnswered) break;
+      }
+      if (nodeAnswered) {
+        const key = String(node.request || "").toUpperCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          answered.push({ request: node.request, response: node.response, label: node.label || "" });
+          rememberNode(node);
+        }
+      }
+    }
+    if (answered.length) {
+      log("EBCM/ABS answered under " + protocol.command + " — skipping remaining protocols.");
+      break;
     }
   }
   await restoreFunctional(scanner);
@@ -265,7 +296,7 @@ async function readVehicle() {
       if (!lastMilOn) {
         log(
           "No engine codes and MIL off — Clear will not change a check-engine light that is already off. " +
-            "If the brake / ABS light is on, tap Probe ABS (short), then Clear. FIXD often cannot reach Sierra EBCM."
+            "If the brake / ABS light is on, tap Probe ABS / EBCM (FIXD SP6/SP7 path), then Clear."
         );
       } else {
         log("MIL looks on but Mode 03/07 returned no codes. Retry key on, engine off.");
@@ -288,15 +319,28 @@ async function probeAbsOnly() {
       const existing = field.value.split(/\n+/).map((s) => s.trim()).filter(Boolean);
       showCodes(mergeUnique(existing, report.uniqueCodes), sections.map((s) => s.raw).join("\n"), "Codes incl. ABS");
     }
+    const api = readout();
+    if (api && (report.chassisCodes.length || report.answered)) {
+      api.showScanReadout({
+        ok: true,
+        codes: report.uniqueCodes,
+        reply: sections.map((s) => s.raw).join("\n"),
+        report,
+      });
+    }
     if (report.chassisCodes.length) {
-      log("ABS/chassis codes: " + report.chassisCodes.join(", ") + ". Tap Clear to try clearing them.");
+      log(
+        "ABS codes clear targets: " +
+          report.chassisCodes.join(", ") +
+          ". Tap Clear engine / brake lights to clear them through FIXD's EBCM path."
+      );
     } else if (hits.length) {
-      log("ABS candidates answered but returned no C-codes.");
+      log("ABS/EBCM answered on FIXD but returned no C-codes. Clear can still try module erase.");
     } else {
       log(
-        "No ABS/EBCM answer on FIXD for " +
+        "FIXD EBCM path got no ABS answer for " +
           primaryVehicleLabel() +
-          ". Brake light cannot be cleared through this adapter — need an EBCM-capable tool."
+          " after SP6/SP7/auto. Key on, engine off, then retry Probe ABS / EBCM. If still silent, this dongle firmware may filter chassis traffic."
       );
     }
   });
@@ -339,6 +383,8 @@ function confirmClear() {
 }
 
 function clearAccepted(reply) {
+  const api = typeof window !== "undefined" ? window.ATDDVehicleScan : null;
+  if (api && typeof api.clearAccepted === "function") return api.clearAccepted(reply);
   const text = String(reply || "").toUpperCase();
   if (!text.trim()) return false;
   if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\b\?\b/.test(text)) return false;
@@ -355,7 +401,7 @@ async function clearVehicle() {
   await perform(async () => {
     const scanner = active;
     const api = scanApi();
-    log("Clear for " + primaryVehicleLabel() + " — engine Mode 04, then short ABS clear tries. Key on, engine off.");
+    log("Clear for " + primaryVehicleLabel() + " — engine Mode 04, then FIXD EBCM ABS clear. Key on, engine off.");
 
     await prepareAdapter(scanner);
     await restoreFunctional(scanner);
@@ -386,25 +432,54 @@ async function clearVehicle() {
     answeredNodes.forEach(addTarget);
     (api.SIERRA_ABS_PROBE_NODES || api.GM_CANDIDATE_NODES || []).forEach(addTarget);
 
-    log("Trying brake / ABS module clear on " + clearTargets.length + " short-list candidates (soft headers only).");
+    const protocols = api.FIXD_EBCM_PROTOCOLS || [{ command: "ATSP0", label: "adapter auto protocol" }];
+    log(
+      "Clearing ABS/EBCM through FIXD on " +
+        clearTargets.length +
+        " candidates across " +
+        protocols.length +
+        " protocols."
+    );
     let absCleared = 0;
     await sendOptional(scanner, "ATH1", 2000);
-    for (const node of clearTargets) {
-      await applyNodeHeaderSoft(scanner, node);
-      const cleared = await sendOptional(scanner, api.CLEAR_MODULE, 5000);
-      if (clearAccepted(cleared)) {
-        absCleared++;
-        log("Module clear accepted at " + (node.label || node.request) + ".");
+    await sendOptional(scanner, "ATAL", 2000);
+    outer: for (const protocol of protocols) {
+      log("Clear protocol " + protocol.command + " (" + protocol.label + ").");
+      await sendOptional(scanner, protocol.command, 4000);
+      for (const node of clearTargets) {
+        const attempts =
+          typeof api.ebcmHeaderAttempts === "function"
+            ? api.ebcmHeaderAttempts(node)
+            : [{ label: "soft ATSH", commands: ["ATSH" + node.request] }];
+        for (const attempt of attempts) {
+          for (const command of attempt.commands || []) {
+            await sendOptional(scanner, command, 2000);
+          }
+          const cleared = await sendOptional(scanner, api.CLEAR_MODULE, 5000);
+          if (clearAccepted(cleared)) {
+            absCleared++;
+            log("ABS/EBCM clear accepted at " + (node.label || node.request) + " under " + protocol.command + ".");
+            break outer;
+          }
+          const physical04 = await sendOptional(scanner, api.CLEAR_EMISSIONS, 4000);
+          if (clearAccepted(physical04)) {
+            absCleared++;
+            log("Physical Mode 04 accepted at " + (node.label || node.request) + ".");
+            break outer;
+          }
+        }
       }
     }
     await restoreFunctional(scanner);
 
     if (!absCleared) {
       log(
-        "No ABS/EBCM accepted a clear on FIXD. Brake / ABS dash light may stay on for " +
+        "FIXD EBCM clear path got no ABS accept for " +
           primaryVehicleLabel() +
-          " until an EBCM-capable tool clears it."
+          ". Engine Mode 04 still ran. Retry Probe ABS / EBCM with key on, then Clear again."
       );
+    } else {
+      log("ABS codes clear path accepted on FIXD.");
     }
 
     log("Rescanning emissions after clear.");
@@ -441,12 +516,12 @@ function wireScannerUi() {
   setText(heading, "Connect OBD-II Scanner");
   setText(
     help,
-    "Read codes is a short emissions scan only so the Sierra stays quiet. Probe ABS (short) is optional. Clear engine / brake lights sends Mode 04 and soft ABS clears. FIXD may not reach EBCM. No simulated data."
+    "Read codes is a short emissions scan so the Sierra stays quiet. Probe ABS / EBCM turns FIXD into a CAN SP6/SP7 EBCM path and lists ABS C-codes clearly. Clear engine / brake lights sends Mode 04 plus ABS module clear. No simulated data."
   );
   setText(connect, "Connect OBD-II Scanner");
   setText(top, "Connect");
   if (clear) setText(clear, "Clear engine / brake lights");
-  if (probeAbsBtn) setText(probeAbsBtn, "Probe ABS (short)");
+  if (probeAbsBtn) setText(probeAbsBtn, "Probe ABS / EBCM");
   if (scanAll) scanAll.hidden = false;
   const demoBtn = el("btnBtDemo");
   if (demoBtn) demoBtn.remove();
@@ -509,7 +584,7 @@ async function choose() {
     answeredNodes = [];
     const name = device.name || "BLE adapter";
     const fixdName = device.isFixdName ? " (FIXD-named device)" : "";
-    log("Connected to " + name + fixdName + ". Tap Read codes (short emissions only). Use Probe ABS only if needed.");
+    log("Connected to " + name + fixdName + ". Tap Read codes (short emissions). Use Probe ABS / EBCM for brake / ABS codes, then Clear.");
   });
 }
 
