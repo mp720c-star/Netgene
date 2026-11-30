@@ -372,8 +372,8 @@ const DiagEngine = (() => {
     'Find the crankshaft position sensor (usually near the crank pulley or transmission bellhousing). Unplug it and look for oil, rust, or broken plastic.',
     'Follow the wiring a few inches. If it is melted to the exhaust or rubbed through, repair the harness before buying a sensor.',
     'If the connector and wires look clean, replacing the sensor is often a 1-bolt DIY job. Use the exact sensor for that engine.',
-    'After a new CKP: many vehicles (GM trucks especially) need a crankshaft position system variation learn / CASE learn. Mode 04 clear is not that learn. Use a bidirectional or OEM scan tool: Special Functions → CKP System Variation Learn / CASE Learn. Charge the battery, warm the engine as the manual requires, block the wheels, then follow the tool prompts (often a short WOT pull to fuel cut until Learn Complete). Exact steps are per service manual.',
-    'Then Clear engine / brake / traction (Mode 04) if codes remain, and verify. Watch for P0315 (variation not learned) — that means the relearn never finished.',
+    'After a new CKP: many vehicles (GM trucks especially) need a crankshaft position system variation learn / CASE learn. Mode 04 clear is not that learn. On the scanner card tap Cam / crank relearn — ATDD keeps GM Mode AE CASE enable alive while you do the warm idle + WOT-to-fuel-cut pull. Charge the battery and block the wheels first.',
+    'Then tap Clear ECM if codes remain, and verify. Watch for P0315 (variation not learned) — that means the relearn never finished.',
     'If it still will not start, do not keep grinding the starter. Check cam/crank correlation (P0016-family) and the tone wheel / flexplate ring.',
     'Look tab: search “cam crank sensor relearn” for the full procedure pack.'
   ];
@@ -517,8 +517,8 @@ const DiagEngine = (() => {
     'Check oil level. On VVT engines a cam-sensor “range” code is often oil or a clogged VVT solenoid, not a jumped chain.',
     'Find the cam sensor (valve cover, timing cover, or near the cam gear). Unplug it. Oil in the connector is common — repair or replace the sensor.',
     'If it cranks long then starts, or stalls hot, a failing cam sensor is a fair DIY swap. Use the exact sensor; some look identical and are not.',
-    'After CMP replacement: clear codes and verify with a short drive. Many GM trucks do not need a separate cam relearn — but if the service manual lists a CMP adaptation for this make, run that on a capable scan tool. Mode 04 alone is not an OEM adaptation.',
-    'If you also replaced the crank sensor (or see P0315), still run the CKP / CASE variation learn — that is the common post-sensor relearn. Look tab: “cam crank sensor relearn.”',
+    'After CMP replacement: tap Clear ECM, then verify with a short drive. Many GM trucks do not need a separate cam relearn — but if P0315 or a hard start remains, run Cam / crank relearn. Mode 04 alone is not the CKP learn.',
+    'If you also replaced the crank sensor (or see P0315), tap Cam / crank relearn on the scanner card — that is the common post-sensor relearn. Look tab: “cam crank sensor relearn.”',
     'If you recently had the timing cover off, recheck your cam marks before you buy sensors. A tooth off sets correlation/range immediately.',
     'Stop if it is a belt-driven interference engine and it died on the highway with a slap. That can be a belt — do not keep cranking.'
   ];
@@ -536,10 +536,10 @@ const DiagEngine = (() => {
   DETAILED_GUIDANCE.P0315.diySteps = [
     'P0315 is the “you skipped the relearn” code on many vehicles (GM calls it crankshaft position system variation / CASE learn).',
     'Confirm the CKP connector is seated and there are no hard P0335/P0336 circuit faults left. Fix wiring/sensor first or the learn will abort.',
-    'Use a bidirectional or OEM scan tool: Special Functions → CKP System Variation Learn / CASE Learn (name varies). ATDD / FIXD Mode 04 cannot run this special function.',
-    'Setup per the manual: charged battery, engine in the specified temperature window, level ground, drive wheels blocked, parking brake on, Park (or Neutral only if the manual says), A/C off.',
-    'Start the learn on the tool and follow its prompts — often a short wide-open-throttle acceleration until fuel cut / Learn Complete. Exact RPM and holds are per service manual; do not invent numbers.',
-    'When the tool says successful: Clear engine / brake / traction (Mode 04) if anything remains, idle, short drive. P0315 should stay off.',
+    'On the scanner card tap Cam / crank relearn. ATDD keeps GM Mode AE CASE enable alive while you do the warm idle + WOT-to-fuel-cut pull. Clear ECM alone will not store the learn.',
+    'Setup: charged battery, engine warm, level ground, drive wheels blocked, parking brake on, Park (or Neutral only if the manual says), A/C off.',
+    'Follow the on-screen relearn prompts — smooth pull to about 4000 rpm until fuel cut / decel, then release immediately. Key off 30s+.',
+    'When the relearn finishes: tap Clear ECM if anything remains, idle, short drive. P0315 should stay off.',
     'If the learn fails repeatedly, inspect the CKP mounting gap and the crank reluctor / flexplate teeth before condemning the PCM.',
     'Look tab: search “cam crank sensor relearn” for the full pack (CKP learn + CMP after-replace notes).'
   ];
@@ -636,11 +636,11 @@ const DiagEngine = (() => {
     'You cannot “set correlation correct” with a clear alone. P0016–P0019 mean the PCM still sees cam and crank disagreeing. Fix the cause, then clear and verify.',
     'Oil level and grade first. Low or sludgy oil plus a stuck VVT solenoid is the #1 driveway fake “jumped chain.” Change oil/filter with the spec oil if it is dirty, clean or replace the oil-control solenoid screen, then retest.',
     'Cam and crank sensor connectors next. A half-plugged cam sensor after a valve-cover gasket job sets correlation. Check power/ground/signal per the manual before opening the front cover.',
-    'If you replaced the cam or crank sensor: finish the relearn. CKP → crankshaft position system variation / CASE learn on a bidirectional or OEM tool (not Mode 04). CMP → clear + verify; run any CMP adaptation the manual lists. See Look: “cam crank sensor relearn.” Companion P0315 means the CKP learn never completed.',
+    'If you replaced the cam or crank sensor: finish the relearn. Tap Cam / crank relearn on the scanner card for CKP / CASE learn (not Mode 04 alone). CMP → Clear ECM + verify. Companion P0315 means the CKP learn never completed.',
     'If the engine was just timed, recheck cam/crank marks (and bank 2 if P0018/P0019) before you buy sensors. One tooth off is this family of codes.',
     'Belt engines at or past the belt interval: if it died suddenly, do not keep cranking. Interference engines bend valves. Tow it.',
     'Chain engines with a dead rattle after oil and solenoid are proven are a timing-cover job — DIY on some 4-cylinders, usually a shop on trucks.',
-    'After a real repair (and any required CKP/CASE learn): use Clear engine / brake / traction (Mode 04). Idle, then a short drive. Correlation is correct only when P0016–P0019 stay off.',
+    'After a real repair (and any required CKP/CASE learn): tap Clear ECM. Idle, then a short drive. Correlation is correct only when P0016–P0019 stay off.',
     'Look tab: search “cam crank correlation” and “cam crank sensor relearn.”'
   ];
   DETAILED_GUIDANCE.P0087.diySteps = [

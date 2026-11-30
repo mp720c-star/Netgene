@@ -1654,7 +1654,7 @@ add(dict(
     means=(
         "The PCM compares cam and crank pulses. Correlation is only 'correct' when mechanical timing, oil-controlled phasers, and the sensors all agree. "
         "No OBD clear or app command can force a wrong chain, belt, or stuck phaser to read right. Prove oil and VVT first, then sensors, then timing marks. "
-        "After a real repair, use Clear engine / brake / traction (Mode 04), then a short drive so monitors can confirm the relationship stays correct."
+        "After a real repair, tap Clear ECM, then a short drive so monitors can confirm the relationship stays correct."
     ),
     keywords=[
         "P0016", "P0017", "P0018", "P0019",
@@ -1695,7 +1695,7 @@ add(dict(
               MANUAL),
         ], [
             "Repair the connector or replace the failed CMP/CKP sensor.",
-            "After a new crankshaft position sensor (and on many GM trucks after a PCM or engine swap): run the crankshaft position system variation learn / CASE learn — see the dedicated pack “cam crank sensor relearn.” Mode 04 clear is not that learn.",
+            "After a new crankshaft position sensor (and on many GM trucks after a PCM or engine swap): tap Cam / crank relearn on the scanner card — see the dedicated pack “cam crank sensor relearn.” Clear ECM alone is not that learn.",
             "Cam sensor replacement usually needs a clear + verify; some makes also have a CMP adaptation — use the service manual for that vehicle.",
         ]),
         C("Jumped, stretched, or mis-marked timing chain or belt (mechanical correlation actually wrong)", "high", [
@@ -1711,7 +1711,7 @@ add(dict(
               MANUAL),
         ], [
             "Repair the chain or belt with the guides and tensioner the manual requires as a set. Recheck marks before the cover goes on.",
-            "Only after mechanical timing is proven: Clear engine / brake / traction (Mode 04), then a short drive. Correlation is 'set correct' when P0016-P0019 stay off and the engine runs clean.",
+            "Only after mechanical timing is proven: tap Clear ECM, then a short drive. Correlation is 'set correct' when P0016-P0019 stay off and the engine runs clean.",
         ]),
         C("Code cleared but P0016-family returns — correlation never actually fixed", "medium", [
             scan_codes("After Mode 04 clear: note whether P0016-P0019 return on the next start or first drive. Pending vs stored matters."),
@@ -1738,8 +1738,9 @@ add(dict(
     means=(
         "Many vehicles (especially GM) store a crankshaft position system variation / CASE learn so the PCM can tell a real misfire "
         "from normal crank speed variation. Replacing the CKP (and often the PCM or engine) erases or invalidates that learn. "
-        "A Mode 04 clear is not the relearn. Cam sensors usually need clear + verify; some makes also have a CMP adaptation in the service manual. "
-        "ATDD on a FIXD-class ELM adapter can clear codes and read P0315, but the OEM bidirectional learn needs a scan tool that supports that special function (Tech2/MDI-class, or a capable aftermarket bidirectional tool)."
+        "A Mode 04 / Clear ECM alone is not the relearn. On ATDD’s scanner card, tap Cam / crank relearn — that runs GM Mode AE "
+        "CASE enable and walks the warm idle + WOT-to-fuel-cut pull. Then tap Clear ECM and re-read. Cam sensors usually need "
+        "Clear ECM + verify; if P0315 remains after a CMP swap, still run Cam / crank relearn."
     ),
     keywords=[
         "cam crank sensor relearn", "crankshaft relearn", "CKP relearn", "CMP relearn",
@@ -1755,11 +1756,11 @@ add(dict(
         "Do not run a learn with soft codes that block it (CKP/CMP circuit faults, low battery). Fix hard sensor/wiring faults first.",
     ],
     difficulty="intermediate",
-    time="15–40 minutes once you have a capable scan tool; longer if you must visit a shop for the learn only",
+    time="15–40 minutes with ATDD Cam / crank relearn on a warm engine",
     tools=[
-        "OEM-capable or bidirectional scan tool with CKP System Variation Learn / CASE Learn (or the make’s equivalent)",
+        "ATDD scanner Cam / crank relearn (GM Mode AE CASE enable on the connected adapter)",
         "Charged battery (or maintainer)",
-        "ATDD / ELM tool for Mode 03/04 clear and verify after the learn",
+        "ATDD Clear ECM for Mode 04 clear and verify after the learn",
     ],
     related_dtcs=["P0315", "P0335", "P0336", "P0340", "P0341", "P0016", "P0017", "P0018", "P0019"],
     related_jobs=[],
@@ -1770,29 +1771,29 @@ add(dict(
               "A low battery or a cold engine aborts many GM CASE learns. Charge the battery; warm the engine as the manual says.",
               "Battery is charged and the engine is in the manual’s learn temperature window",
               "Battery is weak or the engine is outside the specified temperature"),
-            T("Scan-tool special function: Crankshaft Position System Variation Learn / CASE Learn (name varies by make/tool)",
+            T("ATDD scanner button: Cam / crank relearn (CASE / CKP variation learn)",
               "Park on level ground, block drive wheels, parking brake on, transmission in Park (or Neutral only if the manual says so), A/C and accessories off. "
-              "Start the learn on the tool, then follow its prompts — often a short wide-open-throttle acceleration until fuel cut / the tool reports Learn Complete. "
-              "Exact RPM, hold time, and prompts are per service manual for that vehicle. Do not invent numbers.",
-              "Tool reports Learn Successful / Complete and P0315 does not return",
-              "Learn aborts, P0315 stays, or the tool never offers the function — use a shop tool that supports this OEM procedure",
+              "Tap Cam / crank relearn. ATDD keeps Mode AE CASE enable alive while you do a smooth pull to about 4000 rpm until fuel cut, then release. "
+              "Key off 30s+, then Clear ECM and Read codes.",
+              "P0315 does not return after Clear ECM and a short drive",
+              "Learn aborts or P0315 stays — retry warm with a charged battery; inspect CKP gap / reluctor if it keeps failing",
               MANUAL),
         ], [
-            "Complete the CKP / CASE learn with a capable scan tool.",
-            "Then use Clear engine / brake / traction (Mode 04) in ATDD if codes remain, idle, and short-drive. P0315 and related CKP codes should stay off.",
+            "Tap Cam / crank relearn on the scanner card and complete the WOT pull while CASE enable is alive.",
+            "Then tap Clear ECM if codes remain, idle, and short-drive. P0315 and related CKP codes should stay off.",
         ]),
         C("Camshaft position sensor just replaced — clear, verify, and any CMP adaptation the manual lists", "medium", [
             connector_tug("the new camshaft position sensor"),
             scan_codes("Confirm P0340/P0341 (and bank-2 cam codes if equipped) are gone after install. Companion P0016-family codes mean check oil/VVT/timing, not another clear."),
-            T("Service-manual CMP / cam-position adaptation if this make lists one after CMP replacement",
-              "Many GM trucks do not need a separate cam relearn after CMP swap — clear and verify is enough once the sensor is good. "
-              "Other makes store cam adaptations; use that vehicle’s procedure, not a generic Mode 04.",
-              "Codes stay clear through a heat cycle and a short drive; any listed CMP adaptation completed",
+            T("Clear ECM + verify; run Cam / crank relearn if P0315 or hard start remains",
+              "Many GM trucks do not need a separate cam relearn after CMP swap — Clear ECM and verify is enough once the sensor is good. "
+              "If the crank sensor was also replaced or P0315 is present, tap Cam / crank relearn.",
+              "Codes stay clear through a heat cycle and a short drive",
               "Cam codes return immediately — sensor, wiring, or timing is still wrong",
               MANUAL),
         ], [
-            "Seat the connector, clear codes, and road-test.",
-            "If the manual lists a CMP relearn/adaptation, run it on a tool that supports that make. If only CKP was also replaced, still do the CKP / CASE learn above.",
+            "Seat the connector, tap Clear ECM, and road-test.",
+            "If CKP was also replaced or P0315 remains, tap Cam / crank relearn.",
         ]),
         C("PCM, engine, or flexplate/tone wheel work invalidated the stored variation learn", "medium", [
             scan_codes("P0315 after a PCM flash/swap, engine install, or flexplate/reluctor work is expected until the learn is run."),
@@ -1802,17 +1803,18 @@ add(dict(
               "Learn fails repeatedly — inspect the reluctor and CKP mounting",
               MANUAL),
         ], [
-            "Run the CKP / CASE learn after the mechanical work is proven.",
-            "Do not keep clearing P0315 without the learn — the light will come back.",
+            "Tap Cam / crank relearn after the mechanical work is proven.",
+            "Do not keep clearing P0315 with Clear ECM only — the light will come back without the learn.",
         ]),
-        C("Tried to “relearn” with Mode 04 clear only — that is not the procedure", "high", [
-            scan_codes("If P0315 or CKP/CMP codes return right after a Mode 04 clear with no special-function learn, the PCM never stored a new variation."),
-            T("Confirm the scan tool menu actually offers CKP System Variation Learn / CASE Learn (or the OEM name)",
-              "ELM / FIXD-class adapters and ATDD Mode 04 clear codes. They do not run GM CASE learn. Borrow or visit a tool that does.",
-              "A capable tool completes the learn and codes stay gone",
-              "Only Mode 04 was used and P0315 returned"),
+        C("Tried to “relearn” with Clear ECM / Mode 04 only — that is not the procedure", "high", [
+            scan_codes("If P0315 or CKP/CMP codes return right after Clear ECM with no Cam / crank relearn, the PCM never stored a new variation."),
+            T("Confirm you used the Cam / crank relearn scanner button, not only Clear ECM",
+              "Clear ECM (Mode 04) clears codes. Cam / crank relearn runs the CASE enable + WOT pull. Use both: relearn first, then Clear ECM to verify.",
+              "Cam / crank relearn completed and codes stay gone after Clear ECM",
+              "Only Clear ECM / Mode 04 was used and P0315 returned",
+              MANUAL),
         ], [
-            "Use a bidirectional / OEM-capable tool for the learn, then clear and verify in ATDD.",
+            "Tap Cam / crank relearn, finish the pull, then Clear ECM and re-read.",
             "Look tab: also see “cam crank correlation” if P0016–P0019 remain after a successful learn — that is timing/oil/VVT, not a missing relearn.",
         ]),
     ],
@@ -3585,7 +3587,7 @@ add(dict(
             wiggle_harness("the suspect wheel-speed sensor lead at the knuckle"),
         ], [
             "Repair the sensor, ring, harness, fuse, or ground the codes name.",
-            "Then use Clear engine / brake / traction lights, key off, open the driver door, wait 60 seconds, and drive above about 10 mph so the EBCM can drop Traction Control Off.",
+            "Then tap Clear ABS / EBCM, key off, open the driver door, wait 60 seconds, and drive above about 10 mph so the EBCM can drop Traction Control Off.",
         ]),
         C("Cleared codes but Traction Control Off still displayed", "medium", [
             T("After a clear accept: key off, remove the key, open and close the driver door, wait at least 60 seconds, then key on and drive above about 10 mph",

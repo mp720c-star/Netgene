@@ -5,7 +5,10 @@
  * Mode 0A permanent DTCs, Mode 09 vehicle information, and UDS 1902FF
  * (report DTC by status mask). Adapter setup configures the dongle only.
  * Mode 04, UDS 14FFFFFF, and GM J1850 service 14 clear codes. They are allowed
- * only when the operator confirms Clear vehicle codes. New scan does not send them.
+ * only when the operator confirms Clear ECM / Clear BCM / Clear ABS / EBCM.
+ * New scan does not send them.
+ * GM Mode AE (AE04040400000000) enables CASE / CKP variation learn on the
+ * Cam / crank relearn button and must stay allowlisted for that flow only.
  * 1003 / 1001 switch a module into the extended diagnostic session and back
  * so it can answer 1902FF. Programming session 1002 stays blocked.
  * J1850 VPW (ATTP2/ATSP2 + ATSH6CxxF1 + 19… / 14) is the GMTNation ABS path
@@ -87,6 +90,8 @@ export function assertAllowedObdCommand(command) {
     normalized === "3E00" ||
     normalized === "1001" ||
     normalized === "1003" ||
+    normalized === "AE04040400000000" ||
+    /^AE04[0-9A-F]{12}$/.test(normalized) ||
     /^01[0-9A-F]{2}$/.test(normalized) ||
     /^09[0-9A-F]{2}$/.test(normalized)
   ) {

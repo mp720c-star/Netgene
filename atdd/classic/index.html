@@ -57,11 +57,14 @@
             <button class="secondary" id="btnBtScanAll">Scan any BLE device</button>
             <button class="secondary" id="btnBtReadCodes" disabled>Read codes</button>
             <button class="secondary" id="btnBtProbeAbs" disabled>Probe ABS / EBCM</button>
-            <button class="warn" id="btnBtClearVehicle" disabled>Clear engine / brake / traction</button>
+            <button class="warn" id="btnBtClearEcm" disabled>Clear ECM</button>
+            <button class="warn" id="btnBtClearBcm" disabled>Clear BCM</button>
+            <button class="warn" id="btnBtClearVehicle" disabled>Clear ABS / EBCM</button>
+            <button class="secondary" id="btnBtCamCrankRelearn" disabled>Cam / crank relearn</button>
             <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
           </div>
           <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
-          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Probe ABS / EBCM</strong> and <strong>Clear</strong> run J1850 VPW + CAN EBCM on the connected adapter — beyond what the FIXD app exposes. Protocol claim <code>UNVERIFIED</code>.</p>
+          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase. <strong>Cam / crank relearn</strong> runs the scanner CASE / CKP variation learn after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
         </section>
 
         <section class="card primary-card" id="lookupCard">
@@ -340,12 +343,12 @@
 
   <dialog id="clearCodesDialog" class="confirm-dialog" aria-labelledby="clearCodesDialogTitle">
     <form method="dialog" id="clearCodesForm">
-      <h2 id="clearCodesDialogTitle">Clear engine, brake / ABS, and traction lights?</h2>
-      <p>This sends Mode 04 (standard OBD clear) and a clear-all request to each module that answered the last scan, including the ABS/EBCM when it answered. Check-engine, brake, ABS, Stabilitrak, and Traction Control Off warnings go off only if the vehicle accepts those clears — then key off, open the driver door, wait 60s, and drive above 10 mph. Park, switch the key on, and leave the engine off.</p>
-      <p class="small">New scan does not clear codes. Permanent codes (Mode 0A) and OEM-locked ABS faults may remain. No codes are added if a module does not answer.</p>
+      <h2 id="clearCodesDialogTitle">Clear ABS / EBCM codes?</h2>
+      <p id="clearCodesDialogBody">This sends a module clear to ABS / EBCM targets over J1850 VPW and CAN. Brake, ABS, Stabilitrak, and Traction Control Off warnings go off only if the vehicle accepts those clears — then key off, open the driver door, wait 60s, and drive above 10 mph. Park, key on, engine off.</p>
+      <p class="small" id="clearCodesDialogNote">New scan does not clear codes. Permanent codes (Mode 0A) and OEM-locked faults may remain. No codes are added if a module does not answer.</p>
       <div class="row dialog-actions">
         <button type="button" class="secondary" id="btnClearVehicleCancel">Cancel</button>
-        <button type="submit" class="warn" id="btnClearVehicleConfirm" value="confirm">Clear engine / brake / traction</button>
+        <button type="submit" class="warn" id="btnClearVehicleConfirm" value="confirm">Clear ABS / EBCM</button>
       </div>
     </form>
   </dialog>

@@ -69,30 +69,49 @@
   });
 
   var GM_CANDIDATE_NODES = Object.freeze([
-    { request: "241", response: "641", label: "ABS/EBCM candidate 241" },
-    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C" },
-    { request: "244", response: "644", label: "BCM candidate 244" },
-    { request: "760", response: "768", label: "Module candidate 760" }
+    { request: "241", response: "641", label: "ABS/EBCM candidate 241", role: "ebcm" },
+    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C", role: "ebcm" },
+    { request: "244", response: "644", label: "BCM candidate 244", role: "bcm" },
+    { request: "760", response: "768", label: "Module candidate 760", role: "module" }
   ]);
 
   // Short ABS/EBCM list for FIXD. Keep this small — long probes have upset
   // key-on GMT900 trucks mid-scan. 18DA28F1 is the common GM UDS ABS address.
   var SIERRA_ABS_PROBE_NODES = Object.freeze([
-    { request: "241", response: "641", label: "ABS/EBCM candidate 241", bus: "can" },
-    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C", bus: "can" },
-    { request: "18DA28F1", response: "18DAF128", label: "ABS/EBCM UDS 18DA28F1", bus: "can" },
-    { request: "740", response: "748", label: "Chassis/ABS candidate 740", bus: "can" },
-    { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0", bus: "can" }
+    { request: "241", response: "641", label: "ABS/EBCM candidate 241", bus: "can", role: "ebcm" },
+    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C", bus: "can", role: "ebcm" },
+    { request: "18DA28F1", response: "18DAF128", label: "ABS/EBCM UDS 18DA28F1", bus: "can", role: "ebcm" },
+    { request: "740", response: "748", label: "Chassis/ABS candidate 740", bus: "can", role: "ebcm" },
+    { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0", bus: "can", role: "ebcm" }
   ]);
 
   // Classic GM Class-2 / J1850 VPW EBCM path (GMTNation terminal recipe).
   // The FIXD app does not expose this. ATDD tries it on FIXD hardware before CAN.
   // Headers are 3-byte ATSH targets: priority 6C, node 28/29/40, tester F1.
   var GM_J1850_NODES = Object.freeze([
-    { request: "6C29F1", response: null, label: "EBCM J1850 6C29F1", bus: "j1850" },
-    { request: "6C28F1", response: null, label: "ABS J1850 6C28F1", bus: "j1850" },
-    { request: "6C40F1", response: null, label: "BCM J1850 6C40F1", bus: "j1850" }
+    { request: "6C29F1", response: null, label: "EBCM J1850 6C29F1", bus: "j1850", role: "ebcm" },
+    { request: "6C28F1", response: null, label: "ABS J1850 6C28F1", bus: "j1850", role: "ebcm" },
+    { request: "6C40F1", response: null, label: "BCM J1850 6C40F1", bus: "j1850", role: "bcm" }
   ]);
+
+  // ECM / PCM clear + CASE learn headers. J1850 6C10F1 is the classic GM PCM
+  // Class-2 address used for Mode AE CASE enable; 7E0 is ISO-TP powertrain.
+  var GM_ECM_NODES = Object.freeze([
+    { request: "7E0", response: "7E8", label: "ECM/PCM CAN 7E0", bus: "can", role: "ecm" },
+    { request: "6C10F1", response: null, label: "ECM/PCM J1850 6C10F1", bus: "j1850", role: "ecm" }
+  ]);
+
+  var GM_BCM_NODES = Object.freeze([
+    { request: "6C40F1", response: null, label: "BCM J1850 6C40F1", bus: "j1850", role: "bcm" },
+    { request: "244", response: "644", label: "BCM candidate 244", bus: "can", role: "bcm" }
+  ]);
+
+  // GM Mode $AE device-control frame that enables CASE / CKP variation learn on
+  // many VPW PCMs (pre-GMLAN and residual Class-2). Keep alive ~every 2s while
+  // the operator does the warm idle + WOT-to-fuel-cut pull.
+  var CASE_LEARN_ENABLE = "AE04040400000000";
+  var CASE_LEARN_KEEPALIVE_MS = 1800;
+  var CASE_LEARN_KEEPALIVE_COUNT = 45;
 
   var J1850_MODULE_READS = Object.freeze([
     { command: "19FEFF00", timeoutMs: 4500, label: "J1850 codes (FE mask)" },
@@ -200,9 +219,71 @@
       seen[key] = true;
       out.push(node);
     }
-    GM_J1850_NODES.forEach(add);
+    GM_J1850_NODES.filter(function (node) {
+      return node.role !== "bcm";
+    }).forEach(add);
     SIERRA_ABS_PROBE_NODES.forEach(add);
     return out;
+  }
+
+  function allBcmClearTargets() {
+    var seen = {};
+    var out = [];
+    function add(node) {
+      var key = String(node.request || "").toUpperCase();
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      out.push(node);
+    }
+    GM_BCM_NODES.forEach(add);
+    GM_J1850_NODES.filter(function (node) {
+      return node.role === "bcm";
+    }).forEach(add);
+    GM_CANDIDATE_NODES.filter(function (node) {
+      return node.role === "bcm";
+    }).forEach(add);
+    return out;
+  }
+
+  function allEcmClearTargets() {
+    var seen = {};
+    var out = [];
+    function add(node) {
+      var key = String(node.request || "").toUpperCase();
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      out.push(node);
+    }
+    GM_ECM_NODES.forEach(add);
+    return out;
+  }
+
+  function isBcmNode(node) {
+    if (!node) return false;
+    if (node.role === "bcm") return true;
+    var key = String(node.request || "").toUpperCase();
+    var label = String(node.label || "").toUpperCase();
+    return key === "6C40F1" || key === "244" || /\bBCM\b/.test(label);
+  }
+
+  function isEcmNode(node) {
+    if (!node) return false;
+    if (node.role === "ecm") return true;
+    var key = String(node.request || "").toUpperCase();
+    var label = String(node.label || "").toUpperCase();
+    return key === "7E0" || key === "6C10F1" || /\bECM\b|\bPCM\b/.test(label);
+  }
+
+  function caseLearnProtocols() {
+    return Object.freeze([
+      { command: "ATTP2", label: "try J1850 VPW for CASE learn", bus: "j1850" },
+      { command: "ATSP2", label: "force J1850 VPW for CASE learn", bus: "j1850" },
+      { command: "ATSP6", label: "CAN 11-bit for ECM Mode 04 assist", bus: "can" }
+    ]);
+  }
+
+  function caseLearnSetup() {
+    return Object.freeze(["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF"]);
   }
 
   function postClearBrakeLampHint() {
@@ -210,6 +291,15 @@
       "After ABS / traction clear accept: key off, remove key, open/close the driver door, wait 60s, " +
       "then key on and drive above 10 mph so the EBCM self-test can drop brake, ABS, Stabilitrak, " +
       "and Traction Control Off warnings."
+    );
+  }
+
+  function postCamCrankRelearnHint() {
+    return (
+      "Cam / crank relearn: keep sending the CASE enable while the engine is warm, brakes held, " +
+      "then a smooth pull to about 4000 rpm until fuel cut / decel, release immediately, key off 30s+, " +
+      "then Clear ECM and re-read. If P0315 stays, the PCM rejected the learn (cold engine, low battery, " +
+      "or this adapter could not keep Mode AE alive)."
     );
   }
 
@@ -675,6 +765,11 @@
     GM_CANDIDATE_NODES: GM_CANDIDATE_NODES,
     SIERRA_ABS_PROBE_NODES: SIERRA_ABS_PROBE_NODES,
     GM_J1850_NODES: GM_J1850_NODES,
+    GM_ECM_NODES: GM_ECM_NODES,
+    GM_BCM_NODES: GM_BCM_NODES,
+    CASE_LEARN_ENABLE: CASE_LEARN_ENABLE,
+    CASE_LEARN_KEEPALIVE_MS: CASE_LEARN_KEEPALIVE_MS,
+    CASE_LEARN_KEEPALIVE_COUNT: CASE_LEARN_KEEPALIVE_COUNT,
     J1850_MODULE_READS: J1850_MODULE_READS,
     J1850_CLEAR_COMMANDS: J1850_CLEAR_COMMANDS,
     CAN_CLEAR_COMMANDS: CAN_CLEAR_COMMANDS,
@@ -691,7 +786,14 @@
     ebcmReadsFor: ebcmReadsFor,
     ebcmClearCommandsFor: ebcmClearCommandsFor,
     allAbsClearTargets: allAbsClearTargets,
+    allBcmClearTargets: allBcmClearTargets,
+    allEcmClearTargets: allEcmClearTargets,
+    isBcmNode: isBcmNode,
+    isEcmNode: isEcmNode,
+    caseLearnProtocols: caseLearnProtocols,
+    caseLearnSetup: caseLearnSetup,
     postClearBrakeLampHint: postClearBrakeLampHint,
+    postCamCrankRelearnHint: postCamCrankRelearnHint,
     absNoAnswerMessage: absNoAnswerMessage,
     MODULE_READS: MODULE_READS,
     MODULE_READS_SAFE: MODULE_READS_SAFE,

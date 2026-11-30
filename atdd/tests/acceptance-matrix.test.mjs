@@ -259,10 +259,12 @@ function decodeVin(reply) {
   // Confirmed clear remains allowed by the guard, but only via the explicit clear path.
   assert.equal(assertAllowedObdCommand("04"), "04");
   const bluetooth = fs.readFileSync(path.join(classicRoot, "bluetooth.js"), "utf8");
-  assert.match(bluetooth, /clearCodesDialog|Clear vehicle codes|btnBtClearVehicle/);
+  assert.match(bluetooth, /clearCodesDialog|btnBtClearVehicle|btnBtClearEcm|Clear ECM/);
   const html = fs.readFileSync(path.join(classicRoot, "index.html"), "utf8");
   assert.match(html, /id="clearCodesDialog"/);
-  console.log("A8 ok — Mode 04 gated behind confirmed clear (not in probe)");
+  assert.match(html, /id="btnBtClearEcm"/);
+  assert.match(html, /id="btnBtCamCrankRelearn"/);
+  console.log("A8 ok — Mode 04 gated behind confirmed Clear ECM (not in probe)");
 }
 
 // --- A9 Timeout — no fabricated codes ---
