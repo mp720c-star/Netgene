@@ -98,7 +98,7 @@ assert.equal(missed.items.length, 0);
 const html = fs.readFileSync(path.join(classic, "index.html"), "utf8");
 assert.match(html, /id="btnBtClearVehicle"/);
 assert.match(html, /id="clearCodesDialog"/);
-assert.match(html, /Clear engine \/ brake lights/);
+assert.match(html, /Clear engine \/ brake \/ traction/);
 assert.match(html, /Probe ABS \/ EBCM/);
 assert.match(html, /src="\.\/obdVehicleScan\.js"/);
 assert.match(html, /id="btnClearCodes"/);
@@ -112,18 +112,53 @@ assert.ok(probeOrder.indexOf("241") < probeOrder.indexOf("7E0"));
 assert.ok(scan.MODULE_READS.some((step) => step.command === "1902FF"));
 assert.deepEqual(list(scan.adapterHeaderSoft({ request: "241", response: "641" })), ["ATSH241"]);
 assert.ok(scan.chassisAbsCandidates().some((node) => node.request === "241"));
-assert.ok(scan.chassisAbsCandidates()[0].request === "241");
+assert.ok(scan.chassisAbsCandidates().some((node) => node.request === "6C29F1"));
+assert.equal(scan.chassisAbsCandidates()[0].request, "6C29F1");
 assert.equal(scan.PRIMARY_VEHICLE.year, 2008);
 assert.match(scan.PRIMARY_VEHICLE.label, /Sierra/);
 assert.ok(scan.SIERRA_ABS_PROBE_NODES.length <= 6);
 assert.ok(scan.SIERRA_ABS_PROBE_NODES.some((node) => node.request === "18DA28F1"));
+assert.ok(scan.FIXD_EBCM_PROTOCOLS.some((step) => step.command === "ATTP2"));
+assert.ok(scan.FIXD_EBCM_PROTOCOLS.some((step) => step.command === "ATSP2"));
 assert.ok(scan.FIXD_EBCM_PROTOCOLS.some((step) => step.command === "ATSP6"));
 assert.ok(scan.FIXD_EBCM_PROTOCOLS.some((step) => step.command === "ATSP7"));
-assert.deepEqual(list(scan.ebcmHeaderAttempts({ request: "241", response: "641" })[0].commands), ["ATSH241"]);
+assert.ok(scan.CHASSIS_EBCM_PROTOCOLS.some((step) => step.command === "ATSP6"));
+assert.ok(scan.GM_J1850_NODES.some((node) => node.request === "6C29F1"));
+assert.deepEqual(list(scan.CHASSIS_EBCM_SETUP), ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+assert.equal(scan.classifyAdapter("OBDLink CX", "STN2120").id, "chassis");
+assert.equal(scan.classifyAdapter("Vgate iCar Pro", "").id, "chassis");
+assert.equal(scan.classifyAdapter("FIXD", "ELM327").id, "fixd");
+assert.equal(scan.classifyAdapter("FIXD", "ELM327").absCapable, true);
+assert.equal(scan.classifyAdapter("VEEPEAK", "ELM327 v1.5").id, "generic");
+assert.deepEqual(
+  list(scan.ebcmHeaderAttempts({ request: "241", response: "641" }, { id: "fixd" })[0].commands),
+  ["ATSH241", "ATCRA641", "ATFCSH241", "ATFCSD300000", "ATFCSM1"]
+);
+assert.deepEqual(
+  list(scan.ebcmHeaderAttempts({ request: "241", response: "641" }, { id: "fixd" })[1].commands),
+  ["ATSH241"]
+);
+assert.deepEqual(
+  list(scan.ebcmHeaderAttempts({ request: "6C29F1", response: null, bus: "j1850" }, { id: "fixd" })[0].commands),
+  ["ATSH6C29F1"]
+);
+assert.deepEqual(
+  list(scan.ebcmHeaderAttempts({ request: "241", response: "641" }, { id: "chassis" })[0].commands),
+  ["ATSH241", "ATCRA641", "ATFCSH241", "ATFCSD300000", "ATFCSM1"]
+);
+assert.deepEqual(list(scan.ebcmSetupFor({ id: "chassis" })), ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+assert.deepEqual(list(scan.ebcmSetupFor({ id: "fixd" })), ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]);
+assert.equal(scan.protocolBus({ command: "ATTP2" }), "j1850");
+assert.equal(scan.ebcmNodesFor({ command: "ATSP2", bus: "j1850" })[0].request, "6C29F1");
+assert.deepEqual(list(scan.ebcmClearCommandsFor({ request: "6C29F1", bus: "j1850" })), ["14", "14FFFF00", "14FFFFFF"]);
+assert.ok(scan.ebcmClearCommandsFor({ request: "241", bus: "can" }).includes("14FFFFFF"));
 assert.equal(scan.clearAccepted("54\r>"), true);
+assert.equal(scan.clearAccepted("6C F1 29 54\r>"), true);
 assert.equal(scan.clearAccepted("NO DATA\r>"), false);
+assert.equal(scan.replyLooksLikeAbs("6C F1 29 59 01 72 17\r>"), true);
 assert.equal(scan.absCodeBadge("C0035"), "ABS");
 assert.equal(scan.absCodeBadge("U0121"), "ABS link");
+assert.match(scan.postClearBrakeLampHint(), /60s|10 mph|Traction Control Off|Stabilitrak/i);
 assert.ok(scan.MODULE_READS_SAFE.every((step) => step.command !== "1902FF"));
 assert.ok(!scan.MODULE_READS_SAFE.some((step) => step.command === "1003"));
 
@@ -132,9 +167,13 @@ assert.match(bluetooth, /CLEAR_MODULE/);
 assert.match(bluetooth, /acceptAllDevices:\s*true/);
 assert.match(bluetooth, /NAME_FILTERS/);
 assert.match(bluetooth, /SIERRA_ABS_PROBE_NODES|probeAbsShortLive/);
-assert.match(bluetooth, /FIXD_EBCM_PROTOCOLS|ATSP6/);
-assert.match(bluetooth, /MODULE_READS_SAFE/);
+assert.match(bluetooth, /FIXD_EBCM_PROTOCOLS|ATSP6|CHASSIS_EBCM|classifyAdapter|ebcmProtocolsFor/);
+assert.match(bluetooth, /MODULE_READS_SAFE|ebcmReadsFor/);
+assert.match(bluetooth, /absNoAnswerMessage|J1850|beyond FIXD/);
+assert.match(bluetooth, /ebcmClearCommandsFor|read-before-clear|3E00/);
+assert.doesNotMatch(bluetooth, /btnBluetoothTop/);
 assert.doesNotMatch(bluetooth, /allProbeNodes\(\)/);
 assert.doesNotMatch(bluetooth, /EXTENDED_SESSION/);
+assert.doesNotMatch(bluetooth, /absNeedsChassisAdapterMessage/);
 
 console.log("vehicle-scan: live Mode 03 capture, per-module status, chassis codes, ABS clear, and empty replies covered");

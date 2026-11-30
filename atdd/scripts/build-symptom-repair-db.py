@@ -1649,30 +1649,172 @@ add(dict(
 add(dict(
     id="ign-cam-crank-correlation",
     system="ignition",
-    title="Cam/crank correlation error, or a jumped timing chain or belt",
-    symptom="A hard start or no start, a rattle on cold start (chain), or a correlation code (P0016 family). The engine may have a jumped tooth after a low-oil event or a worn tensioner.",
-    means="The module sees the cam and crank in the wrong relationship. That can be a sensor, a slipped reluctor, or actually jumped timing. Do not assume it is only a sensor.",
-    keywords=["P0016", "timing chain", "correlation", "jumped time"],
+    title="Cam/crank correlation error (P0016–P0019) — make the relationship correct",
+    symptom="Check-engine light with P0016, P0017, P0018, or P0019 (crankshaft–camshaft position correlation), often with hard start, rough idle, or a cold-start rattle from the front cover. Clearing the code alone does not fix it — the PCM keeps setting it until cam and crank agree again.",
+    means=(
+        "The PCM compares cam and crank pulses. Correlation is only 'correct' when mechanical timing, oil-controlled phasers, and the sensors all agree. "
+        "No OBD clear or app command can force a wrong chain, belt, or stuck phaser to read right. Prove oil and VVT first, then sensors, then timing marks. "
+        "After a real repair, use Clear engine / brake / traction (Mode 04), then a short drive so monitors can confirm the relationship stays correct."
+    ),
+    keywords=[
+        "P0016", "P0017", "P0018", "P0019",
+        "cam crank correlation", "crankshaft camshaft correlation",
+        "timing chain", "jumped time", "VVT", "correlation code",
+    ],
     tier="generated-general",
     sources=[],
-    safety=[SAFE_RUNNING, "On an interference engine, a jumped belt or chain can bend valves. Stop cranking once you suspect jumped time."],
+    safety=[
+        SAFE_RUNNING,
+        "On an interference engine, a jumped belt or chain can bend valves. Stop cranking once you suspect jumped time.",
+        "Do not keep clearing P0016-family codes and driving — if timing is off, valves and pistons can meet.",
+    ],
     difficulty="advanced",
-    related_dtcs=["P0016", "P0011", "P0014", "P0335"],
+    time="30-90 minutes for oil/solenoid/sensor checks; front-cover timing work is a longer job",
+    tools=["Scan tool (Mode 03/07 and live cam/crank or VVT data if offered)", "Flashlight", "Multimeter", "Oil drain tools if changing oil"],
+    related_dtcs=["P0016", "P0017", "P0018", "P0019", "P0011", "P0014", "P0335", "P0340"],
+    related_jobs=["spark_plugs"],
     causes=[
-        C("Failed cam or crank sensor giving a false correlation error", "medium", [
-            connector_tug("the cam and crank sensors"),
-            T("Scan tool correlation PIDs and the manual's sensor tests",
-              "Check power, ground, and the tone-wheel for damage before tearing the front cover off.",
-              "Sensors and the reluctor are sound, and the code was caused by a connector or a failed sensor",
-              "The sensors are good and the mechanical timing is still wrong"),
-        ], "Replace a failed sensor or repair the connector. Recheck the code."),
-        C("Jumped or stretched chain or belt, or a failed tensioner", "high", [
-            T("The service-manual timing-mark procedure, or a scope correlation if you have one",
-              "Set the engine to the manual's marks and compare cam and crank. Listen for a cold-start rattle from the chain area.",
-              "Marks line up and correlation is in the manual's range",
-              "Marks do not line up, or the chain is slack",
+        C("Wrong oil level, dirty oil, or a stuck VVT / oil-control solenoid (most common DIY fix before a chain job)", "high", [
+            fluid_level("Engine oil", "On level ground, read the dipstick cold or as the manual requires. Low or sludge-thick oil starves VVT and fakes a jumped chain."),
+            scan_codes("Note P0016-P0019 plus any P0010/P0011/P0013/P0014 VVT codes. Companion VVT codes point at oil or the solenoid first."),
+            T("Bank VVT / oil-control solenoid: unplug, inspect, and clean or replace the screen as the service manual allows",
+              "A caked screen or stuck solenoid holds the phaser off the base position and sets correlation even with a good chain.",
+              "Oil is at the mark with the specified grade; the solenoid screen is clean and the coil circuit tests good",
+              "Oil is low/sludgy, the screen is packed, or the solenoid fails the manual's resistance / command test",
               MANUAL),
-        ], "Repair the chain or belt, guides, and tensioner as a set if the manual requires it. Check for bent valves on an interference engine before a hopeful restart."),
+        ], [
+            "Correct the oil level or change oil and filter with the viscosity the manual specifies.",
+            "Clean or replace the VVT solenoid. Clear codes, then idle and road-test. If P0016-family stays gone, correlation is correct again — no timing cover required.",
+        ]),
+        C("Cam or crank sensor, connector, or tone wheel giving a false correlation error", "medium", [
+            connector_tug("the camshaft and crankshaft position sensors"),
+            T("Scan-tool cam/crank or correlation PIDs plus the manual's sensor power/ground/signal checks",
+              "A half-seated cam sensor after a valve-cover job is a classic false P0016. Check the reluctor/tone wheel for damage before opening the front cover.",
+              "Sensors have clean power, ground, and signal; the tone wheel is intact; the code was a connector or failed sensor",
+              "Sensors and wiring are good and mechanical timing is still wrong",
+              MANUAL),
+        ], [
+            "Repair the connector or replace the failed CMP/CKP sensor.",
+            "After a new crankshaft position sensor (and on many GM trucks after a PCM or engine swap): run the crankshaft position system variation learn / CASE learn — see the dedicated pack “cam crank sensor relearn.” Mode 04 clear is not that learn.",
+            "Cam sensor replacement usually needs a clear + verify; some makes also have a CMP adaptation — use the service manual for that vehicle.",
+        ]),
+        C("Jumped, stretched, or mis-marked timing chain or belt (mechanical correlation actually wrong)", "high", [
+            T("Cold-start listen at the front cover, plus the service-manual timing-mark or locking-tool procedure",
+              "Set the engine to the manual's marks and compare cam and crank. A tooth off, a slack chain, or a belt past interval is real mis-correlation.",
+              "Marks line up and any scan-tool correlation reading is in the manual's range",
+              "Marks do not line up, the chain is slack, or the belt is overdue / broken",
+              MANUAL),
+            T("Interference-engine leak-down or compression check if the engine slammed silent or has been cranked while mistimed",
+              "Bent valves will keep correlation and misfire codes alive after a new chain if you assemble over damage.",
+              "Compression / leak-down is in the manual's range on every cylinder",
+              "One or more cylinders are flat — stop and address valvetrain damage before another timing kit",
+              MANUAL),
+        ], [
+            "Repair the chain or belt with the guides and tensioner the manual requires as a set. Recheck marks before the cover goes on.",
+            "Only after mechanical timing is proven: Clear engine / brake / traction (Mode 04), then a short drive. Correlation is 'set correct' when P0016-P0019 stay off and the engine runs clean.",
+        ]),
+        C("Code cleared but P0016-family returns — correlation never actually fixed", "medium", [
+            scan_codes("After Mode 04 clear: note whether P0016-P0019 return on the next start or first drive. Pending vs stored matters."),
+            T("Repeat oil, solenoid, and sensor checks before another clear",
+              "Clearing without a repair only turns the light off until the PCM compares cam and crank again.",
+              "After a real repair, codes stay clear through a heat cycle and a short drive",
+              "The same correlation code returns immediately — the relationship is still wrong"),
+        ], [
+            "Do not keep clearing. Fix the cause above, then clear once and verify.",
+            "Correlation is correct only when the code stays gone — the app cannot write a fake 'good' cam/crank relationship over bad timing.",
+        ]),
+    ],
+))
+
+add(dict(
+    id="ign-cam-crank-sensor-relearn",
+    system="ignition",
+    title="Cam / crank sensor relearn after replacement (CKP variation / CASE learn)",
+    symptom=(
+        "You replaced the crankshaft position sensor (CKP), camshaft position sensor (CMP), or both — or you just swapped a PCM / engine — "
+        "and the check-engine light returns with P0315 (crankshaft position system variation not learned), P0335/P0336, P0340/P0341, "
+        "or P0016–P0019. Clearing codes alone does not finish the job when this vehicle requires a relearn."
+    ),
+    means=(
+        "Many vehicles (especially GM) store a crankshaft position system variation / CASE learn so the PCM can tell a real misfire "
+        "from normal crank speed variation. Replacing the CKP (and often the PCM or engine) erases or invalidates that learn. "
+        "A Mode 04 clear is not the relearn. Cam sensors usually need clear + verify; some makes also have a CMP adaptation in the service manual. "
+        "ATDD on a FIXD-class ELM adapter can clear codes and read P0315, but the OEM bidirectional learn needs a scan tool that supports that special function (Tech2/MDI-class, or a capable aftermarket bidirectional tool)."
+    ),
+    keywords=[
+        "cam crank sensor relearn", "crankshaft relearn", "CKP relearn", "CMP relearn",
+        "CASE learn", "crankshaft position system variation", "P0315",
+        "camshaft position sensor", "crankshaft position sensor",
+        "after replacing crank sensor", "after replacing cam sensor",
+    ],
+    tier="generated-general",
+    sources=[],
+    safety=[
+        SAFE_RUNNING,
+        "Do the learn in a clear, level area. Block the drive wheels. Keep people clear of the front of the vehicle — the procedure often calls for a short wide-open-throttle pull to fuel cut.",
+        "Do not run a learn with soft codes that block it (CKP/CMP circuit faults, low battery). Fix hard sensor/wiring faults first.",
+    ],
+    difficulty="intermediate",
+    time="15–40 minutes once you have a capable scan tool; longer if you must visit a shop for the learn only",
+    tools=[
+        "OEM-capable or bidirectional scan tool with CKP System Variation Learn / CASE Learn (or the make’s equivalent)",
+        "Charged battery (or maintainer)",
+        "ATDD / ELM tool for Mode 03/04 clear and verify after the learn",
+    ],
+    related_dtcs=["P0315", "P0335", "P0336", "P0340", "P0341", "P0016", "P0017", "P0018", "P0019"],
+    related_jobs=[],
+    causes=[
+        C("Crankshaft position sensor just replaced — CKP / CASE learn still required", "high", [
+            scan_codes("Look for P0315 (variation not learned) plus any remaining P0335/P0336. Clear pending sensor-circuit codes only after the new CKP is installed and the connector is seated."),
+            T("Battery state of charge and engine at the temperature the service manual requires for the learn",
+              "A low battery or a cold engine aborts many GM CASE learns. Charge the battery; warm the engine as the manual says.",
+              "Battery is charged and the engine is in the manual’s learn temperature window",
+              "Battery is weak or the engine is outside the specified temperature"),
+            T("Scan-tool special function: Crankshaft Position System Variation Learn / CASE Learn (name varies by make/tool)",
+              "Park on level ground, block drive wheels, parking brake on, transmission in Park (or Neutral only if the manual says so), A/C and accessories off. "
+              "Start the learn on the tool, then follow its prompts — often a short wide-open-throttle acceleration until fuel cut / the tool reports Learn Complete. "
+              "Exact RPM, hold time, and prompts are per service manual for that vehicle. Do not invent numbers.",
+              "Tool reports Learn Successful / Complete and P0315 does not return",
+              "Learn aborts, P0315 stays, or the tool never offers the function — use a shop tool that supports this OEM procedure",
+              MANUAL),
+        ], [
+            "Complete the CKP / CASE learn with a capable scan tool.",
+            "Then use Clear engine / brake / traction (Mode 04) in ATDD if codes remain, idle, and short-drive. P0315 and related CKP codes should stay off.",
+        ]),
+        C("Camshaft position sensor just replaced — clear, verify, and any CMP adaptation the manual lists", "medium", [
+            connector_tug("the new camshaft position sensor"),
+            scan_codes("Confirm P0340/P0341 (and bank-2 cam codes if equipped) are gone after install. Companion P0016-family codes mean check oil/VVT/timing, not another clear."),
+            T("Service-manual CMP / cam-position adaptation if this make lists one after CMP replacement",
+              "Many GM trucks do not need a separate cam relearn after CMP swap — clear and verify is enough once the sensor is good. "
+              "Other makes store cam adaptations; use that vehicle’s procedure, not a generic Mode 04.",
+              "Codes stay clear through a heat cycle and a short drive; any listed CMP adaptation completed",
+              "Cam codes return immediately — sensor, wiring, or timing is still wrong",
+              MANUAL),
+        ], [
+            "Seat the connector, clear codes, and road-test.",
+            "If the manual lists a CMP relearn/adaptation, run it on a tool that supports that make. If only CKP was also replaced, still do the CKP / CASE learn above.",
+        ]),
+        C("PCM, engine, or flexplate/tone wheel work invalidated the stored variation learn", "medium", [
+            scan_codes("P0315 after a PCM flash/swap, engine install, or flexplate/reluctor work is expected until the learn is run."),
+            T("Confirm the tone wheel / reluctor is undamaged and the CKP air gap matches the manual before blaming the learn",
+              "A chewed flexplate ring or a wrong CKP gap will fail the learn every time.",
+              "Hardware is correct and the learn completes",
+              "Learn fails repeatedly — inspect the reluctor and CKP mounting",
+              MANUAL),
+        ], [
+            "Run the CKP / CASE learn after the mechanical work is proven.",
+            "Do not keep clearing P0315 without the learn — the light will come back.",
+        ]),
+        C("Tried to “relearn” with Mode 04 clear only — that is not the procedure", "high", [
+            scan_codes("If P0315 or CKP/CMP codes return right after a Mode 04 clear with no special-function learn, the PCM never stored a new variation."),
+            T("Confirm the scan tool menu actually offers CKP System Variation Learn / CASE Learn (or the OEM name)",
+              "ELM / FIXD-class adapters and ATDD Mode 04 clear codes. They do not run GM CASE learn. Borrow or visit a tool that does.",
+              "A capable tool completes the learn and codes stay gone",
+              "Only Mode 04 was used and P0315 returned"),
+        ], [
+            "Use a bidirectional / OEM-capable tool for the learn, then clear and verify in ATDD.",
+            "Look tab: also see “cam crank correlation” if P0016–P0019 remain after a successful learn — that is timing/oil/VVT, not a missing relearn.",
+        ]),
     ],
 ))
 
@@ -3040,33 +3182,50 @@ add(dict(
 ))
 
 # ---------------------------------------------------------------------------
-# Brakes / ABS
+# Brakes / ABS  (detailed DIY packs — prove the simple cause before the module)
 # ---------------------------------------------------------------------------
 add(dict(
     id="brk-pulls",
     system="brakes",
     title="Vehicle pulls to one side when you apply the brakes",
     symptom="The vehicle yaws left or right as you brake, and it may be straight when you are not braking. FTC: schedule diagnosis if the vehicle pulls to one side when the brakes are applied.",
-    keywords=["brake pull", "pulls when braking"],
+    means="A brake pull is almost always one side working harder (or less) than the other: pressure, friction, or tire grip. FTC also lists under-inflated tires as a pull cause even when you are not braking — check tires before replacing calipers.",
+    keywords=["brake pull", "pulls when braking", "pulls left", "pulls right"],
     tier="cited",
-    sources=["ftc_basics"],
+    sources=["ftc_basics", "nhtsa_tires"],
     safety=[SAFE_BRAKE, "A strong pull can take you out of the lane. Test in a safe, empty area."],
     difficulty="moderate",
-    related_dtcs=["C0035"],
+    time="30–90 minutes to isolate the corner; caliper or hose work varies",
+    tools=["Tire gauge", "Infrared thermometer or careful hand-near comparison after cool-down rules", "Flashlight", "Jack and stands", "Scan tool (optional ABS live data)"],
+    related_dtcs=["C0035", "C0040"],
+    related_jobs=["brakes"],
     causes=[
-        C("A hose that is restricted on one side, a seized caliper, or contaminated linings on one wheel", "high", [
-            T("A safe, light-brake test, then a careful comparison of wheel temperature (after a short, controlled series of stops) and a look at the pads and rotors",
-              "A much hotter wheel, a wet oily lining, or a seized slide pin on one side explains a pull.",
-              "Both sides of an axle are similarly warm and the linings are clean and moving",
-              "One wheel is much hotter, oily, or the caliper does not retract"),
-        ], "Repair the hose, the caliper or slides, or the contaminated pads. Bleed as the manual requires. Recheck a straight stop."),
-        C("Unequal tire pressure, which can also cause a pull (FTC lists under-inflated tires as a cause of pulling even when not braking)", "medium", [
+        C("Unequal tire pressure (check this first — FTC lists under-inflation as a pull cause)", "high", [
             T("Accurate tire gauge, tires cold",
-              "Compare all four with the door sticker.",
+              "Compare all four with the door sticker before any brake teardown.",
               "All four are at the door-sticker pressure",
-              "One tire is clearly low",
+              "One tire is clearly low or mismatched",
               SPEC_TIRE_COLD),
         ], "Inflate to the door sticker and retest the brake pull before replacing brake parts."),
+        C("A hose that is restricted on one side, a seized caliper, or contaminated linings on one wheel", "high", [
+            T("A safe, light-brake test, then a careful comparison of wheel temperature after a short, controlled series of stops",
+              "A much hotter wheel on the pull side (or the opposite side, if that brake is not working) points to a hydraulic or mechanical bind.",
+              "Both sides of an axle are similarly warm after the same stops",
+              "One wheel is much hotter or stays cold while its pair cooks"),
+            T("Wheel-off look at pads, rotors, slide pins, and the flex hose, vehicle safely supported",
+              "Oily linings, seized slides, a collapsed hose, or a pad worn to metal on one corner explain a pull.",
+              "Linings are clean and even, slides move, hose is not swollen or cracked",
+              "A wet oily lining, seized pin, swollen hose, or metal-on-metal on one side only"),
+        ], [
+            "Repair the hose, the caliper or slides, or the contaminated pads.",
+            "Bleed as the manual requires. Recheck a straight stop in a safe area.",
+        ]),
+        C("Alignment or a dragging parking-brake shoe on one rear corner", "medium", [
+            T("A short unbraked stretch, then compare rear-wheel temperatures and parking-brake cable slack with the control released",
+              "A rear that stays hot with the pedal up can be a parking-brake shoe or cable. A pull that is there even without braking leans toward alignment or tire issues.",
+              "Rears are similar in temperature with the control released, and the pull appears only under the pedal",
+              "One rear stays hot with the pedal up, or the cable is taut with the lever/pedal released"),
+        ], "Free or adjust the parking-brake hardware, or get an alignment after tires and brakes check out."),
     ],
 ))
 
@@ -3075,19 +3234,36 @@ add(dict(
     system="brakes",
     title="Brake pedal sinks to the floor when you hold pressure",
     symptom="The pedal feels firm at first, then fades toward the floor while you hold it, or it is very low. FTC: schedule diagnosis if the brake pedal sinks to the floor when pressure is maintained.",
+    means="A held pedal that sinks means pressure is leaving the closed hydraulic system — either out a leak or past the master-cylinder seals into the reservoir. This is not the same as a soft/spongy pedal from air.",
     keywords=["sinking pedal", "pedal fades", "brake fluid leak", "master cylinder"],
     tier="cited",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE, "A sinking pedal can become a no-brake event. Do not drive this vehicle until the cause is repaired."],
     difficulty="moderate",
-    related_dtcs=[],
+    tools=["Flashlight", "Clean cardboard", "Brake fluid of the specified DOT type", "Helper"],
+    related_jobs=["brakes"],
     causes=[
-        C("An external fluid leak, or an internal master-cylinder bypass", "high", [
-            T("Eyes at every caliper, wheel cylinder, hose, line, and the master-cylinder cap, plus a reservoir-level check",
-              "A wet line or a falling reservoir is an external leak. A dry system with a pedal that still sinks often means the master is bypassing internally.",
+        C("External fluid leak at a hose, line, caliper, wheel cylinder, or fitting", "high", [
+            fluid_level("Brake fluid", "On level ground, read the reservoir marks with the cap on if the reservoir is translucent, or open carefully if the manual allows."),
+            visual_leak("at every caliper, wheel cylinder, hose crimp, hard line, and under the master cylinder"),
+            T("Helper holding firm pedal pressure while you watch the reservoir and the wet spots",
+              "A falling level or a growing wet spot under a held pedal confirms an external leak path.",
+              "The level holds and nothing new appears under a 30-second firm hold",
+              "The level drops or a joint weeps while the pedal is held"),
+        ], [
+            "Repair the leaking hose, line, caliper, or cylinder.",
+            "Refill with the specified DOT fluid only, bleed the manual's way, and confirm a firm holding pedal before you drive.",
+        ]),
+        C("Internal master-cylinder bypass (system looks dry, pedal still sinks)", "high", [
+            T("Eyes at every hydraulic joint plus a reservoir-level check with a held pedal",
+              "A dry system with a pedal that still sinks toward the floor often means the master is bypassing internally into the reservoir.",
               "The reservoir holds, everything is dry, and a held pedal stays high",
-              "A wet component, a falling level, or a dry system with a pedal that still sinks"),
-        ], "Repair the leaking hose, line, or caliper, or replace a bypassing master cylinder. Bleed the system the manual's way and confirm a firm, holding pedal before you drive."),
+              "Everything is dry but the held pedal still fades"),
+            T("Service-manual master-cylinder isolation or bench-bleed check if you replace the unit",
+              "Follow the manual's bench-bleed and pushrod-adjustment steps so a new master is not installed with air or the wrong pushrod length.",
+              "After a correct install and bleed, a held pedal stays high",
+              "The new master still fades — recheck for an external leak you missed, or a residual air path"),
+        ], "Replace a bypassing master cylinder. Bleed the system the manual's way and confirm a firm, holding pedal before you drive."),
     ],
 ))
 
@@ -3096,41 +3272,67 @@ add(dict(
     system="brakes",
     title="Scraping or grinding during braking",
     symptom="A metallic scrape or grind when you press the pedal, sometimes also a lip you can feel on the rotor. FTC: schedule diagnosis if you hear or feel scraping or grinding during braking.",
-    keywords=["grinding brakes", "scraping", "metal on metal"],
+    means="Grinding under the pedal is usually metal-on-metal linings or a foreign object. A light scrape that comes and goes with speed can also be a bent dust shield rubbing the rotor.",
+    keywords=["grinding brakes", "scraping", "metal on metal", "rotor lip"],
     tier="cited",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE, "Metal-on-metal can suddenly reduce braking. Limit driving until the linings and rotors are inspected."],
     difficulty="moderate",
-    related_dtcs=[],
+    tools=["Jack and stands", "Flashlight", "Brake gauge or ruler", "Torque wrench"],
+    related_jobs=["brakes"],
     causes=[
-        C("Pads or shoes worn to the backing plate, or a stone trapped between a rotor and a shield", "high", [
-            T("A wheel-off inspection of pads/shoes, rotors/drums, and the dust shield, vehicle safely supported",
-              "Measure lining thickness against the service-manual minimum. Look for a trapped stone.",
-              "Linings are above the manual's minimum and nothing is trapped",
-              "Metal-on-metal, a deeply scored rotor, or a stone in the shield",
+        C("Pads or shoes worn to the backing plate", "high", [
+            T("A wheel-off inspection of pads/shoes and rotors/drums, vehicle safely supported",
+              "Measure lining thickness against the service-manual minimum. Look for scoring on the rotor or drum.",
+              "Linings are above the manual's minimum and the friction surface is not cut to the metal",
+              "Metal-on-metal, a deeply scored rotor, or lining below the manual's minimum",
               MANUAL),
-        ], "Replace the linings and machine or replace the rotors or drums as the manual allows. Remove a trapped stone. Torque the wheel in the correct sequence."),
+        ], "Replace the linings and machine or replace the rotors or drums as the manual allows. Torque the wheel in the correct sequence."),
+        C("Stone or debris trapped between a rotor and a dust shield", "medium", [
+            T("Flashlight at the dust shield gap, and a careful spin of the wheel off the ground",
+              "A trapped stone often scrapes once per revolution even with the pedal up.",
+              "Nothing is trapped; the shield is clear of the rotor",
+              "A stone, rust chunk, or bent shield rubbing the rotor"),
+        ], "Remove the debris and gently reform a bent shield so it clears the rotor. Recheck a stop."),
     ],
 ))
 
 add(dict(
     id="brk-light-on",
     system="brakes",
-    title="Brake warning lamp is on",
+    title="Brake warning lamp is on (red)",
     symptom="The red brake lamp (not only the amber ABS lamp) is lit. FTC: schedule diagnosis if the brake light on the instrument panel is lit.",
-    keywords=["brake light on", "brake warning lamp", "parking brake lamp"],
+    means="The red brake lamp is a hydraulic or parking-brake warning, not the same circuit as the amber ABS lamp. FTC: treat an instrument-panel brake light as a reason to schedule diagnosis — start with parking-brake position and fluid level.",
+    keywords=["brake light on", "brake warning lamp", "parking brake lamp", "red brake light"],
     tier="cited",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE, "A red brake lamp can mean a serious fluid-level or parking-brake problem. Check the level before a long drive."],
     difficulty="easy",
+    tools=["Flashlight", "Eyes on the reservoir", "Scan tool if the lamp stays on after simple checks"],
     related_dtcs=[],
+    related_jobs=["brakes"],
     causes=[
-        C("Parking brake applied or a switch out of adjustment, or a low brake-fluid level", "high", [
-            T("A look at the parking-brake position and a check of the reservoir, on level ground",
-              "Release the parking brake fully. If the lamp stays on, check the fluid level at the reservoir marks (a leak or worn pads can drop the level).",
-              "The parking brake is fully released, the fluid is at the mark, and the lamp is out",
-              "The lamp stays on with a low reservoir, a leak, or a switch that never opens"),
-        ], "Release or adjust the parking-brake switch. If the fluid is low, find the leak and inspect the linings; then fill with the specified fluid only."),
+        C("Parking brake applied, or a parking-brake switch out of adjustment", "high", [
+            T("A look at the parking-brake lever or pedal position and the dash lamp",
+              "Release the parking brake fully and watch the red lamp. Many trucks keep the lamp on if the switch never opens.",
+              "The parking brake is fully released and the red lamp is out",
+              "The lamp stays on with the control clearly released"),
+            T("Flashlight at the parking-brake switch and cable end",
+              "Confirm the switch plunger or contact actually opens when the control is released.",
+              "The switch opens cleanly with the control released",
+              "The switch stays closed, or the cable keeps tension on the switch"),
+        ], "Release or adjust the parking-brake control and switch. Recheck the red lamp before chasing ABS."),
+        C("Low brake-fluid level from wear or a leak", "high", [
+            fluid_level("Brake fluid", "On level ground, read the reservoir marks. A leak or worn pads can drop the level enough to turn the lamp on."),
+            visual_leak("at every hydraulic joint, hose, and the rear of the master cylinder"),
+        ], "If the fluid is low, find the leak and inspect the linings; then fill with the specified DOT fluid only. Do not keep topping off a leak."),
+        C("Failed brake-pressure differential switch or ignition-on bulb-check stuck on", "low", [
+            scan_codes("Note whether the ABS or BCM also sets a brake-lamp or fluid-level code."),
+            T("Key-on bulb check compared with key-off and parking-brake released",
+              "Many clusters light the red brake lamp briefly at key-on. A lamp that never goes out after the bulb check needs the switch and fluid path above first.",
+              "The lamp goes out after the normal bulb check with the parking brake released and fluid full",
+              "The lamp stays on after those checks — follow the service-manual lamp circuit before guessing at the cluster"),
+        ], "Prove fluid level and the parking-brake switch before replacing a cluster or lamp circuit part."),
     ],
 ))
 
@@ -3139,20 +3341,29 @@ add(dict(
     system="brakes",
     title="Soft or spongy brake pedal",
     symptom="The pedal feels mushy and travel is long, even if it does not keep sinking all the way down.",
-    means="Air in the hydraulic system, a flexing hose, or a low level from a leak will soften the pedal. Bleed procedures and a torque sequence are vehicle-specific.",
-    keywords=["spongy pedal", "soft brakes", "air in brakes"],
-    tier="generated-general",
+    means="Air in the hydraulic system, a flexing hose, or a low level from a leak will soften the pedal. A sinking held pedal is a different failure (see sinking-pedal). Bleed procedures and a torque sequence are vehicle-specific.",
+    keywords=["spongy pedal", "soft brakes", "air in brakes", "long pedal"],
+    tier="cited",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE],
     difficulty="moderate",
-    related_dtcs=[],
+    tools=["Helper or pressure bleeder", "Clear hose", "Specified DOT brake fluid", "Flashlight"],
+    related_jobs=["brakes"],
     causes=[
-        C("Air in the lines, a leak, or a collapsing flexible hose", "high", [
-            T("A reservoir check, a look at every hose and caliper, and a two-person or pressure-bleed per the service manual",
-              "A hose that swells under a held pedal is failing. Bubbles during a bleed confirm air.",
-              "The pedal is firm after a correct bleed, and no hose swells",
-              "Bubbles keep appearing, a hose swells, or a leak is visible"),
-        ], "Repair the leak or the hose, then bleed in the manual's sequence. Confirm a firm pedal before you drive."),
+        C("Air in the lines after a pad job, a leak repair, or a low reservoir", "high", [
+            fluid_level("Brake fluid", "On level ground, confirm the reservoir is not empty (an empty reservoir sucks air)."),
+            T("A two-person or pressure-bleed per the service manual, watching for bubbles at each bleeder",
+              "Bleed in the sequence the manual lists. Bubbles in the clear hose confirm air.",
+              "The pedal is firm after a correct bleed and the reservoir stays full",
+              "Bubbles keep appearing, or the pedal stays soft after a careful bleed"),
+        ], "Bleed in the manual's sequence. Confirm a firm pedal before you drive. Find why the reservoir went low if it did."),
+        C("Collapsing flexible hose or an external leak that reintroduces air", "medium", [
+            visual_leak("at every hose crimp, caliper, and line"),
+            T("Helper holding a firm pedal while you watch each flex hose",
+              "A hose that swells under a held pedal is failing and will soften the pedal even after a bleed.",
+              "No hose swells; joints stay dry",
+              "A hose swells, weeps, or a joint sprays under pressure"),
+        ], "Replace the failed hose or fitting, then bleed again. Soft pedals that return after a day often mean a remaining leak or air path."),
     ],
 ))
 
@@ -3161,20 +3372,31 @@ add(dict(
     system="brakes",
     title="Hard pedal with poor stopping power",
     symptom="The pedal is high and hard, but the vehicle does not stop well. You may be pushing much harder than usual.",
-    means="A failed brake booster or a missing vacuum / hydraulic assist will make a hard pedal. Binding linings can also feel hard and ineffective.",
-    keywords=["hard pedal", "no boost", "brake booster"],
+    means="A failed brake booster or a missing vacuum / hydraulic assist will make a hard pedal. Binding linings or a blocked vacuum hose can feel the same. Hydro-boost trucks also need a healthy power-steering supply.",
+    keywords=["hard pedal", "no boost", "brake booster", "hydroboost"],
     tier="generated-general",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE, "A failed booster can take much more distance to stop. Leave extra room and repair it before highway driving."],
     difficulty="moderate",
-    related_dtcs=[],
+    tools=["Flashlight", "Vacuum gauge if available", "Helper"],
+    related_jobs=["brakes"],
     causes=[
-        C("Failed vacuum or hydraulic booster, or a leaking booster hose", "high", [
-            T("A booster-check the service manual describes (often, with the engine off, pump the pedal, then start the engine and feel for a drop), plus a look at the vacuum hose or a hydro-boost fluid supply",
+        C("Failed vacuum booster, leaking booster hose, or a missing vacuum supply", "high", [
+            T("Booster check the service manual describes (often: engine off, pump the pedal firm, hold, then start and feel for a drop)",
               "A good vacuum booster usually gives a slight pedal drop as the engine starts after the pedals have been pumped.",
-              "The pedal drops slightly on start and assist feels normal, and the hose is intact",
-              "No change on start, a hiss at the booster, or a dead hydro-boost supply"),
-        ], "Replace a failed hose or booster. On hydro-boost, confirm the power-steering supply as the manual describes."),
+              "The pedal drops slightly on start and assist feels normal",
+              "No change on start, or a hiss at the booster diaphragm"),
+            T("Eyes and a tug on the vacuum hose and check valve at the booster",
+              "A collapsed, split, or disconnected hose kills assist. Confirm manifold vacuum is present with the engine running if you have a gauge.",
+              "Hose is intact, seated, and the check valve faces the correct direction per the manual",
+              "Split hose, disconnected fitting, or a check valve installed backwards"),
+        ], "Replace a failed hose, check valve, or booster. Recheck the pedal-drop test before a road test."),
+        C("Hydro-boost assist problem (many trucks) or binding linings", "medium", [
+            T("Power-steering fluid level and belt condition on hydro-boost applications, plus a look for a seized caliper",
+              "Hydro-boost uses the power-steering pump. Low fluid, a slipping belt, or a stuck caliper can feel like a dead booster.",
+              "Fluid is at the mark, the belt is tight, and the wheels spin freely when the pedal is up (safely supported)",
+              "Low or burnt power-steering fluid, a glazed belt, or a locked caliper"),
+        ], "Service the power-steering supply on hydro-boost trucks, or free a binding caliper, before condemning the booster unit."),
     ],
 ))
 
@@ -3183,21 +3405,29 @@ add(dict(
     system="brakes",
     title="Vibration or a pulsation when you brake",
     symptom="The steering wheel or the pedal shakes when you brake from speed, and is smoother when you are not braking.",
-    means="A rotor with thickness variation, rust ridges, or uneven deposits, or a loose wheel, will pulsate under braking. It is not always a 'warped rotor' in the casual sense.",
-    keywords=["brake pulsation", "steering shake braking", "warped rotor"],
+    means="A rotor with thickness variation, rust ridges, or uneven deposits, or a loose wheel, will pulsate under braking. It is not always a 'warped rotor' in the casual sense — incorrect wheel torque is a common shop-created cause.",
+    keywords=["brake pulsation", "steering shake braking", "warped rotor", "shimmy braking"],
     tier="generated-general",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE],
     difficulty="moderate",
-    related_dtcs=[],
+    tools=["Torque wrench", "Jack and stands", "Micrometer if available"],
+    related_jobs=["brakes"],
     causes=[
-        C("Rotor thickness variation, a rust ridge, or a wheel that is not seated or torqued correctly", "high", [
-            T("A wheel-torque check (correct sequence and the manual's figure), then a rotor inspection and a thickness or runout measurement if you have the tools",
-              "A wheel that was tightened with an impact in a circle can pulsate. Measure rotor thickness variation against the manual.",
-              "The wheel is seated and torqued correctly, and rotor variation is within the manual's limit",
-              "A loose or incorrectly torqued wheel, a heavy rust ridge, or variation above the manual's limit",
+        C("Wheel not seated or torqued in the correct sequence", "high", [
+            T("A wheel-torque check using the manual's figure and star pattern",
+              "A wheel that was tightened with an impact in a circle can pulsate even with a true rotor.",
+              "Every lug is clean, seated, and at the manual's torque in the correct sequence",
+              "Paint marks show uneven clamp, or an impact-only pattern was used",
               MANUAL),
-        ], "Reseat and torque the wheels. Machine or replace the rotors as the manual allows, and replace pads if they are uneven. Recheck a stop from speed."),
+        ], "Reseat the wheel on a clean hub and torque in the star pattern. Road-test a stop from speed before machining rotors."),
+        C("Rotor thickness variation, a rust ridge, or uneven pad deposits", "high", [
+            T("Rotor inspection and a thickness or runout measurement if you have the tools",
+              "Measure thickness variation against the manual. A heavy rust ridge at the pad edge also pulses.",
+              "Rotor variation is within the manual's limit and the friction face is even",
+              "A heavy rust ridge, blue spots, or variation above the manual's limit",
+              MANUAL),
+        ], "Machine or replace the rotors as the manual allows, and replace pads if they are uneven. Recheck a stop from speed."),
     ],
 ))
 
@@ -3205,22 +3435,203 @@ add(dict(
     id="brk-abs-light",
     system="brakes",
     title="ABS lamp is on (amber)",
-    symptom="The amber ABS or stability lamp is lit. Base brakes may still work, but anti-lock may be disabled.",
-    means="ABS needs clean wheel-speed signals, power, and a working module. A damaged tone ring or a failed sensor is more common than a failed module. Prove the sensors first.",
-    keywords=["ABS light", "stability light", "wheel speed"],
+    symptom="The amber ABS lamp is lit. Base hydraulic brakes may still work, but anti-lock may be disabled. A separate stability / traction message may also appear.",
+    means="ABS needs battery power, ground, clean wheel-speed signals, and a working EBCM. A damaged tone ring, a chafed sensor harness at the knuckle, or a blown ABS fuse is more common than a failed module. Read the ABS module — Mode 03 alone will not show C-codes.",
+    keywords=["ABS light", "ABS lamp", "wheel speed", "EBCM", "C0035", "amber ABS"],
     tier="generated-general",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE, "With ABS disabled, the vehicle can lock a wheel on a slick stop. Leave more distance."],
     difficulty="moderate",
-    related_dtcs=["C0035", "C0040", "U0121"],
+    time="45–120 minutes to scan and inspect harnesses; sensor or ring work varies",
+    tools=["Scan tool that can read ABS / chassis codes and wheel-speed PIDs", "Flashlight", "Multimeter", "Jack and stands"],
+    related_dtcs=["C0035", "C0040", "C0045", "C0050", "C0110", "U0121"],
+    related_jobs=["brakes"],
     causes=[
-        C("Failed wheel-speed sensor, a damaged tone ring, or a missing ABS fuse", "high", [
-            scan_codes("Read the ABS module, not only the engine module."),
-            T("A visual of each tone ring and sensor, plus a live wheel-speed PID at a walking pace if the scan tool shows it",
-              "Look for a cracked or packed ring, a chafed wire at the knuckle, and a speed PID that stays at zero on one corner.",
-              "Every corner reports a similar speed and the rings are intact",
-              "One corner stays at zero, or the ring is damaged"),
-        ], "Repair the sensor, wiring, or ring. Recheck the lamp after a short drive. Do not start with a module replacement."),
+        C("ABS / EBCM code stored — start with a chassis scan, not a guess at the module", "high", [
+            scan_codes("Open the ABS / EBCM (and BCM if offered). Note C-codes and U0121. Engine Mode 03 alone is not enough."),
+            T("Key on, engine off: confirm the amber ABS lamp does a bulb check, then stays on",
+              "A lamp that never bulbs-checks can be a cluster or power issue. A lamp that stays on after the check needs the ABS codes.",
+              "Bulb check works; codes point to a sensor, power, or communication family",
+              "No ABS communication, or a blank scan with the lamp on — check fuses and grounds next"),
+        ], "Write down every ABS and U-code before clearing. Fix the cause the code names; do not replace the EBCM first."),
+        C("Failed wheel-speed sensor, damaged tone ring, or chafed harness at one corner", "high", [
+            T("Visual of each tone ring and sensor lead at the knuckle and frame clips",
+              "Look for a cracked or packed ring, a lead rubbed through at the ball joint, and connectors full of green corrosion.",
+              "Rings are intact; leads are clipped and unworn; connectors are clean and locked",
+              "A damaged ring, a rubbed-through lead, or a corroded connector"),
+            T("Live wheel-speed PIDs at a walking pace in a safe area, if the scan tool shows them",
+              "Compare all four corners. A corner that stays at zero while others climb is the starting point.",
+              "Every corner reports a similar rising speed",
+              "One corner stays at zero or drops out over bumps"),
+            wiggle_harness("the suspect wheel-speed sensor and along the frame clip points"),
+        ], "Repair the sensor, wiring, or ring. Clear codes only after the repair, then recheck the lamp on a short drive."),
+        C("Missing ABS fuse, poor EBCM ground, or low system voltage", "medium", [
+            multimeter_power("the EBCM power and ground pins the service manual shows"),
+            T("Fuse box diagram for the ABS / EBCM fuse and relay, key on",
+              "A fuse that looks good can still be open — measure for power on both sides.",
+              "Fuse and relay power are present when the manual says they should be",
+              "Open fuse, no power at the EBCM, or a large voltage drop on ground"),
+        ], "Repair the power or ground path. Charge and test the battery if voltage is low during key-on. Retest ABS communication before ordering a module."),
+    ],
+))
+
+add(dict(
+    id="brk-abs-brake-together",
+    system="brakes",
+    title="Red brake lamp and amber ABS lamp on together",
+    symptom="Both the red BRAKE warning and the amber ABS lamp are lit at the same time. Base braking may feel different, and stability messages may also show.",
+    means="Together these lamps often mean the EBCM has disabled ABS and the cluster is also reporting a brake-system fault (fluid, parking brake, or a related communication loss). Prove fluid level and parking-brake release first, then scan ABS — not the other way around.",
+    keywords=["brake and ABS light", "red and amber", "BRAKE and ABS", "both brake lights"],
+    tier="generated-general",
+    sources=["ftc_basics"],
+    safety=[SAFE_BRAKE, "Treat dual lamps as a reduced-brake-system warning. Avoid hard stops until fluid level and a scan are done."],
+    difficulty="moderate",
+    tools=["Flashlight", "Scan tool with ABS", "Multimeter"],
+    related_dtcs=["C0035", "C0110", "C0265", "U0121"],
+    related_jobs=["brakes"],
+    causes=[
+        C("Parking brake not fully released, or low brake fluid (red lamp path)", "high", [
+            T("Release the parking brake fully and re-read the red lamp",
+              "If only the red lamp drops, finish the parking-brake / fluid checks before deep ABS work.",
+              "Red lamp out with the control released and fluid at the mark",
+              "Red lamp stays on — check fluid and the parking-brake switch next"),
+            fluid_level("Brake fluid", "On level ground, confirm the reservoir marks. Low fluid can light the red lamp while ABS also sets codes from a related fault."),
+        ], "Correct the parking-brake switch or fluid level first. Then scan ABS for remaining amber-lamp codes."),
+        C("ABS / EBCM fault that also requests the red brake telltale", "high", [
+            scan_codes("Read ABS / EBCM and note whether base-brake or dynamic rear proportioning is disabled in the freeze data if shown."),
+            T("Battery voltage and ABS fuse check, key on",
+              "Low voltage and open ABS fuses can raise both lamps on many light trucks.",
+              "Voltage is healthy and ABS fuses have power on both sides",
+              "Low voltage, open fuse, or no ABS communication"),
+        ], "Repair the ABS power, ground, sensor, or communication fault the codes name. Recheck both lamps after a key cycle and a short drive."),
+    ],
+))
+
+add(dict(
+    id="brk-stabilitrak-traction",
+    system="brakes",
+    title="Service Stabilitrak / traction control message or lamp",
+    symptom="The DIC shows Service Stabilitrak, traction control is disabled, or the stability / traction lamp stays on after the bulb check. The amber ABS lamp may or may not be on.",
+    means="Stability and traction systems need the EBCM, wheel-speed sensors, steering-angle / yaw inputs where equipped, and clean serial data. A single bad wheel-speed signal or a U-code to the EBCM is a common driveway find - prove sensors and power before replacing the module.",
+    keywords=["Stabilitrak", "traction control", "stability light", "Service Stabilitrak", "TCS", "traction control off"],
+    tier="generated-general",
+    sources=["ftc_basics"],
+    safety=[SAFE_BRAKE, "With stability / traction disabled, leave more following distance on slick roads."],
+    difficulty="moderate",
+    tools=["Scan tool with ABS / chassis and live wheel-speed data", "Flashlight", "Multimeter"],
+    related_dtcs=["C0035", "C0040", "C0186", "C0196", "C0561", "U0121"],
+    related_jobs=["brakes"],
+    causes=[
+        C("Wheel-speed or ABS code shared with the stability system", "high", [
+            scan_codes("Read ABS / EBCM. Stabilitrak messages often share C0035-C0050 wheel-speed families with the ABS lamp."),
+            T("Live wheel-speed PIDs at a walking pace in a safe area",
+              "A corner that disagrees with the others will disable traction / stability even if base brakes feel fine.",
+              "All four speeds track together",
+              "One corner is dead, noisy, or drops out over bumps"),
+        ], "Repair the sensor, ring, or harness. Clear codes only after the repair, then drive above a low speed so the EBCM can finish its self-test."),
+        C("Lost communication with the EBCM (U0121) or low voltage during the self-test", "medium", [
+            multimeter_power("EBCM power and ground as the service manual shows"),
+            T("Battery state and main ground eyesight check",
+              "A weak battery or a loose engine-block ground can set stability messages without a failed yaw sensor.",
+              "Battery rested voltage is healthy and grounds are clean and tight",
+              "Low voltage, a chewed ground, or no EBCM communication"),
+        ], "Charge / test the battery and repair grounds or power before replacing yaw sensors or the EBCM."),
+        C("Steering-angle, yaw, or lateral-sensor fault (when equipped)", "low", [
+            scan_codes("Note C0186 / C0196 / C0561-style codes if the tool lists them for this vehicle."),
+            T("Service-manual steering-angle sensor centering / calibration check after an alignment or column work",
+              "An uncentered steering-angle sensor after an alignment is a common stability complaint.",
+              "No steering-angle or yaw code; calibration is current per the manual",
+              "A steering-angle or yaw code after recent steering or alignment work"),
+        ], "Perform the manual's sensor calibration with a capable scan tool. Do not replace the EBCM for a calibration-only code."),
+    ],
+))
+
+add(dict(
+    id="brk-traction-off",
+    system="brakes",
+    title="Traction Control Off warning on the dash",
+    symptom="The cluster or DIC shows Traction Control Off, Traction Off, or a traction lamp that stays on after the bulb check. You did not press a Traction Control Off button, or the message returns after you turn traction back on.",
+    means="On many GM light trucks the EBCM turns traction off when it cannot trust a wheel-speed signal, yaw/steering input, or its own power. That is different from you pressing the Traction Off switch. Clear and power-down only help after the fault is gone - otherwise the warning returns on the next drive.",
+    keywords=[
+        "traction control off",
+        "traction off",
+        "TCS off",
+        "traction warning",
+        "dash traction",
+        "traction lamp",
+        "Stabilitrak off",
+    ],
+    tier="generated-general",
+    sources=["ftc_basics"],
+    safety=[SAFE_BRAKE, "With traction disabled, leave more following distance on slick roads and avoid hard throttle on loose surfaces."],
+    difficulty="moderate",
+    time="30-90 minutes to scan and inspect; clear + power-down is shorter once the fault is fixed",
+    tools=["Scan tool with ABS / chassis", "Flashlight", "Multimeter", "Key"],
+    related_dtcs=["C0035", "C0040", "C0045", "C0050", "C0561", "U0121"],
+    related_jobs=["brakes"],
+    causes=[
+        C("Driver Traction Off switch latched, or a sticky switch that keeps traction disabled", "high", [
+            T("Eyes on the Traction Control / Stabilitrak button and the dash message after a key cycle",
+              "Press the switch once to re-enable if the owner's manual says a lamp means you turned it off. Note whether the message returns by itself.",
+              "Traction re-enables and the warning stays off through a key cycle",
+              "The warning returns with no button press, or the switch feels stuck"),
+        ], "Re-enable traction with the switch. If the message returns alone, treat it as an EBCM fault and scan ABS next - do not keep toggling the button."),
+        C("EBCM / wheel-speed fault forcing Traction Control Off", "high", [
+            scan_codes("Read ABS / EBCM. Traction Control Off with no button press almost always shares C-codes or U0121 with ABS / Stabilitrak."),
+            T("Live wheel-speed PIDs at a walking pace in a safe area",
+              "One dead or noisy corner will disable traction even when base brakes feel fine.",
+              "All four speeds track together",
+              "One corner stays at zero or drops out"),
+            wiggle_harness("the suspect wheel-speed sensor lead at the knuckle"),
+        ], [
+            "Repair the sensor, ring, harness, fuse, or ground the codes name.",
+            "Then use Clear engine / brake / traction lights, key off, open the driver door, wait 60 seconds, and drive above about 10 mph so the EBCM can drop Traction Control Off.",
+        ]),
+        C("Cleared codes but Traction Control Off still displayed", "medium", [
+            T("After a clear accept: key off, remove the key, open and close the driver door, wait at least 60 seconds, then key on and drive above about 10 mph",
+              "Same EBCM power-down / self-test path used for ABS and Stabilitrak lamps. Traction Off can stick until that finishes.",
+              "Warning goes out after the wait and short drive, and a rescan stays clear",
+              "Warning stays on and the same C- or U-codes return - the fault is still present"),
+        ], "Finish the power-down and drive self-test before replacing parts. If codes return, fix that circuit; clearing alone will not keep Traction Control Off off."),
+    ],
+))
+
+add(dict(
+    id="brk-abs-after-clear",
+    system="brakes",
+    title="ABS / brake lamps stay on after codes were cleared",
+    symptom="You cleared ABS or chassis codes (or used a scan tool clear), but the amber ABS and/or red brake lamps are still on. A rescan may show no codes, or codes may return after a short drive.",
+    means="Clearing codes erases memory; it does not always finish the EBCM's lamp logic. Many GM light trucks need a full EBCM power-down (key off, open the driver door to kill retained power, wait) and then a drive above a low speed so the self-test can turn the lamps off. If codes return, the fault is still present.",
+    keywords=["ABS light after clear", "brake light after clear", "Stabilitrak after clear", "lamps stay on"],
+    tier="generated-general",
+    sources=["ftc_basics"],
+    safety=[SAFE_BRAKE, "If the lamps return with fresh codes, the fault is still active - do not keep clearing and driving."],
+    difficulty="easy",
+    time="20–40 minutes including the wait and a short drive",
+    tools=["Scan tool with ABS", "Key"],
+    related_dtcs=["C0035", "C0110", "C0561", "U0121"],
+    related_jobs=["brakes"],
+    causes=[
+        C("EBCM still powered after the clear — lamp self-test not finished", "high", [
+            T("After a successful clear: key off, remove the key, open and close the driver door, wait at least 60 seconds, then key on",
+              "Retained accessory power can keep the EBCM awake. The wait lets it fully power down.",
+              "After the wait and key-on, lamps bulb-check then go out, or only return with a new code",
+              "Lamps stay on immediately with no new codes — continue to the drive self-test"),
+            T("Short drive above about 10 mph (15 km/h) in a safe area after the power-down",
+              "Many EBCM self-tests need wheel-speed activity before they turn the telltales off.",
+              "Lamps go out after the drive and a rescan stays clear",
+              "Lamps stay on and a rescan shows the same C- or U-codes — the fault is still present"),
+        ], [
+            "Do the power-down wait, then the short drive, before replacing parts.",
+            "If codes return, diagnose that code — clearing again will not fix a live sensor or power fault.",
+        ]),
+        C("Underlying wheel-speed, power, or communication fault still present", "high", [
+            scan_codes("After the drive, read ABS again. Matching codes mean the clear worked but the cause remains."),
+            T("Repeat the sensor / fuse / ground checks for the code that returned",
+              "A C0035 that returns on the first drive is still a wheel-speed path problem.",
+              "Rescan stays clear after the power-down and drive",
+              "The same code returns — repair that circuit"),
+        ], "Fix the returning code's cause. Only then clear once more and repeat the power-down + drive check."),
     ],
 ))
 
@@ -3229,19 +3640,31 @@ add(dict(
     system="brakes",
     title="Stuck brake, hot wheel, or light smoke from a wheel",
     symptom="A burning-resin or acrid chemical smell, a wheel that is too hot to approach, or light smoke at a wheel. FTC: that odor may be overheated brakes or clutch; light smoke from a wheel indicates a stuck brake and the vehicle should be towed.",
-    keywords=["stuck brake", "smoking wheel", "hot wheel", "burning brakes"],
+    means="A dragging brake cooks the pad and rotor and can fail the hose or the hub bearing. FTC: stop, let it cool, and tow a smoking wheel — do not keep driving to 'see if it frees up.'",
+    keywords=["stuck brake", "smoking wheel", "hot wheel", "burning brakes", "dragging brake"],
     tier="cited",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE, "FTC: stop, let the brakes cool, and tow a smoking wheel. Do not keep driving a dragging brake."],
     difficulty="moderate",
-    related_dtcs=[],
+    tools=["Infrared thermometer if available", "Jack and stands after cool-down", "Flashlight"],
+    related_jobs=["brakes"],
     causes=[
-        C("Seized caliper, a stuck parking-brake shoe, or a collapsed hose that lets pressure in and not out", "high", [
-            T("A careful temperature comparison after a short unbraked stretch (do not grab a scalding wheel), plus an inspection of slides, the parking-brake cable, and the hose once cool",
+        C("Seized caliper or slide pins", "high", [
+            T("A careful temperature comparison after a short unbraked stretch (do not grab a scalding wheel)",
+              "One wheel much hotter than its pair after coasting points to a drag on that corner.",
+              "Sibling wheels are similar in temperature after the same stretch",
+              "One wheel is far hotter or smells of hot resin"),
+            T("After a full cool-down: wheel-off inspection of slides, pins, and piston boots, vehicle safely supported",
+              "Dry, rusty slides or a cocked pad keep the lining on the rotor.",
+              "Slides move freely and the piston boot is intact",
+              "Seized slides, a frozen piston, or a torn boot"),
+        ], "Rebuild or replace the caliper, lubricate slides with the specified grease, and replace cooked pads and a heat-spotted rotor as needed."),
+        C("Stuck parking-brake shoe or cable, or a hose that lets pressure in but not out", "high", [
+            T("Parking-brake control fully released, then a spin check of both rears once cool (safely supported)",
               "FTC also says to check the parking brake after repeated hard use. A hose that acts as a one-way valve will drag that wheel.",
-              "After a cool-down and a release of the parking brake, the wheel spins freely (supported safely) and stays similar in temperature to its pair",
-              "The wheel is still locked or much hotter, the cable is taut with the lever off, or the hose is swollen"),
-        ], "Repair the caliper, slides, cable, or hose. Replace cooked pads and a heat-spotted rotor as needed. Tow if it is smoking now."),
+              "Both rears spin with the control released; hose is not swollen",
+              "A cable that stays taut, a seized lever, or a swollen hose"),
+        ], "Free or replace the cable, shoes, or hose. Tow if it is smoking now."),
     ],
 ))
 
@@ -3250,20 +3673,28 @@ add(dict(
     system="brakes",
     title="Brake screech or squeal — wear indicators or glazed linings",
     symptom="A high-pitched, piercing metallic sound while the vehicle is in motion, often when you brake lightly. FTC: a screech is often the wear indicators telling you it is time for maintenance.",
-    keywords=["brake squeal", "screech", "wear indicator"],
+    means="FTC treats a screech as a wear-indicator warning until proven otherwise. Thick pads that still squeal may be glazed, missing shims, or cheaply compounded — inspect before silencing with grease alone.",
+    keywords=["brake squeal", "screech", "wear indicator", "squeaky brakes"],
     tier="cited",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE],
     difficulty="easy",
-    related_dtcs=[],
+    tools=["Jack and stands", "Flashlight", "Brake gauge"],
+    related_jobs=["brakes"],
     causes=[
-        C("Wear indicators touching the rotor, or a glaze / a missing shim", "high", [
-            T("A wheel-off measurement of lining thickness and a look at the indicator tab and shims",
-              "If the tab is the source, the lining is at or near replacement thickness. A squeal with thick pads may be glaze or a missing anti-rattle clip.",
-              "Linings are above the manual's minimum, the hardware is complete, and the squeal is gone after a correct service",
+        C("Wear indicators touching the rotor", "high", [
+            T("A wheel-off measurement of lining thickness and a look at the indicator tab",
+              "If the tab is the source, the lining is at or near replacement thickness.",
+              "Linings are above the manual's minimum and the tab is clear of the rotor",
               "The wear tab is on the rotor, or the lining is at the minimum",
               MANUAL),
-        ], "Replace the pads and any worn rotors, and refit the shims and clips the kit includes. Do not silence a wear tab with grease and keep driving."),
+        ], "Replace the pads and any worn rotors. Do not silence a wear tab with grease and keep driving."),
+        C("Glaze, missing shims, or incomplete hardware on otherwise thick pads", "medium", [
+            T("Look at shims, anti-rattle clips, and pad contact faces",
+              "A squeal with thick pads often means missing hardware or a glazed face from light city use.",
+              "Hardware is complete and the friction face is not glass-smooth",
+              "Missing clips/shims, or a mirror-glazed pad face"),
+        ], "Replace or re-kit the pads with the shims and clips the kit includes. Bed the brakes the pad-maker's way."),
     ],
 ))
 
@@ -3272,19 +3703,28 @@ add(dict(
     system="brakes",
     title="Parking brake stuck on, or it will not hold",
     symptom="The vehicle drags with the lever or pedal released, or it will not hold on a modest grade when applied. FTC says to check the parking brake when you smell overheated brakes.",
-    keywords=["parking brake", "handbrake", "stuck parking brake"],
+    means="The parking brake is a separate mechanical path from the hydraulic pedal. A seized cable can drag a rear wheel; worn or out-of-adjustment shoes will not hold on a grade.",
+    keywords=["parking brake", "handbrake", "stuck parking brake", "won't hold"],
     tier="cited",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE, "A stuck parking brake can overheat a rear wheel. A parking brake that will not hold is a roll-away risk."],
     difficulty="moderate",
-    related_dtcs=[],
+    tools=["Jack and stands", "Flashlight", "Cable lubricant only if the manual allows"],
+    related_jobs=["brakes"],
     causes=[
-        C("Seized cable, or shoes/pads out of adjustment or worn out", "high", [
+        C("Seized cable or equalizer", "high", [
             T("A release-and-spin check of both rear wheels (vehicle safely supported), plus a look at the cable and the lever switch",
-              "With the control fully released, both rear wheels should spin. With it applied, they should hold per the manual's check.",
-              "The wheels spin when released and hold when applied",
-              "A cable that stays taut, a seized lever, or shoes that never contact"),
-        ], "Free or replace the cable, adjust the shoes the manual's way, or replace worn linings. Recheck both release and hold."),
+              "With the control fully released, both rear wheels should spin. A taut cable with the lever off is seized or misadjusted.",
+              "The wheels spin when released and the cable has slack",
+              "A cable that stays taut, a seized lever, or an equalizer that does not move"),
+        ], "Free or replace the cable and equalizer. Recheck both release and hold."),
+        C("Shoes or pads out of adjustment or worn out", "high", [
+            T("Apply-and-hold check on a modest grade per the owner's manual, plus a lining inspection",
+              "With it applied, the vehicle should hold per the manual's check. Thin shoes will not.",
+              "The wheels spin when released and hold when applied; linings are above the minimum",
+              "Shoes that never contact, or lining below the manual's minimum",
+              MANUAL),
+        ], "Adjust the shoes the manual's way, or replace worn linings. Recheck both release and hold."),
     ],
 ))
 
@@ -3293,17 +3733,85 @@ add(dict(
     system="brakes",
     title="Brake-fluid leak (clear to yellowish, slippery, not oily like engine oil)",
     symptom="A low reservoir, a wet caliper, hose, or line, or a slippery wet spot that is not dark engine oil and not bright-red ATF.",
-    means="Brake fluid is usually clear to pale yellow (or the color of the specified DOT fluid) and will damage paint. Any leak is a safety problem.",
-    keywords=["brake fluid leak", "wet caliper", "low brake fluid"],
-    tier="generated-general",
+    means="Brake fluid is usually clear to pale yellow (or the color of the specified DOT fluid) and will damage paint. Any leak is a safety problem — find the wet joint before you keep topping off the reservoir.",
+    keywords=["brake fluid leak", "wet caliper", "low brake fluid", "DOT fluid"],
+    tier="cited",
     sources=["ftc_basics"],
     safety=[SAFE_BRAKE, "Do not drive a vehicle that is losing brake fluid. Brake fluid damages paint — wipe it carefully."],
     difficulty="moderate",
-    related_dtcs=[],
+    tools=["Flashlight", "Clean cardboard", "Specified DOT fluid"],
+    related_jobs=["brakes"],
     causes=[
-        C("Failed hose, line, caliper seal, wheel cylinder, or master-cylinder cap/seal", "high", [
-            visual_leak("at every hydraulic joint, the hose crimps, and the rear of the master cylinder (a rear seal can leak into the booster)"),
+        C("Failed hose, line, caliper seal, or wheel cylinder", "high", [
+            visual_leak("at every hydraulic joint, the hose crimps, and each wheel corner"),
+            fluid_level("Brake fluid", "On level ground, note how fast the reservoir falls after a wipe-clean of the wet spot."),
         ], "Replace the failed part, refill with the specified DOT fluid only, and bleed the manual's way. Confirm a firm pedal."),
+        C("Master-cylinder rear seal leaking into the booster", "medium", [
+            visual_leak("at the rear of the master cylinder where it meets the booster"),
+            T("Careful look inside the vacuum-booster area for brake-fluid wetness (engine off, cool)",
+              "A rear master seal can leak into the booster without a puddle on the ground. A wet booster seam is the clue.",
+              "The master-to-booster joint is dry and the reservoir holds",
+              "Wetness at the master-to-booster joint or fluid smell in the booster"),
+        ], "Replace the master cylinder (and address a fluid-soaked booster per the manual). Bleed and confirm a firm pedal."),
+    ],
+))
+
+add(dict(
+    id="brk-fade-hills",
+    system="brakes",
+    title="Brake fade on long downgrades or after repeated hard stops",
+    symptom="After a long downhill or a series of hard stops, the pedal feels longer or softer and stopping distance grows until the brakes cool. FTC links a burning-resin smell on mountain roads to overheated brakes.",
+    means="Heat overwhelms the friction material and the fluid can boil if it is old and moisture-laden. Riding the pedal on a grade makes it worse — use a lower gear as the owner's manual describes.",
+    keywords=["brake fade", "mountain brakes", "overheated brakes", "long downhill"],
+    tier="cited",
+    sources=["ftc_basics"],
+    safety=[SAFE_BRAKE, "FTC: stop and allow the brakes to cool after repeated hard braking on mountain roads. Leave extra space."],
+    difficulty="moderate",
+    tools=["Owner's manual (gear selection)", "Flashlight", "Infrared thermometer if available"],
+    related_jobs=["brakes"],
+    causes=[
+        C("Overheated linings from riding the brakes on a grade", "high", [
+            T("After a cool-down: compare the driving technique to the owner's-manual downgrade guidance",
+              "If fade appeared only after a long downhill with constant pedal pressure, technique and heat are the first cause.",
+              "With cooler brakes and a lower gear, stopping feel returns",
+              "Fade returns immediately even with cool brakes — look for fluid or friction faults next"),
+        ], "Use a lower gear on grades as the owner's manual describes. Let the brakes cool; replace cooked pads and heat-spotted rotors if they glazed."),
+        C("Moisture-laden old fluid that boils under heat, or glazed pads", "medium", [
+            T("Wheel-off look at pad faces and rotors after a full cool-down, plus fluid age/condition if known",
+              "Glazed, shiny pads and blue-spotted rotors show heat damage. Dark, old fluid holds moisture that boils into vapor (soft pedal when hot).",
+              "Friction faces are even; fluid is clear enough and recently serviced per the manual",
+              "Mirror-glazed pads, blue rotors, or neglected fluid with hot-only soft pedal"),
+        ], "Replace glazed pads and damaged rotors as needed. Flush with the specified DOT fluid the manual's way — do not mix fluid types."),
+    ],
+))
+
+add(dict(
+    id="brk-soft-after-pads",
+    system="brakes",
+    title="Soft pedal after new pads or rotors",
+    symptom="The pedal felt normal before a pad or rotor job, and now it is long or spongy even though there is no external leak.",
+    means="Opening the hydraulic system or pushing caliper pistons back can introduce air or overfill the reservoir. A forgotten torque sequence can also make the pedal feel odd. Bleed and torque before condemning the master cylinder.",
+    keywords=["soft after pads", "pedal after brake job", "spongy after rotors"],
+    tier="generated-general",
+    sources=["ftc_basics"],
+    safety=[SAFE_BRAKE],
+    difficulty="moderate",
+    tools=["Helper or pressure bleeder", "Torque wrench", "Specified DOT fluid"],
+    related_jobs=["brakes"],
+    causes=[
+        C("Air left in the calipers after piston retraction or a hose disconnect", "high", [
+            T("Reservoir level check, then a bleed in the service-manual sequence at the corners that were opened",
+              "Pushing pistons back can send fluid (and air) upstream. Bleed the opened corners until the hose runs bubble-free.",
+              "Pedal is firm after a correct bleed and the reservoir is at the mark",
+              "Bubbles continue, or the pedal stays soft after a careful bleed"),
+        ], "Bleed the opened corners the manual's way. Confirm a firm pedal before a road test."),
+        C("Wheel not torqued correctly, or pads not seated / hardware incomplete", "medium", [
+            T("Star-pattern torque to the manual's figure, plus a look at clips and shims",
+              "An unevenly clamped wheel or a pad that is not fully seated can feel like a soft or pulsing pedal after a brake job.",
+              "Torque is correct and hardware is complete",
+              "Uneven lug torque or missing clips",
+              MANUAL),
+        ], "Reseat the pads and hardware, torque the wheels correctly, and bed the brakes the pad-maker's way."),
     ],
 ))
 

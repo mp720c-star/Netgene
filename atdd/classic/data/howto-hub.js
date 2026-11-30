@@ -61,12 +61,12 @@
           article(
             "elm-ble-reader",
             "Any ELM327-style Bluetooth reader",
-            "ATDD Connect speaks ELM327 AT commands over BLE UART. Generic adapters that answer those commands can be used. Brand-private protocols stay unverified.",
+            "ATDD Connect speaks ELM327 AT commands over BLE UART. On FIXD hardware, Probe/Clear go beyond the FIXD app: J1850 VPW EBCM headers plus pinned CAN.",
             [
-              "Plug the adapter into the OBD-II port (usually under the dash). Key on, engine off for a first read.",
-              "On Scan, tap Connect. Prefer a known adapter, or use Scan any BLE device if your reader uses a generic name.",
-              "After connect, use Read codes. Results show only what the adapter returned — nothing is fabricated.",
-              "FIXD and other brand-locked protocols are labeled UNVERIFIED until field-proven. A generic ELM-class dongle is the supported path."
+              "Plug the adapter into the OBD-II port (usually under the dash).",
+              "On Scan, tap Connect next to Read codes (or Scan any BLE device for odd names).",
+              "After connect, use Read codes for emissions. Probe ABS / EBCM then Clear for brake / ABS lights.",
+              "ATDD tries J1850 (ATTP2/ATSP2 + ATSH 6C28/29/40 F1 + 19…/14) and CAN (SP6/SP7 + ATSH241…). Brand-private protocols stay UNVERIFIED until field-proven."
             ],
             [
               { kind: "scroll", target: "bluetoothCard", label: "Bluetooth card" },
@@ -99,6 +99,20 @@
             ],
             [
               { kind: "scroll", target: "bluetoothCard", label: "Clear codes control" }
+            ]
+          ),
+          article(
+            "fixd-abs-capture",
+            "Capture FIXD app ABS traffic",
+            "FIXD ABS clear for ATDD needs a BLE capture of the official FIXD app talking ABS on your Sierra. Drop the export in atdd/fixd-capture/inbox/ and run the analyzer.",
+            [
+              "Install nRF Connect (or enable Android Bluetooth HCI snoop). Plug FIXD in; key on, engine off.",
+              "Start capturing ATT for the FIXD device, then in the official FIXD app open ABS / clear the brake light.",
+              "Export CSV (nRF) or Wireshark JSON. Copy into atdd/fixd-capture/inbox/.",
+              "Run: node fixd-capture/analyze-capture.mjs fixd-capture/inbox/YOURFILE — then send the written profile so ATDD can load the proprietary ABS writes."
+            ],
+            [
+              { kind: "scroll", target: "bluetoothCard", label: "Scanner card" }
             ]
           )
         ]

@@ -11,7 +11,10 @@ const classic = path.resolve(ios, "../classic");
 const entry = fs.readFileSync(path.join(root, "index.html"), "utf8");
 assert.match(entry, /<title>Auto\/Truck Diagnostics for Dummies<\/title>/);
 for (const label of ["Diagnose", "Listen", "Look", "Code"]) assert.ok(entry.includes(">" + label + "</button>"), label);
-assert.ok(entry.includes('id="btnBluetoothTop"'));
+assert.ok(!entry.includes('id="btnBluetoothTop"'));
+assert.ok(entry.includes('id="btnBtConnect"'));
+assert.ok(entry.includes('id="btnBtReadCodes"'));
+assert.ok(entry.indexOf('id="bluetoothCard"') < entry.indexOf('id="lookupCard"'));
 assert.ok(entry.includes('id="bonusAppsCard"'));
 assert.ok(entry.includes('id="btnBonusDummyDiagnostics"'));
 assert.match(entry, /data-external-url="https:\/\/www\.dummydiagnostics\.com\/"/);
@@ -56,7 +59,10 @@ assert.doesNotMatch(scannerText, /ELM_ADAPTER_INIT[\s\S]{0,220}"ATCAF1"/);
 for (const allowed of ["ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"]) {
   assert.match(scannerText, new RegExp("\\b" + allowed + "\\b"), allowed);
 }
-assert.doesNotMatch(scannerText, /\bATMA\b|\bATPP\b|\bATS1\b|send\(["']04["']\)/);
+// ATMA/ATPP stay banned. ATS1 is allowed only on the ABS/EBCM setup path (not ELM_ADAPTER_INIT).
+assert.doesNotMatch(scannerText, /\bATMA\b|\bATPP\b|send\(["']04["']\)/);
+assert.match(scannerText, /ATS1/);
+assert.match(scannerText, /ATTP2|ATSP2|J1850/);
 assert.match(scannerText, /FIXD_COMPATIBILITY/);
 assert.match(scannerText, /from\s+"\.\/stored-codes\.js"/);
 assert.match(scannerText, /readModeFamily\(scanner,\s*"03"/);
@@ -64,7 +70,7 @@ assert.match(scannerText, /readModeFamily\(scanner,\s*"07"/);
 assert.match(scannerText, /readModeFamily\(scanner,\s*"0A"/);
 assert.match(scannerText, /storedCodes\(/);
 assert.match(scannerText, /probeAbsShort/);
-assert.match(scannerText, /SIERRA_ABS_PROBE_NODES|MODULE_READS_SAFE/);
+assert.match(scannerText, /SIERRA_ABS_PROBE_NODES|MODULE_READS_SAFE|ebcmReadsFor/);
 assert.match(scannerText, /PRIMARY_VEHICLE|Sierra/);
 assert.match(scannerText, /prepareAdapter\(scanner\)/);
 assert.match(scannerText, /wireScannerUi/);

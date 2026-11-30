@@ -4,10 +4,12 @@
  * Reads: Mode 01 current data, Mode 03 stored DTCs, Mode 07 pending DTCs,
  * Mode 0A permanent DTCs, Mode 09 vehicle information, and UDS 1902FF
  * (report DTC by status mask). Adapter setup configures the dongle only.
- * Mode 04 and UDS 14FFFFFF clear codes. They are allowed only when the
- * operator confirms Clear vehicle codes. New scan does not send them.
+ * Mode 04, UDS 14FFFFFF, and GM J1850 service 14 clear codes. They are allowed
+ * only when the operator confirms Clear vehicle codes. New scan does not send them.
  * 1003 / 1001 switch a module into the extended diagnostic session and back
  * so it can answer 1902FF. Programming session 1002 stays blocked.
+ * J1850 VPW (ATTP2/ATSP2 + ATSH6CxxF1 + 19… / 14) is the GMTNation ABS path
+ * ATDD uses on FIXD hardware beyond the FIXD app.
  *
  * Blocked: ATMA, ATPP, every other AT command, and every other service.
  * FIXD compatibility stays UNVERIFIED. Do not invent scanner data here.
@@ -33,14 +35,20 @@ const EXTRA_ADAPTER = new Set([
   "ATCAF0",
   "ATCAF1",
   "ATAL",
+  "ATAT0",
   "ATAT1",
   "ATAR",
+  "ATD",
+  "ATS1",
+  "ATSTFF",
   "ATFCSM0",
   "ATFCSM1",
   "ATCP18",
   "ATSH7DF",
   "ATFCSD300000",
-  // FIXD / ELM class EBCM path: pin ISO-TP CAN when auto (ATSP0) never reaches ABS.
+  // FIXD / ELM class EBCM path: J1850 VPW + pinned ISO-TP CAN.
+  "ATSP2",
+  "ATTP2",
   "ATSP6",
   "ATSP7",
 ]);
@@ -66,8 +74,17 @@ export function assertAllowedObdCommand(command) {
     normalized === "07" ||
     normalized === "0A" ||
     normalized === "04" ||
-    normalized === "1902FF" ||
+    normalized === "14" ||
+    normalized === "14FFFF00" ||
     normalized === "14FFFFFF" ||
+    normalized === "1902FF" ||
+    normalized === "19FEFF00" ||
+    normalized === "19FFFF00" ||
+    normalized === "19C2FF00" ||
+    normalized === "19D2FF00" ||
+    normalized === "19F2FF00" ||
+    normalized === "1992FF00" ||
+    normalized === "3E00" ||
     normalized === "1001" ||
     normalized === "1003" ||
     /^01[0-9A-F]{2}$/.test(normalized) ||
@@ -78,7 +95,11 @@ export function assertAllowedObdCommand(command) {
   if (ALLOWED_ELM_ADAPTER_INIT.includes(normalized) || EXTRA_ADAPTER.has(normalized)) {
     return normalized;
   }
-  if (/^AT(?:SH|CRA|FCSH)(?:[0-9A-F]{3}|[0-9A-F]{8})$/.test(normalized)) {
+  // 3 = 11-bit CAN, 6 = J1850 3-byte header, 8 = 29-bit CAN.
+  if (/^AT(?:SH|CRA|FCSH)(?:[0-9A-F]{3}|[0-9A-F]{6}|[0-9A-F]{8})$/.test(normalized)) {
+    return normalized;
+  }
+  if (/^ATST[0-9A-F]{2}$/.test(normalized)) {
     return normalized;
   }
   if (

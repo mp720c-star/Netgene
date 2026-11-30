@@ -243,7 +243,10 @@ const DiagEngine = (() => {
     P0641: { title: 'Sensor 5V reference A open', firstChecks: ['List every other sensor code that set with this. Shared 5V means one shorted sensor can kill the lot.', 'Unplug MAP, TPS, A/C pressure, and oil-pressure sensors one at a time (key off between) to see if the 5V comes back.'], likelyParts: ['A shorted 5V sensor', '5V reference wire repair', 'PCM only if the reference stays dead with sensors unplugged'], warnings: ['Do not replace the PCM until you unplug the sensors on that 5V feed.'] },
     P0011: { title: 'Cam timing over-advanced bank 1', firstChecks: ['Check oil level and oil age first. VVT needs oil.', 'Inspect the bank-1 VVT/oil-control solenoid and its screen.', 'Do not assume a jumped chain until oil and the solenoid are checked.'], likelyParts: ['Engine oil / filter', 'VVT solenoid / screen', 'Cam phaser or chain after proof'], warnings: ['Low oil or sludge is the #1 DIY cause. A phaser job is not step one.'] },
     P0014: { title: 'Cam timing over-retarded bank 1', firstChecks: ['Same oil-first path as P0011.', 'A stuck solenoid or a worn phaser can hold the cam retarded.'], likelyParts: ['Oil / filter', 'VVT solenoid', 'Cam phaser after oil and solenoid'], warnings: ['Rattle on cold start plus this code is a common phaser pattern — still change oil and try the solenoid first if they are cheap and accessible.'] },
-    P0016: { title: 'Crank/cam correlation bank 1', firstChecks: ['Check oil and the cam/crank sensors and their connectors.', 'A recent “timing kit” with a missed mark will set this immediately.', 'VVT solenoid screens clogged with sludge can fake a jumped chain.'], likelyParts: ['Cam or crank sensor', 'VVT solenoid / oil', 'Timing chain/belt only after the cheap checks'], warnings: ['If it is a timing belt engine at or past interval, do not keep driving it. Belt-plus-interference engines bend valves.'] },
+    P0016: { title: 'Crank/cam correlation bank 1', firstChecks: ['Check oil and the cam/crank sensors and their connectors.', 'If you just replaced CKP/CMP: run the relearn (CKP/CASE learn; CMP adaptation if the manual lists one) — Mode 04 is not that learn.', 'A recent “timing kit” with a missed mark will set this immediately.', 'VVT solenoid screens clogged with sludge can fake a jumped chain.', 'Clearing alone does not make correlation correct — fix oil/VVT/sensors/timing, then clear and verify.'], likelyParts: ['Cam or crank sensor', 'VVT solenoid / oil', 'Timing chain/belt only after the cheap checks'], warnings: ['If it is a timing belt engine at or past interval, do not keep driving it. Belt-plus-interference engines bend valves.'] },
+    P0017: { title: 'Crank/cam correlation bank 1 sensor B', firstChecks: ['Same path as P0016: oil first, then the bank-1 exhaust/secondary cam sensor and VVT solenoid if equipped.', 'After a new cam/crank sensor, finish the CKP/CASE (and any CMP) relearn before chasing a chain.', 'Confirm which cam the “B” sensor is on this engine before buying parts.', 'A mistimed exhaust cam or stuck exhaust phaser sets this while intake looks fine.'], likelyParts: ['Engine oil / filter', 'Bank-1 cam sensor B / VVT solenoid', 'Timing chain/phaser after oil and solenoid'], warnings: ['Do not keep clearing. Correlation is only correct when mechanical timing and the sensors agree.'] },
+    P0018: { title: 'Crank/cam correlation bank 2', firstChecks: ['Oil level and bank-2 cam/crank sensor connectors.', 'Bank-2 VVT solenoid screen if this engine has dual banks.', 'Recent sensor swap: relearn CKP/CASE if the crank sensor was replaced.', 'Recent timing work: recheck bank-2 marks before replacing sensors.'], likelyParts: ['Oil / filter', 'Bank-2 cam sensor / VVT solenoid', 'Timing chain/belt after the cheap checks'], warnings: ['Interference belt engines: stop cranking if it died suddenly with this code.'] },
+    P0019: { title: 'Crank/cam correlation bank 2 sensor B', firstChecks: ['Same oil-first path as P0018 for bank 2 exhaust/secondary cam.', 'Match the sensor letter to the service diagram — wrong-bank parts waste money.', 'Companion P0021/P0022 codes still mean check oil and the bank-2 solenoid first.', 'Companion P0315 means finish the CKP variation learn.'], likelyParts: ['Oil / filter', 'Bank-2 cam sensor B / VVT solenoid', 'Timing chain/phaser after proof'], warnings: ['Clearing without a repair only hides the light until the next compare.'] },
     P0087: { title: 'Fuel rail pressure too low', firstChecks: ['Note whether it is a GDI (high-pressure pump on the head) or a conventional rail.', 'Check for a starved tank, pinched line, or weak in-tank pump.', 'Listen for the in-tank pump prime.'], likelyParts: ['In-tank fuel pump', 'Fuel filter (if serviceable)', 'High-pressure pump on GDI after the low-side is proven'], warnings: ['GDI high-pressure fittings are not a casual crack-open DIY. No-start with this code: do not keep cranking until the rail is empty of ideas.'] },
     P0685: { title: 'ECM/PCM power relay circuit open', firstChecks: ['Find the PCM/ECM power relay in the under-hood box.', 'Swap with a same-number relay if a spare exists.', 'Check related fuses.'], likelyParts: ['PCM power relay', 'Fuse', 'Relay socket / wiring'], warnings: ['A no-power PCM looks like a dead computer. Try the relay before buying a PCM.'] },
     P0705: { title: 'Transmission range sensor (PRNDL)', firstChecks: ['Does the dash show the right gear? Note mismatches.', 'Inspect the range-sensor / trans-position connector on the transmission.', 'Check the shift-cable adjustment if the shifter and dash disagree.'], likelyParts: ['Transmission range sensor / switch', 'Shift cable adjustment', 'Connector'], warnings: ['May not crank in Park. Confirm it is actually in Park/Neutral before replacing starters.'] },
@@ -368,8 +371,11 @@ const DiagEngine = (() => {
     'If it cranks with no start or stalls suddenly, check battery voltage first. A dying battery throws crank-sensor codes.',
     'Find the crankshaft position sensor (usually near the crank pulley or transmission bellhousing). Unplug it and look for oil, rust, or broken plastic.',
     'Follow the wiring a few inches. If it is melted to the exhaust or rubbed through, repair the harness before buying a sensor.',
-    'If the connector and wires look clean, replacing the sensor is often a 1-bolt DIY job. Use the exact sensor for that engine. Clear the code and see if it starts and stays running.',
-    'If it still will not start, do not keep grinding the starter. Have it scanned for cam/crank correlation.'
+    'If the connector and wires look clean, replacing the sensor is often a 1-bolt DIY job. Use the exact sensor for that engine.',
+    'After a new CKP: many vehicles (GM trucks especially) need a crankshaft position system variation learn / CASE learn. Mode 04 clear is not that learn. Use a bidirectional or OEM scan tool: Special Functions → CKP System Variation Learn / CASE Learn. Charge the battery, warm the engine as the manual requires, block the wheels, then follow the tool prompts (often a short WOT pull to fuel cut until Learn Complete). Exact steps are per service manual.',
+    'Then Clear engine / brake / traction (Mode 04) if codes remain, and verify. Watch for P0315 (variation not learned) — that means the relearn never finished.',
+    'If it still will not start, do not keep grinding the starter. Check cam/crank correlation (P0016-family) and the tone wheel / flexplate ring.',
+    'Look tab: search “cam crank sensor relearn” for the full procedure pack.'
   ];
   DETAILED_GUIDANCE.P0420.diySteps = [
     'Do not buy a catalytic converter first. Fix misfire, lean, or rich codes if they are also present.',
@@ -511,10 +517,32 @@ const DiagEngine = (() => {
     'Check oil level. On VVT engines a cam-sensor “range” code is often oil or a clogged VVT solenoid, not a jumped chain.',
     'Find the cam sensor (valve cover, timing cover, or near the cam gear). Unplug it. Oil in the connector is common — repair or replace the sensor.',
     'If it cranks long then starts, or stalls hot, a failing cam sensor is a fair DIY swap. Use the exact sensor; some look identical and are not.',
+    'After CMP replacement: clear codes and verify with a short drive. Many GM trucks do not need a separate cam relearn — but if the service manual lists a CMP adaptation for this make, run that on a capable scan tool. Mode 04 alone is not an OEM adaptation.',
+    'If you also replaced the crank sensor (or see P0315), still run the CKP / CASE variation learn — that is the common post-sensor relearn. Look tab: “cam crank sensor relearn.”',
     'If you recently had the timing cover off, recheck your cam marks before you buy sensors. A tooth off sets correlation/range immediately.',
     'Stop if it is a belt-driven interference engine and it died on the highway with a slap. That can be a belt — do not keep cranking.'
   ];
   DETAILED_GUIDANCE.P0336.diySteps = DETAILED_GUIDANCE.P0335.diySteps;
+  DETAILED_GUIDANCE.P0315 = {
+    title: 'Crankshaft position system variation not learned',
+    firstChecks: [
+      'This means the PCM never finished (or lost) the CKP / CASE variation learn — common after replacing the crank sensor, PCM, or engine.',
+      'Mode 04 clear will not store the learn. You need a scan tool with Crankshaft Position System Variation Learn / CASE Learn.',
+      'Charge the battery and warm the engine before the learn; a weak battery aborts it.'
+    ],
+    likelyParts: ['Crankshaft position sensor (if just replaced, finish the learn first)', 'Capable bidirectional / OEM scan tool for the learn', 'Tone wheel / flexplate if the learn fails repeatedly'],
+    warnings: ['Do not keep clearing P0315 and driving — misfire detection stays wrong until the learn completes.']
+  };
+  DETAILED_GUIDANCE.P0315.diySteps = [
+    'P0315 is the “you skipped the relearn” code on many vehicles (GM calls it crankshaft position system variation / CASE learn).',
+    'Confirm the CKP connector is seated and there are no hard P0335/P0336 circuit faults left. Fix wiring/sensor first or the learn will abort.',
+    'Use a bidirectional or OEM scan tool: Special Functions → CKP System Variation Learn / CASE Learn (name varies). ATDD / FIXD Mode 04 cannot run this special function.',
+    'Setup per the manual: charged battery, engine in the specified temperature window, level ground, drive wheels blocked, parking brake on, Park (or Neutral only if the manual says), A/C off.',
+    'Start the learn on the tool and follow its prompts — often a short wide-open-throttle acceleration until fuel cut / Learn Complete. Exact RPM and holds are per service manual; do not invent numbers.',
+    'When the tool says successful: Clear engine / brake / traction (Mode 04) if anything remains, idle, short drive. P0315 should stay off.',
+    'If the learn fails repeatedly, inspect the CKP mounting gap and the crank reluctor / flexplate teeth before condemning the PCM.',
+    'Look tab: search “cam crank sensor relearn” for the full pack (CKP learn + CMP after-replace notes).'
+  ];
   DETAILED_GUIDANCE.P0401.diySteps = [
     'EGR “insufficient flow” is usually carbon, not a computer. Let the engine cool.',
     'Find the EGR valve (typically on the intake or a tube from the exhaust). Unbolt it. If the pintle is caked shut, clean it with a gasket scraper and solvent, or replace the valve and gasket.',
@@ -604,12 +632,16 @@ const DiagEngine = (() => {
     'If a shop already sold you a chain kit and it still sets, they missed a solenoid, oil-galley, or a mark. Do not throw another chain at it until that is checked.',
     'Stop if it is a timing-belt interference engine and it slammed silent. That can be a jumped belt — do not crank it.'
   ];
-  DETAILED_GUIDANCE.P0016.diySteps = [
-    'Oil level and the cam/crank sensor connectors first. A half-plugged cam sensor after a valve-cover gasket job sets correlation.',
-    'If the engine was just timed, recheck cam/crank marks before you buy parts. One tooth off is this code.',
-    'Clean or replace the VVT solenoid and change sludgy oil. A stuck phaser can look like a jumped chain.',
+  DETAILED_GUIDANCE.P0016.diySteps = DETAILED_GUIDANCE.P0017.diySteps = DETAILED_GUIDANCE.P0018.diySteps = DETAILED_GUIDANCE.P0019.diySteps = [
+    'You cannot “set correlation correct” with a clear alone. P0016–P0019 mean the PCM still sees cam and crank disagreeing. Fix the cause, then clear and verify.',
+    'Oil level and grade first. Low or sludgy oil plus a stuck VVT solenoid is the #1 driveway fake “jumped chain.” Change oil/filter with the spec oil if it is dirty, clean or replace the oil-control solenoid screen, then retest.',
+    'Cam and crank sensor connectors next. A half-plugged cam sensor after a valve-cover gasket job sets correlation. Check power/ground/signal per the manual before opening the front cover.',
+    'If you replaced the cam or crank sensor: finish the relearn. CKP → crankshaft position system variation / CASE learn on a bidirectional or OEM tool (not Mode 04). CMP → clear + verify; run any CMP adaptation the manual lists. See Look: “cam crank sensor relearn.” Companion P0315 means the CKP learn never completed.',
+    'If the engine was just timed, recheck cam/crank marks (and bank 2 if P0018/P0019) before you buy sensors. One tooth off is this family of codes.',
     'Belt engines at or past the belt interval: if it died suddenly, do not keep cranking. Interference engines bend valves. Tow it.',
-    'Chain engines with a dead rattle and this code after oil and solenoid are done are a timing-cover job — real DIY on some 4-cylinders, a shop on most trucks.'
+    'Chain engines with a dead rattle after oil and solenoid are proven are a timing-cover job — DIY on some 4-cylinders, usually a shop on trucks.',
+    'After a real repair (and any required CKP/CASE learn): use Clear engine / brake / traction (Mode 04). Idle, then a short drive. Correlation is correct only when P0016–P0019 stay off.',
+    'Look tab: search “cam crank correlation” and “cam crank sensor relearn.”'
   ];
   DETAILED_GUIDANCE.P0087.diySteps = [
     'Is the tank actually above empty? Starved pumps set low rail pressure.',

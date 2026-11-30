@@ -57,7 +57,14 @@ assert.match(html, />Listen<\/button>/);
 assert.match(html, />Look<\/button>/);
 assert.match(html, />Code<\/button>/);
 assert.match(html, />Guides<\/button>/);
-assert.match(html, /id="btnBluetoothTop"/);
+assert.doesNotMatch(html, /id="btnBluetoothTop"/);
+assert.match(html, /id="btnBtConnect"/);
+assert.match(html, /id="btnBtReadCodes"/);
+assert.match(html, /id="bluetoothCard"/);
+assert.ok(
+  html.indexOf('id="bluetoothCard"') < html.indexOf('id="lookupCard"'),
+  "scanner Connect/Read controls must sit above the Code card, not in a separate top action"
+);
 assert.match(html, /id="btnNewScanTop"/);
 assert.match(html, /id="btnClearCodes"/);
 assert.doesNotMatch(html, /id="btnClearCase"/);

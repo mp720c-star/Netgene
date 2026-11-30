@@ -78,20 +78,149 @@
   // Short ABS/EBCM list for FIXD. Keep this small — long probes have upset
   // key-on GMT900 trucks mid-scan. 18DA28F1 is the common GM UDS ABS address.
   var SIERRA_ABS_PROBE_NODES = Object.freeze([
-    { request: "241", response: "641", label: "ABS/EBCM candidate 241" },
-    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C" },
-    { request: "18DA28F1", response: "18DAF128", label: "ABS/EBCM UDS 18DA28F1" },
-    { request: "740", response: "748", label: "Chassis/ABS candidate 740" },
-    { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0" }
+    { request: "241", response: "641", label: "ABS/EBCM candidate 241", bus: "can" },
+    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C", bus: "can" },
+    { request: "18DA28F1", response: "18DAF128", label: "ABS/EBCM UDS 18DA28F1", bus: "can" },
+    { request: "740", response: "748", label: "Chassis/ABS candidate 740", bus: "can" },
+    { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0", bus: "can" }
   ]);
 
-  // Protocol pins tried before each ABS node. Auto (ATSP0) often never leaves
-  // emissions addressing on FIXD-class dongles; SP6/SP7 are ISO-TP CAN.
-  var FIXD_EBCM_PROTOCOLS = Object.freeze([
-    { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)" },
-    { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)" },
-    { command: "ATSP0", label: "adapter auto protocol" }
+  // Classic GM Class-2 / J1850 VPW EBCM path (GMTNation terminal recipe).
+  // The FIXD app does not expose this. ATDD tries it on FIXD hardware before CAN.
+  // Headers are 3-byte ATSH targets: priority 6C, node 28/29/40, tester F1.
+  var GM_J1850_NODES = Object.freeze([
+    { request: "6C29F1", response: null, label: "EBCM J1850 6C29F1", bus: "j1850" },
+    { request: "6C28F1", response: null, label: "ABS J1850 6C28F1", bus: "j1850" },
+    { request: "6C40F1", response: null, label: "BCM J1850 6C40F1", bus: "j1850" }
   ]);
+
+  var J1850_MODULE_READS = Object.freeze([
+    { command: "19FEFF00", timeoutMs: 4500, label: "J1850 codes (FE mask)" },
+    { command: "19FFFF00", timeoutMs: 4000, label: "J1850 codes (FF mask)" },
+    { command: "19C2FF00", timeoutMs: 3500, label: "J1850 current codes" }
+  ]);
+
+  var J1850_CLEAR_COMMANDS = Object.freeze(["14", "14FFFF00", "14FFFFFF"]);
+  var CAN_CLEAR_COMMANDS = Object.freeze(["14FFFFFF", "14", "14FFFF00"]);
+
+  // FIXD path goes beyond the FIXD app: J1850 VPW first, then pinned CAN.
+  var FIXD_EBCM_PROTOCOLS = Object.freeze([
+    { command: "ATTP2", label: "try J1850 VPW (SAE J1850)", bus: "j1850" },
+    { command: "ATSP2", label: "force J1850 VPW", bus: "j1850" },
+    { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
+    { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
+    { command: "ATSP0", label: "adapter auto protocol", bus: "can" }
+  ]);
+
+  // Chassis-capable adapters (OBDLink STN, Vgate iCar, generic ELM that honors
+  // ATCAF0 + CRA/flow-control). CAN first for GMT900; J1850 as fallback.
+  var CHASSIS_EBCM_PROTOCOLS = Object.freeze([
+    { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
+    { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
+    { command: "ATSP0", label: "adapter auto protocol", bus: "can" },
+    { command: "ATTP2", label: "try J1850 VPW (SAE J1850)", bus: "j1850" },
+    { command: "ATSP2", label: "force J1850 VPW", bus: "j1850" }
+  ]);
+
+  var CHASSIS_EBCM_SETUP = Object.freeze(["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+  // Aggressive FIXD setup: defaults, long timeout, allow long messages, spaces on.
+  // ATCAF0 is attempted so ISO-TP CRA path can run when the firmware allows it.
+  var FIXD_EBCM_SETUP = Object.freeze(["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]);
+
+  /**
+   * Classify the connected dongle for ABS/EBCM reachability.
+   * FIXD is treated as ABS-capable: ATDD runs J1850 + aggressive CAN that the
+   * FIXD app does not expose. Chassis/generic keep CRA/flow-control preference.
+   */
+  function classifyAdapter(deviceName, identityText) {
+    var blob = (String(deviceName || "") + " " + String(identityText || "")).toUpperCase();
+    if (/OBDLINK|STN[0-9]|VGATE|ICAR\b|VLINKER|LELINK|KIWI|CARISTA|BIAFAO|KONNWEI/.test(blob)) {
+      return Object.freeze({
+        id: "chassis",
+        label: "chassis-capable (OBDLink / Vgate / STN)",
+        absCapable: true
+      });
+    }
+    if (/\bFIXD\b/.test(blob)) {
+      return Object.freeze({
+        id: "fixd",
+        label: "FIXD-class (ATDD ABS beyond FIXD app)",
+        absCapable: true
+      });
+    }
+    return Object.freeze({
+      id: "generic",
+      label: "generic ELM-class",
+      absCapable: true
+    });
+  }
+
+  function ebcmProtocolsFor(profile) {
+    if (profile && profile.id === "fixd") return FIXD_EBCM_PROTOCOLS;
+    return CHASSIS_EBCM_PROTOCOLS;
+  }
+
+  function ebcmSetupFor(profile) {
+    if (profile && profile.id === "fixd") return FIXD_EBCM_SETUP;
+    return CHASSIS_EBCM_SETUP;
+  }
+
+  function isJ1850Node(node) {
+    return !!(node && (node.bus === "j1850" || /^6C[0-9A-F]{4}$/i.test(String(node.request || ""))));
+  }
+
+  function protocolBus(protocol) {
+    if (protocol && protocol.bus) return protocol.bus;
+    var cmd = String((protocol && protocol.command) || "").toUpperCase();
+    if (cmd === "ATSP2" || cmd === "ATTP2") return "j1850";
+    return "can";
+  }
+
+  function ebcmNodesFor(protocol, profile) {
+    if (protocolBus(protocol) === "j1850") return GM_J1850_NODES;
+    return SIERRA_ABS_PROBE_NODES;
+  }
+
+  function ebcmReadsFor(node) {
+    if (isJ1850Node(node)) return J1850_MODULE_READS;
+    return MODULE_READS_SAFE;
+  }
+
+  function ebcmClearCommandsFor(node) {
+    if (isJ1850Node(node)) return J1850_CLEAR_COMMANDS;
+    return CAN_CLEAR_COMMANDS;
+  }
+
+  function allAbsClearTargets() {
+    var seen = {};
+    var out = [];
+    function add(node) {
+      var key = String(node.request || "").toUpperCase();
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      out.push(node);
+    }
+    GM_J1850_NODES.forEach(add);
+    SIERRA_ABS_PROBE_NODES.forEach(add);
+    return out;
+  }
+
+  function postClearBrakeLampHint() {
+    return (
+      "After ABS / traction clear accept: key off, remove key, open/close the driver door, wait 60s, " +
+      "then key on and drive above 10 mph so the EBCM self-test can drop brake, ABS, Stabilitrak, " +
+      "and Traction Control Off warnings."
+    );
+  }
+
+  function absNoAnswerMessage(profile) {
+    if (profile && profile.id === "fixd") {
+      return (
+        "ATDD tried J1850 VPW (6C28/29/40 F1) and CAN EBCM on this FIXD adapter — beyond the FIXD app — with no ABS answer."
+      );
+    }
+    return "No ABS answer under J1850 VPW + CAN EBCM protocols.";
+  }
 
   // ABS/chassis candidates first so a slow FIXD-class adapter still reaches them
   // before a long silent powertrain/29-bit sweep.
@@ -176,12 +305,20 @@
         continue;
       }
       var upper = line.toUpperCase();
-      var header = upper.match(/^([0-9A-F]{3}|[0-9A-F]{8})\s+([0-9A-F ]+)$/);
+      // CAN 11/29-bit headers, or GM J1850 3-byte headers (6C F1 29 …).
+      var header =
+        upper.match(/^([0-9A-F]{3}|[0-9A-F]{8})\s+([0-9A-F ]+)$/) ||
+        upper.match(/^([0-9A-F]{2})\s+([0-9A-F]{2})\s+([0-9A-F]{2})\s+([0-9A-F ]+)$/);
       var ecu = null;
       var hex = upper;
       if (header) {
-        ecu = header[1];
-        hex = header[2];
+        if (header.length === 5) {
+          ecu = header[1] + header[2] + header[3];
+          hex = header[4];
+        } else {
+          ecu = header[1];
+          hex = header[2];
+        }
       }
       if (!/^[0-9A-F ]+$/.test(hex.trim())) continue;
       var bytes = hexBytes(hex);
@@ -259,7 +396,12 @@
     }
     if (sid === 0x41 && bytes.length >= 3) return { type: "pid", pid: bytes[1], data: bytes.slice(2) };
     if (sid === 0x49 && bytes.length >= 2) return { type: "info", pid: bytes[1], data: bytes.slice(2) };
-    if (sid === 0x59 && bytes[1] === 0x02) return { type: "uds", records: readUds(bytes) };
+    if (sid === 0x54) return { type: "cleared" };
+    if (sid === 0x59) {
+      if (bytes[1] === 0x02) return { type: "uds", records: readUds(bytes) };
+      // GM J1850 service 19 positive response: 59 + DTC pairs.
+      return { type: "dtc", kind: "stored", codes: readCountedPairs(bytes.slice(1)) };
+    }
     return null;
   }
 
@@ -436,30 +578,37 @@
     };
   }
 
-  function adapterHeader(node) {
-    var request = node.request;
-    var commands = [];
-    if (request.length === 8) commands.push("ATCP18");
-    commands.push("ATSH" + request, "ATCRA" + node.response, "ATFCSH" + request, "ATFCSD300000", "ATFCSM1");
-    return commands;
-  }
-
   // Soft header for FIXD-class adapters that reject ATCRA / flow-control setup.
   // Physical ATSH alone is enough for many single-frame ABS replies.
+  // J1850 uses 6-hex ATSH (e.g. ATSH6C29F1) with no CRA.
   function adapterHeaderSoft(node) {
-    var request = node.request;
+    var request = String((node && node.request) || "");
     var commands = [];
     if (request.length === 8) commands.push("ATCP18");
     commands.push("ATSH" + request);
     return commands;
   }
 
-  // Header attempts for one ABS/EBCM node: soft first, then CRA/flow-control.
-  function ebcmHeaderAttempts(node) {
-    return [
-      { label: "soft ATSH", commands: adapterHeaderSoft(node) },
-      { label: "CRA + flow-control", commands: adapterHeader(node) }
-    ];
+  function adapterHeader(node) {
+    var request = String((node && node.request) || "");
+    if (isJ1850Node(node) || !node.response) return adapterHeaderSoft(node);
+    var commands = [];
+    if (request.length === 8) commands.push("ATCP18");
+    commands.push("ATSH" + request, "ATCRA" + node.response, "ATFCSH" + request, "ATFCSD300000", "ATFCSM1");
+    return commands;
+  }
+
+  // Header attempts for one ABS/EBCM node.
+  // J1850: ATSH only. CAN: CRA first — live FIXD↔2008 Sierra log accepted every
+  // ATSH/ATCRA with OK (never ?); ABS still NO DATA on the bus, so soft-first
+  // only wasted time. Soft remains a fallback if CRA setup fails.
+  function ebcmHeaderAttempts(node, profile) {
+    if (isJ1850Node(node)) {
+      return [{ label: "J1850 ATSH", commands: adapterHeaderSoft(node) }];
+    }
+    var soft = { label: "soft ATSH", commands: adapterHeaderSoft(node) };
+    var cra = { label: "CRA + flow-control", commands: adapterHeader(node) };
+    return [cra, soft];
   }
 
   function clearAccepted(reply) {
@@ -468,7 +617,18 @@
     if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\b\?\b/.test(text)) return false;
     if (/\bOK\b/.test(text)) return true;
     var compact = text.replace(/[^0-9A-F]/g, "");
+    // 44 = Mode 04 positive; 54 = service 14 positive (CAN ISO-TP or J1850 6CF1xx54).
     return /44|54|7F14/.test(compact);
+  }
+
+  function replyLooksLikeAbs(raw) {
+    if (replyHasVehicleData(raw)) return true;
+    var text = String(raw || "").toUpperCase();
+    if (!text.trim()) return false;
+    if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\b\?\b/.test(text)) return false;
+    var compact = text.replace(/[^0-9A-F]/g, "");
+    // J1850 59 DTC reply or 54 clear, or CAN positive with headers still present.
+    return /59|54|43|47|7F19/.test(compact);
   }
 
   function absCodeBadge(code) {
@@ -487,6 +647,7 @@
       seen[key] = true;
       out.push(node);
     }
+    GM_J1850_NODES.forEach(add);
     SIERRA_ABS_PROBE_NODES.forEach(add);
     GM_CANDIDATE_NODES.forEach(add);
     EXTRA_NODES.filter(function (node) {
@@ -513,7 +674,25 @@
     PRIMARY_VEHICLE: PRIMARY_VEHICLE,
     GM_CANDIDATE_NODES: GM_CANDIDATE_NODES,
     SIERRA_ABS_PROBE_NODES: SIERRA_ABS_PROBE_NODES,
+    GM_J1850_NODES: GM_J1850_NODES,
+    J1850_MODULE_READS: J1850_MODULE_READS,
+    J1850_CLEAR_COMMANDS: J1850_CLEAR_COMMANDS,
+    CAN_CLEAR_COMMANDS: CAN_CLEAR_COMMANDS,
     FIXD_EBCM_PROTOCOLS: FIXD_EBCM_PROTOCOLS,
+    CHASSIS_EBCM_PROTOCOLS: CHASSIS_EBCM_PROTOCOLS,
+    CHASSIS_EBCM_SETUP: CHASSIS_EBCM_SETUP,
+    FIXD_EBCM_SETUP: FIXD_EBCM_SETUP,
+    classifyAdapter: classifyAdapter,
+    ebcmProtocolsFor: ebcmProtocolsFor,
+    ebcmSetupFor: ebcmSetupFor,
+    isJ1850Node: isJ1850Node,
+    protocolBus: protocolBus,
+    ebcmNodesFor: ebcmNodesFor,
+    ebcmReadsFor: ebcmReadsFor,
+    ebcmClearCommandsFor: ebcmClearCommandsFor,
+    allAbsClearTargets: allAbsClearTargets,
+    postClearBrakeLampHint: postClearBrakeLampHint,
+    absNoAnswerMessage: absNoAnswerMessage,
     MODULE_READS: MODULE_READS,
     MODULE_READS_SAFE: MODULE_READS_SAFE,
     RESTORE_HEADER: RESTORE_HEADER,
@@ -530,6 +709,7 @@
     adapterHeaderSoft: adapterHeaderSoft,
     ebcmHeaderAttempts: ebcmHeaderAttempts,
     clearAccepted: clearAccepted,
+    replyLooksLikeAbs: replyLooksLikeAbs,
     absCodeBadge: absCodeBadge,
     chassisAbsCandidates: chassisAbsCandidates,
     needsExtendedSession: needsExtendedSession,
