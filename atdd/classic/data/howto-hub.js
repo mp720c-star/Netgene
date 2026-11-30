@@ -61,12 +61,12 @@
           article(
             "elm-ble-reader",
             "Any ELM327-style Bluetooth reader",
-            "ATDD Connect speaks ELM327 AT commands over BLE UART. Emissions reads work on FIXD-class and generic ELM. ABS / brake clear needs a chassis-capable adapter (OBDLink MX+/CX or Vgate iCar Pro).",
+            "ATDD Connect speaks ELM327 AT commands over BLE UART. On FIXD hardware, Probe/Clear go beyond the FIXD app: J1850 VPW EBCM headers plus pinned CAN.",
             [
               "Plug the adapter into the OBD-II port (usually under the dash).",
-              "On Scan, tap Connect next to Read codes. Prefer OBDLink / Vgate for ABS, or Scan any BLE device for odd names.",
-              "After connect, use Read codes for emissions. Probe ABS / EBCM and Clear use the chassis adapter path.",
-              "FIXD stays emissions-only for ABS. Brand-private protocols stay UNVERIFIED until field-proven."
+              "On Scan, tap Connect next to Read codes (or Scan any BLE device for odd names).",
+              "After connect, use Read codes for emissions. Probe ABS / EBCM then Clear for brake / ABS lights.",
+              "ATDD tries J1850 (ATTP2/ATSP2 + ATSH 6C28/29/40 F1 + 19…/14) and CAN (SP6/SP7 + ATSH241…). Brand-private protocols stay UNVERIFIED until field-proven."
             ],
             [
               { kind: "scroll", target: "bluetoothCard", label: "Bluetooth card" },

@@ -303,11 +303,12 @@
     return adapterProfile;
   }
 
-  function absNeedsChassisAdapterMessage() {
-    return (
-      "ABS / brake dash lights need a chassis-capable adapter (OBDLink MX+/CX or Vgate iCar Pro BLE). " +
-      "Connect that adapter, then use Probe ABS / EBCM and Clear."
-    );
+  function absNoAnswerMessage(profile) {
+    const scan = global.ATDDVehicleScan;
+    if (scan && typeof scan.absNoAnswerMessage === "function") {
+      return scan.absNoAnswerMessage(profile);
+    }
+    return "ATDD tried J1850 VPW + CAN EBCM on this adapter with no ABS answer.";
   }
 
   async function connectLive(options) {
@@ -369,9 +370,7 @@
         profile.label +
         ". FIXD brand claim: " +
         FIXD_CLAIM +
-        ". Tap Read codes for emissions; Probe ABS / Clear use the " +
-        (profile.absCapable ? "chassis" : "FIXD emissions") +
-        " path."
+        ". Tap Read codes for emissions; Probe ABS / Clear run ATDD's ABS path (J1850 + CAN) — beyond the FIXD app on FIXD hardware."
     );
     setBusy(false);
   }
@@ -454,7 +453,7 @@
     if (api) api.showScanReadout({ ok: true, codes: report.uniqueCodes, reply, report });
     if (!report.uniqueCodes.length) {
       log(
-        "No engine codes returned. If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear on a chassis-capable adapter."
+        "No engine codes returned. If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear (ATDD uses J1850 + CAN on FIXD)."
       );
     } else {
       log("Tap Clear engine / brake lights to send Mode 04 (and ABS clear if a module answered).");
@@ -469,15 +468,18 @@
       return;
     }
     const profile = adapterProfile || refreshAdapterProfile();
-    const nodes = scan.SIERRA_ABS_PROBE_NODES || scan.GM_CANDIDATE_NODES || [];
     const protocols =
       (typeof scan.ebcmProtocolsFor === "function" && scan.ebcmProtocolsFor(profile)) ||
-      scan.CHASSIS_EBCM_PROTOCOLS ||
       scan.FIXD_EBCM_PROTOCOLS ||
-      [{ command: "ATSP0", label: "adapter auto protocol" }];
+      scan.CHASSIS_EBCM_PROTOCOLS ||
+      [{ command: "ATSP0", label: "adapter auto protocol", bus: "can" }];
     const setup =
       (typeof scan.ebcmSetupFor === "function" && scan.ebcmSetupFor(profile)) ||
-      (profile && profile.id === "fixd" ? ["ATH1", "ATAL"] : ["ATH1", "ATAL", "ATCAF0"]);
+      (profile && profile.id === "fixd"
+        ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
+        : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+    const looksAbs =
+      typeof scan.replyLooksLikeAbs === "function" ? scan.replyLooksLikeAbs : scan.replyHasVehicleData;
     const sections = [];
     const answered = [];
     const seenAnswer = new Set();
@@ -488,15 +490,18 @@
         primaryVehicleLabel() +
         " — " +
         protocols.length +
-        " protocols × " +
-        nodes.length +
-        " ABS candidates."
+        " protocols (J1850 VPW + CAN). Beyond FIXD-app ABS."
     );
-    for (const command of setup) await sendOptional(command, command === "ATH1" ? 800 : 400);
+    for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
     for (let p = 0; p < protocols.length; p++) {
       const protocol = protocols[p];
-      log("Protocol " + protocol.command + " (" + protocol.label + ").");
-      await sendOptional(protocol.command, 1200);
+      const nodes =
+        (typeof scan.ebcmNodesFor === "function" && scan.ebcmNodesFor(protocol, profile)) ||
+        scan.SIERRA_ABS_PROBE_NODES ||
+        scan.GM_CANDIDATE_NODES ||
+        [];
+      log("Protocol " + protocol.command + " (" + protocol.label + ") — " + nodes.length + " targets.");
+      await sendOptional(protocol.command, 1400);
       for (let index = 0; index < nodes.length; index++) {
         const node = nodes[index];
         const attempts =
@@ -516,13 +521,15 @@
               nodes.length +
               ")."
           );
-          for (const command of attempt.commands || []) await sendOptional(command, 400);
-          const steps = scan.MODULE_READS_SAFE || [
-            { command: "03", timeoutMs: 2500, label: "stored codes" },
-            { command: "07", timeoutMs: 2500, label: "pending codes" },
-          ];
+          for (const command of attempt.commands || []) await sendOptional(command, 450);
+          const steps =
+            (typeof scan.ebcmReadsFor === "function" && scan.ebcmReadsFor(node)) ||
+            scan.MODULE_READS_SAFE || [
+              { command: "03", timeoutMs: 2500, label: "stored codes" },
+              { command: "07", timeoutMs: 2500, label: "pending codes" },
+            ];
           for (const step of steps) {
-            const reply = await sendOptional(step.command, Math.min(step.timeoutMs || 2500, 2500));
+            const reply = await sendOptional(step.command, Math.min(step.timeoutMs || 2500, 4500));
             if (reply) {
               sections.push({
                 label: protocol.command + " " + (node.label || node.request) + " " + step.label,
@@ -530,7 +537,7 @@
               });
               log((node.label || node.request) + " " + step.label + ": " + reply);
             }
-            if (scan.replyHasVehicleData(reply)) nodeAnswered = true;
+            if (looksAbs(reply)) nodeAnswered = true;
           }
           if (nodeAnswered) break;
         }
@@ -577,14 +584,8 @@
       }
     } else if (answered.length) {
       log("ABS/EBCM answered but returned no C-codes. Clear can still try module erase.");
-    } else if (profile && profile.id === "fixd") {
-      log(absNeedsChassisAdapterMessage());
     } else {
-      log(
-        "No ABS answer for " +
-          primaryVehicleLabel() +
-          " under the chassis adapter path (SP6/SP7/auto)."
-      );
+      log(absNoAnswerMessage(profile));
     }
   }
 
@@ -622,10 +623,12 @@
       nodes.push(node);
     }
     (answeredNodes || []).forEach(addNode);
-    if (scan && scan.SIERRA_ABS_PROBE_NODES) {
-      scan.SIERRA_ABS_PROBE_NODES.forEach(addNode);
+    if (scan && typeof scan.allAbsClearTargets === "function") {
+      scan.allAbsClearTargets().forEach(addNode);
     } else if (scan && typeof scan.chassisAbsCandidates === "function") {
       scan.chassisAbsCandidates().forEach(addNode);
+    } else if (scan && scan.SIERRA_ABS_PROBE_NODES) {
+      scan.SIERRA_ABS_PROBE_NODES.forEach(addNode);
     } else if (!nodes.length) {
       (await probeClearNodes()).forEach(addNode);
     }
@@ -640,38 +643,71 @@
     if (scan && nodes.length) {
       const protocols =
         (typeof scan.ebcmProtocolsFor === "function" && scan.ebcmProtocolsFor(profile)) ||
-        scan.CHASSIS_EBCM_PROTOCOLS ||
         scan.FIXD_EBCM_PROTOCOLS ||
-        [{ command: "ATSP0", label: "adapter auto protocol" }];
+        scan.CHASSIS_EBCM_PROTOCOLS ||
+        [{ command: "ATSP0", label: "adapter auto protocol", bus: "can" }];
       const setup =
         (typeof scan.ebcmSetupFor === "function" && scan.ebcmSetupFor(profile)) ||
-        (profile && profile.id === "fixd" ? ["ATH1", "ATAL"] : ["ATH1", "ATAL", "ATCAF0"]);
+        (profile && profile.id === "fixd"
+          ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
+          : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
       log(
         "Clearing ABS/EBCM via " +
           profile.label +
-          " on " +
-          nodes.length +
-          " candidates across " +
-          protocols.length +
-          " protocols."
+          " — J1850 + CAN, read-before-clear, multiple erase forms (beyond FIXD app)."
       );
-      for (const command of setup) await sendOptional(command, command === "ATH1" ? 800 : 400);
+      for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
       outer: for (const protocol of protocols) {
-        log("Clear protocol " + protocol.command + " (" + protocol.label + ").");
-        await sendOptional(protocol.command, 1200);
-        for (const node of nodes) {
+        const protocolNodes =
+          (typeof scan.ebcmNodesFor === "function" && scan.ebcmNodesFor(protocol, profile)) || nodes;
+        const targets = protocolNodes.filter((node) =>
+          nodes.some((n) => String(n.request).toUpperCase() === String(node.request).toUpperCase())
+        );
+        const useNodes = targets.length ? targets : protocolNodes;
+        log("Clear protocol " + protocol.command + " (" + protocol.label + ") — " + useNodes.length + " targets.");
+        await sendOptional(protocol.command, 1400);
+        for (const node of useNodes) {
           const attempts =
             typeof scan.ebcmHeaderAttempts === "function"
               ? scan.ebcmHeaderAttempts(node, profile)
               : [{ label: "soft ATSH", commands: scan.adapterHeaderSoft ? scan.adapterHeaderSoft(node) : ["ATSH" + node.request] }];
+          const clearCmds =
+            (typeof scan.ebcmClearCommandsFor === "function" && scan.ebcmClearCommandsFor(node)) ||
+            [scan.CLEAR_MODULE || "14FFFFFF"];
+          const preReads =
+            (typeof scan.ebcmReadsFor === "function" && scan.ebcmReadsFor(node)) || [];
           for (const attempt of attempts) {
-            for (const command of attempt.commands || []) await sendOptional(command, 400);
-            const cleared = await sendOptional(scan.CLEAR_MODULE, 2500);
-            log("Module clear " + node.request + " (" + attempt.label + "): " + (cleared || "(no reply)"));
-            if (accept(cleared)) {
-              absCleared++;
-              log("ABS/EBCM clear accepted at " + (node.label || node.request) + " under " + protocol.command + ".");
-              break outer;
+            for (const command of attempt.commands || []) await sendOptional(command, 450);
+            // GMTNation: service 14 only accepts after a service 19 read on that header.
+            for (const step of preReads) {
+              await sendOptional(step.command, Math.min(step.timeoutMs || 3000, 4500));
+            }
+            await sendOptional("3E00", 600);
+            for (const clearCmd of clearCmds) {
+              const cleared = await sendOptional(clearCmd, 2800);
+              log(
+                "Module clear " +
+                  node.request +
+                  " " +
+                  clearCmd +
+                  " (" +
+                  attempt.label +
+                  "): " +
+                  (cleared || "(no reply)")
+              );
+              if (accept(cleared)) {
+                absCleared++;
+                log(
+                  "ABS/EBCM clear accepted at " +
+                    (node.label || node.request) +
+                    " with " +
+                    clearCmd +
+                    " under " +
+                    protocol.command +
+                    "."
+                );
+                break outer;
+              }
             }
             const physical04 = await sendOptional(scan.CLEAR_EMISSIONS, 2000);
             log("Physical Mode 04 at " + node.request + ": " + (physical04 || "(no reply)"));
@@ -686,20 +722,16 @@
       for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
       await sendOptional("ATH0", 400);
     } else {
-      log("No answering modules remembered for ABS/module clear. Emissions clear still ran.");
+      log("No ABS clear targets. Emissions clear still ran.");
     }
     if (!absCleared) {
-      if (profile && profile.id === "fixd") {
-        log(absNeedsChassisAdapterMessage());
-      } else {
-        log(
-          "ABS clear got no accept for " +
-            primaryVehicleLabel() +
-            " on the chassis adapter path. Engine Mode 04 still ran."
-        );
-      }
+      log(absNoAnswerMessage(profile) + " Engine Mode 04 still ran.");
     } else {
-      log("ABS codes clear path accepted. Rescanning emissions.");
+      log("ABS codes clear path accepted.");
+      if (scan && typeof scan.postClearBrakeLampHint === "function") {
+        log(scan.postClearBrakeLampHint());
+      }
+      log("Rescanning emissions.");
     }
     await readCodesLive();
   }
@@ -719,7 +751,7 @@
     const ok = webBluetoothAvailable();
     if (support) {
       support.textContent = ok
-        ? "Web Bluetooth ready. Tap Connect (or Scan any BLE device), pick your adapter, then Read codes. ABS/brake clear prefers OBDLink MX+/CX or Vgate iCar Pro."
+        ? "Web Bluetooth ready. Tap Connect (or Scan any BLE device), pick your adapter, then Read codes. On FIXD, Probe/Clear use ATDD's J1850 + CAN ABS path (beyond the FIXD app)."
         : webBluetoothBlockReason();
     }
     if (gate) {

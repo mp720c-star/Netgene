@@ -241,7 +241,7 @@ function fakeDom() {
   assert.match(scanner, /wireScannerUi/);
   assert.match(scanner, /CLEAR_EMISSIONS|Mode 04/);
   assert.match(scanner, /prepareAdapter\(scanner\)/);
-  assert.match(scanner, /chassis-capable adapter|OBDLink/);
+  assert.match(scanner, /J1850|beyond the FIXD app|OBDLink/);
   assert.doesNotMatch(scanner, /btnBluetoothTop/);
   assert.doesNotMatch(scanner, /probeRemainingModules/);
   assert.match(scanner, /btnBtClearVehicle/);
