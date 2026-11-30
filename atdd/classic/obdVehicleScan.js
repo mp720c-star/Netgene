@@ -75,13 +75,22 @@
     { request: "760", response: "768", label: "Module candidate 760" }
   ]);
 
-  // Short ABS-only list for FIXD. Do not expand this into a full-bus thrash —
-  // long probes have upset key-on GMT900 trucks mid-scan.
+  // Short ABS/EBCM list for FIXD. Keep this small — long probes have upset
+  // key-on GMT900 trucks mid-scan. 18DA28F1 is the common GM UDS ABS address.
   var SIERRA_ABS_PROBE_NODES = Object.freeze([
     { request: "241", response: "641", label: "ABS/EBCM candidate 241" },
     { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C" },
+    { request: "18DA28F1", response: "18DAF128", label: "ABS/EBCM UDS 18DA28F1" },
     { request: "740", response: "748", label: "Chassis/ABS candidate 740" },
     { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0" }
+  ]);
+
+  // Protocol pins tried before each ABS node. Auto (ATSP0) often never leaves
+  // emissions addressing on FIXD-class dongles; SP6/SP7 are ISO-TP CAN.
+  var FIXD_EBCM_PROTOCOLS = Object.freeze([
+    { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)" },
+    { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)" },
+    { command: "ATSP0", label: "adapter auto protocol" }
   ]);
 
   // ABS/chassis candidates first so a slow FIXD-class adapter still reaches them
@@ -445,6 +454,30 @@
     return commands;
   }
 
+  // Header attempts for one ABS/EBCM node: soft first, then CRA/flow-control.
+  function ebcmHeaderAttempts(node) {
+    return [
+      { label: "soft ATSH", commands: adapterHeaderSoft(node) },
+      { label: "CRA + flow-control", commands: adapterHeader(node) }
+    ];
+  }
+
+  function clearAccepted(reply) {
+    var text = String(reply || "").toUpperCase();
+    if (!text.trim()) return false;
+    if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\b\?\b/.test(text)) return false;
+    if (/\bOK\b/.test(text)) return true;
+    var compact = text.replace(/[^0-9A-F]/g, "");
+    return /44|54|7F14/.test(compact);
+  }
+
+  function absCodeBadge(code) {
+    var normalized = String(code || "").trim().toUpperCase();
+    if (normalized.charAt(0) === "C") return "ABS";
+    if (normalized === "U0121") return "ABS link";
+    return "";
+  }
+
   function chassisAbsCandidates() {
     var seen = {};
     var out = [];
@@ -454,9 +487,10 @@
       seen[key] = true;
       out.push(node);
     }
+    SIERRA_ABS_PROBE_NODES.forEach(add);
     GM_CANDIDATE_NODES.forEach(add);
     EXTRA_NODES.filter(function (node) {
-      return node.request === "740" || node.request === "7B0" || /^18DA[1234]0F1$/i.test(node.request);
+      return node.request === "740" || node.request === "7B0" || /^18DA[1234]0F1$/i.test(node.request) || /^18DA28F1$/i.test(node.request);
     }).forEach(add);
     return out;
   }
@@ -479,6 +513,7 @@
     PRIMARY_VEHICLE: PRIMARY_VEHICLE,
     GM_CANDIDATE_NODES: GM_CANDIDATE_NODES,
     SIERRA_ABS_PROBE_NODES: SIERRA_ABS_PROBE_NODES,
+    FIXD_EBCM_PROTOCOLS: FIXD_EBCM_PROTOCOLS,
     MODULE_READS: MODULE_READS,
     MODULE_READS_SAFE: MODULE_READS_SAFE,
     RESTORE_HEADER: RESTORE_HEADER,
@@ -493,6 +528,9 @@
     formatDistance: formatDistance,
     adapterHeader: adapterHeader,
     adapterHeaderSoft: adapterHeaderSoft,
+    ebcmHeaderAttempts: ebcmHeaderAttempts,
+    clearAccepted: clearAccepted,
+    absCodeBadge: absCodeBadge,
     chassisAbsCandidates: chassisAbsCandidates,
     needsExtendedSession: needsExtendedSession,
     replyHasVehicleData: replyHasVehicleData,

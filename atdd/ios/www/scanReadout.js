@@ -25,11 +25,23 @@
     return { code: normalized, description: unknown, inDatabase: false };
   }
 
+  function absBadgeFor(code, badge) {
+    if (badge) return badge;
+    const scan = root && root.ATDDVehicleScan;
+    if (scan && typeof scan.absCodeBadge === "function") {
+      return scan.absCodeBadge(code) || "";
+    }
+    const normalized = String(code || "").trim().toUpperCase();
+    if (normalized.charAt(0) === "C") return "ABS";
+    if (normalized === "U0121") return "ABS link";
+    return "";
+  }
+
   function codeItem(code, lookupFn, badge) {
     const info = lookupScannedCode(code, lookupFn);
     return {
       code,
-      badge: badge || "",
+      badge: absBadgeFor(code, badge),
       description: info.inDatabase ? info.description : UNKNOWN_CODE,
       inDatabase: !!info.inDatabase
     };
@@ -232,13 +244,14 @@
     const chassis = report.chassisCodes || [];
     let html = '<p class="scan-note">' + escapeHtml(model.title) + "</p>";
     if (chassis.length) {
-      html += '<section class="scan-module"><h3>Chassis codes the vehicle sent</h3>';
+      html += '<section class="scan-module"><h3>ABS / chassis codes (clear these with Clear engine / brake lights)</h3>';
       html += chassis.map((code) => {
-        const item = model.items.find((row) => row.code === code) || { code, description: UNKNOWN_CODE, inDatabase: false, badge: "" };
+        const item = model.items.find((row) => row.code === code) || { code, description: UNKNOWN_CODE, inDatabase: false, badge: absBadgeFor(code, "ABS") };
+        if (!item.badge) item.badge = absBadgeFor(code, "ABS");
         return codeButton(item);
       }).join("") + "</section>";
     } else {
-      html += '<p class="scan-note">No chassis-module codes were in this adapter\'s replies. ABS and other chassis codes are listed when that module answers.</p>';
+      html += '<p class="scan-note">No ABS / chassis codes in this reply. Tap Probe ABS / EBCM so FIXD can try CAN SP6/SP7 headers before Clear.</p>';
     }
     modules.forEach((module) => {
       const rows = [
