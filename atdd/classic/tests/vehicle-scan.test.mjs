@@ -130,7 +130,14 @@ assert.equal(scan.classifyAdapter("Vgate iCar Pro", "").id, "chassis");
 assert.equal(scan.classifyAdapter("FIXD", "ELM327").id, "fixd");
 assert.equal(scan.classifyAdapter("FIXD", "ELM327").absCapable, true);
 assert.equal(scan.classifyAdapter("VEEPEAK", "ELM327 v1.5").id, "generic");
-assert.deepEqual(list(scan.ebcmHeaderAttempts({ request: "241", response: "641" }, { id: "fixd" })[0].commands), ["ATSH241"]);
+assert.deepEqual(
+  list(scan.ebcmHeaderAttempts({ request: "241", response: "641" }, { id: "fixd" })[0].commands),
+  ["ATSH241", "ATCRA641", "ATFCSH241", "ATFCSD300000", "ATFCSM1"]
+);
+assert.deepEqual(
+  list(scan.ebcmHeaderAttempts({ request: "241", response: "641" }, { id: "fixd" })[1].commands),
+  ["ATSH241"]
+);
 assert.deepEqual(
   list(scan.ebcmHeaderAttempts({ request: "6C29F1", response: null, bus: "j1850" }, { id: "fixd" })[0].commands),
   ["ATSH6C29F1"]

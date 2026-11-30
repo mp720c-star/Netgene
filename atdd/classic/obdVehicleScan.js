@@ -598,15 +598,15 @@
   }
 
   // Header attempts for one ABS/EBCM node.
-  // J1850: ATSH only. FIXD CAN: soft then CRA (firmware often rejects CRA).
-  // Chassis/generic CAN: CRA first.
+  // J1850: ATSH only. CAN: CRA first — live FIXD↔2008 Sierra log accepted every
+  // ATSH/ATCRA with OK (never ?); ABS still NO DATA on the bus, so soft-first
+  // only wasted time. Soft remains a fallback if CRA setup fails.
   function ebcmHeaderAttempts(node, profile) {
     if (isJ1850Node(node)) {
       return [{ label: "J1850 ATSH", commands: adapterHeaderSoft(node) }];
     }
     var soft = { label: "soft ATSH", commands: adapterHeaderSoft(node) };
     var cra = { label: "CRA + flow-control", commands: adapterHeader(node) };
-    if (profile && profile.id === "fixd") return [soft, cra];
     return [cra, soft];
   }
 
