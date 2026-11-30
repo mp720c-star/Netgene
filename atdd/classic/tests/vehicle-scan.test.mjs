@@ -97,9 +97,23 @@ assert.equal(missed.items.length, 0);
 
 const html = fs.readFileSync(path.join(classic, "index.html"), "utf8");
 assert.match(html, /id="btnBtClearVehicle"/);
+assert.match(html, /id="btnBtClearEcm"/);
+assert.match(html, /id="btnBtClearBcm"/);
+assert.match(html, /id="btnBtCamCrankRelearn"/);
 assert.match(html, /id="clearCodesDialog"/);
-assert.match(html, /Clear engine \/ brake \/ traction/);
+assert.match(html, /Clear ABS \/ EBCM/);
+assert.match(html, /Clear ECM/);
+assert.match(html, /Clear BCM/);
+assert.match(html, /Cam \/ crank relearn/);
 assert.match(html, /Probe ABS \/ EBCM/);
+assert.ok(scan.GM_ECM_NODES.some((node) => node.request === "7E0"));
+assert.ok(scan.GM_BCM_NODES.some((node) => node.request === "6C40F1"));
+assert.equal(scan.CASE_LEARN_ENABLE, "AE04040400000000");
+assert.ok(typeof scan.allBcmClearTargets === "function");
+assert.ok(scan.allBcmClearTargets().some((node) => node.request === "244"));
+assert.ok(scan.isBcmNode({ request: "6C40F1", role: "bcm" }));
+assert.ok(scan.isEcmNode({ request: "7E0", role: "ecm" }));
+assert.match(scan.postCamCrankRelearnHint(), /CASE|4000|Clear ECM/i);
 assert.match(html, /src="\.\/obdVehicleScan\.js"/);
 assert.match(html, /id="btnClearCodes"/);
 assert.ok(scan.EXTRA_NODES.length >= 5);
@@ -171,9 +185,12 @@ assert.match(bluetooth, /FIXD_EBCM_PROTOCOLS|ATSP6|CHASSIS_EBCM|classifyAdapter|
 assert.match(bluetooth, /MODULE_READS_SAFE|ebcmReadsFor/);
 assert.match(bluetooth, /absNoAnswerMessage|J1850|beyond FIXD/);
 assert.match(bluetooth, /ebcmClearCommandsFor|read-before-clear|3E00/);
+assert.match(bluetooth, /clearEcmLive|btnBtClearEcm|Clear ECM/);
+assert.match(bluetooth, /clearBcmLive|btnBtClearBcm|Clear BCM/);
+assert.match(bluetooth, /camCrankRelearnLive|btnBtCamCrankRelearn|CASE_LEARN_ENABLE/);
 assert.doesNotMatch(bluetooth, /btnBluetoothTop/);
 assert.doesNotMatch(bluetooth, /allProbeNodes\(\)/);
 assert.doesNotMatch(bluetooth, /EXTENDED_SESSION/);
 assert.doesNotMatch(bluetooth, /absNeedsChassisAdapterMessage/);
 
-console.log("vehicle-scan: live Mode 03 capture, per-module status, chassis codes, ABS clear, and empty replies covered");
+console.log("vehicle-scan: live Mode 03 capture, per-module status, chassis codes, ECM/BCM/ABS clear, cam/crank relearn, and empty replies covered");

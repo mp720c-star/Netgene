@@ -53,6 +53,7 @@ for (const allowed of [
   "ATCRA7EC",
   "ATSH18DA28F1",
   "ATFCSD300000",
+  "AE04040400000000",
 ]) {
   assert.equal(assertAllowedObdCommand(allowed), allowed.replace(/\s+/g, ""), allowed);
 }

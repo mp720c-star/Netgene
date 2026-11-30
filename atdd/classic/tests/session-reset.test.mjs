@@ -245,9 +245,13 @@ function fakeDom() {
   assert.doesNotMatch(scanner, /btnBluetoothTop/);
   assert.doesNotMatch(scanner, /probeRemainingModules/);
   assert.match(scanner, /btnBtClearVehicle/);
+  assert.match(scanner, /btnBtClearEcm|clearEcm/);
+  assert.match(scanner, /btnBtClearBcm|clearBcm/);
+  assert.match(scanner, /btnBtCamCrankRelearn|camCrankRelearn/);
   assert.match(scanner, /CLEAR_MODULE/);
+  assert.match(scanner, /CASE_LEARN_ENABLE|AE04040400000000/);
   assert.doesNotMatch(scanner, /send\(["']04["']\)/);
-  console.log("session-reset: iPhone scanner reset disconnects only; clear is a separate confirmed action");
+  console.log("session-reset: iPhone scanner reset disconnects only; clear/relearn are separate confirmed actions");
 }
 
 {

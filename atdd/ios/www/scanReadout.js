@@ -244,7 +244,7 @@
     const chassis = report.chassisCodes || [];
     let html = '<p class="scan-note">' + escapeHtml(model.title) + "</p>";
     if (chassis.length) {
-      html += '<section class="scan-module"><h3>ABS / chassis codes (clear these with Clear engine / brake / traction)</h3>';
+      html += '<section class="scan-module"><h3>ABS / chassis codes (clear these with Clear ABS / EBCM)</h3>';
       html += chassis.map((code) => {
         const item = model.items.find((row) => row.code === code) || { code, description: UNKNOWN_CODE, inDatabase: false, badge: absBadgeFor(code, "ABS") };
         if (!item.badge) item.badge = absBadgeFor(code, "ABS");
