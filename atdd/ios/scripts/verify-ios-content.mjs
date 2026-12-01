@@ -9,11 +9,60 @@ const ios = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(process.argv[2] || path.join(ios, "www"));
 const classic = path.resolve(ios, "../classic");
 const entry = fs.readFileSync(path.join(root, "index.html"), "utf8");
+
+// Official product branding — keep these assertions enabled; do not weaken validation.
+assert.match(entry, /<meta name="apple-mobile-web-app-title" content="DUMMY DIAGNOSTICS">/);
 assert.match(entry, /<title>DUMMY DIAGNOSTICS — Auto &amp; Truck Repair Made Easy<\/title>/);
 assert.match(entry, /<h1>DUMMY DIAGNOSTICS /);
+assert.match(
+  entry,
+  /class="brand-line"[^>]*>Auto &amp; Truck Repair Made Easy · Diagnose\. Troubleshoot\. Repair\. Maintain\./,
+);
 assert.match(entry, /dummydiagnostics\.com/);
+assert.match(entry, /data-external-url="https:\/\/www\.dummydiagnostics\.com\/"/);
 assert.doesNotMatch(entry, /Auto\/Truck Diagnostics for Dummies/);
+assert.doesNotMatch(entry, /ATDD Connect/);
 assert.doesNotMatch(entry, />ATDD</);
+assert.doesNotMatch(entry, /ATDD\+/);
+assert.doesNotMatch(entry, /Vehicle Genius|CDI Genius/);
+
+const webManifest = fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8");
+assert.match(webManifest, /"name":\s*"DUMMY DIAGNOSTICS"/);
+assert.match(webManifest, /dummydiagnostics\.com/);
+assert.doesNotMatch(webManifest, /Auto\/Truck Diagnostics for Dummies/);
+assert.doesNotMatch(webManifest, /"short_name":\s*"ATDD"/);
+
+const privacy = fs.readFileSync(path.join(root, "docs/privacy.html"), "utf8");
+assert.match(privacy, /DUMMY DIAGNOSTICS/);
+assert.match(privacy, /dummydiagnostics\.com/);
+assert.doesNotMatch(privacy, /Auto\/Truck Diagnostics for Dummies/);
+const support = fs.readFileSync(path.join(root, "docs/support.html"), "utf8");
+assert.match(support, /DUMMY DIAGNOSTICS/);
+assert.match(support, /Auto &amp; Truck Repair Made Easy/);
+assert.match(support, /Diagnose\. Troubleshoot\. Repair\. Maintain\./);
+assert.match(support, /dummydiagnostics\.com/);
+
+const infoPlist = fs.readFileSync(path.join(ios, "ios/App/App/Info.plist"), "utf8");
+assert.match(infoPlist, /<key>CFBundleDisplayName<\/key>\s*<string>DUMMY DIAGNOSTICS<\/string>/);
+assert.match(infoPlist, /DUMMY DIAGNOSTICS uses Bluetooth/);
+assert.doesNotMatch(infoPlist, /Auto\/Truck Diagnostics for Dummies/);
+
+const capRoot = JSON.parse(fs.readFileSync(path.join(ios, "capacitor.config.json"), "utf8"));
+assert.equal(capRoot.appId, "com.netgene.atdd.ble");
+assert.equal(capRoot.appName, "DUMMY DIAGNOSTICS");
+assert.match(capRoot.plugins.BluetoothLe.displayStrings.scanning, /OBD/);
+assert.doesNotMatch(capRoot.plugins.BluetoothLe.displayStrings.scanning, /^Scanning for FIXD \/ OBD/);
+
+const capApp = JSON.parse(fs.readFileSync(path.join(ios, "ios/App/App/capacitor.config.json"), "utf8"));
+assert.equal(capApp.appId, "com.netgene.atdd.ble");
+assert.equal(capApp.appName, "DUMMY DIAGNOSTICS");
+
+const toolsIndex = fs.readFileSync(path.join(root, "tools/index.html"), "utf8");
+assert.match(toolsIndex, /DUMMY DIAGNOSTICS/);
+assert.doesNotMatch(toolsIndex, /ATDD Connect|ATDD\+|Auto\/Truck Diagnostics for Dummies/);
+const toolsBuild = fs.readFileSync(path.join(root, "tools/js/build-info.js"), "utf8");
+assert.match(toolsBuild, /DUMMY DIAGNOSTICS/);
+assert.doesNotMatch(toolsBuild, /ATDD\+CDI|ATDD Connect/);
 for (const label of ["Diagnose", "Listen", "Look", "Code"]) assert.ok(entry.includes(">" + label + "</button>"), label);
 assert.ok(!entry.includes('id="btnBluetoothTop"'));
 assert.ok(entry.includes('id="btnBtConnect"'));
@@ -68,6 +117,9 @@ assert.doesNotMatch(scannerText, /\bATMA\b|\bATPP\b|send\(["']04["']\)/);
 assert.match(scannerText, /ATS1/);
 assert.match(scannerText, /ATTP2|ATSP2|J1850/);
 assert.match(scannerText, /FIXD_COMPATIBILITY/);
+assert.match(scannerText, /OBDLink \/ Vgate \/ FIXD \/ ELM327/);
+assert.match(scannerText, /DUMMY DIAGNOSTICS/);
+assert.doesNotMatch(scannerText, /ATDD's|ATDD Connect/);
 assert.match(scannerText, /from\s+"\.\/stored-codes\.js"/);
 assert.match(scannerText, /readModeFamily\(scanner,\s*"03"/);
 assert.match(scannerText, /readModeFamily\(scanner,\s*"07"/);

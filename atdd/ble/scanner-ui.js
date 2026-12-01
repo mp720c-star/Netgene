@@ -72,7 +72,7 @@ export function mountScannerUi(root, options = {}) {
     outEl.textContent =
       "Live FIXD connect is blocked here.\n\n" +
       (blockReason || "") +
-      "\n\nOn iPhone use the ATDD Connect native app (Capacitor BLE).\n" +
+      "\n\nOn iPhone use the DUMMY DIAGNOSTICS native app (Capacitor BLE).\n" +
       "Or use Chrome/Edge on Android / Windows / Mac.\n" +
       "Demo only (SIMULATED) does not talk to your FIXD.\n";
   }
