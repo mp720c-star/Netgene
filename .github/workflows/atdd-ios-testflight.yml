@@ -1,11 +1,6 @@
 name: atdd-ios-testflight
 
 on:
-  # One-shot: Michael approved TestFlight upload for Clear DIC/dash+ABS before repair (#53).
-  # Remove this push trigger after the run starts / completes.
-  push:
-    branches:
-      - cursor/atdd-testflight-upload-06fe
   workflow_dispatch:
     inputs:
       upload:
