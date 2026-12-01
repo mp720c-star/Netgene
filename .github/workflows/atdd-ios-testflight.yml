@@ -1,6 +1,11 @@
 name: atdd-ios-testflight
 
 on:
+  # One-shot: Michael approved TestFlight upload for DUMMY DIAGNOSTICS branding.
+  # Remove this push trigger after the run starts / completes.
+  push:
+    branches:
+      - cursor/dummy-diagnostics-branding-e5e9
   workflow_dispatch:
     inputs:
       upload:
