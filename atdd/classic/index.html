@@ -65,7 +65,7 @@
             <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
           </div>
           <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
-          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase. <strong>Cam / crank relearn</strong> runs the scanner CASE / CKP variation learn after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
+          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase (capped so silent nodes cannot scan forever). ABS / Stabilitrak / Traction Control Off need EBCM clear-accept; <strong>TPMS is not cleared here</strong>. <strong>Cam / crank relearn</strong> runs CASE / CKP after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
         </section>
 
         <section class="card primary-card" id="lookupCard">
@@ -345,8 +345,8 @@
   <dialog id="clearCodesDialog" class="confirm-dialog" aria-labelledby="clearCodesDialogTitle">
     <form method="dialog" id="clearCodesForm">
       <h2 id="clearCodesDialogTitle">Clear ABS / EBCM codes?</h2>
-      <p id="clearCodesDialogBody">This sends a module clear to ABS / EBCM targets over J1850 VPW and CAN. Brake, ABS, Stabilitrak, and Traction Control Off warnings go off only if the vehicle accepts those clears — then key off, open the driver door, wait 60s, and drive above 10 mph. Park, key on, engine off.</p>
-      <p class="small" id="clearCodesDialogNote">New scan does not clear codes. Permanent codes (Mode 0A) and OEM-locked faults may remain. No codes are added if a module does not answer.</p>
+      <p id="clearCodesDialogBody">This sends a module clear to ABS / EBCM targets over J1850 VPW and CAN. Brake, ABS, Stabilitrak, and Traction Control Off warnings go off only if EBCM returns clear-accept (54) — then key off, open the driver door, wait 60s, and drive above 10 mph. Park, key on, engine off.</p>
+      <p class="small" id="clearCodesDialogNote">TPMS tire-pressure light is not cleared by this scanner. Red BRAKE can stay on for fluid or parking-brake faults. Permanent codes (Mode 0A) and OEM-locked faults may remain. No codes are added if a module does not answer.</p>
       <div class="row dialog-actions">
         <button type="button" class="secondary" id="btnClearVehicleCancel">Cancel</button>
         <button type="submit" class="warn" id="btnClearVehicleConfirm" value="confirm">Clear ABS / EBCM</button>

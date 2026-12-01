@@ -286,11 +286,42 @@
     return Object.freeze(["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF"]);
   }
 
+  // Wall-clock caps so silent FIXD/ELM nodes cannot look like an infinite scan.
+  var ABS_PROBE_BUDGET_MS = 60000;
+  var ABS_CLEAR_BUDGET_MS = 90000;
+  var ABS_SILENT_NODE_LIMIT = 3;
+
   function postClearBrakeLampHint() {
     return (
       "After ABS / traction clear accept: key off, remove key, open/close the driver door, wait 60s, " +
       "then key on and drive above 10 mph so the EBCM self-test can drop brake, ABS, Stabilitrak, " +
-      "and Traction Control Off warnings."
+      "and Traction Control Off warnings. TPMS (tire pressure) is not cleared by this scanner — " +
+      "inflate / relearn per the service manual. A red BRAKE lamp can also stay on for fluid or " +
+      "parking-brake faults even when ABS clear accepts."
+    );
+  }
+
+  function isSilentBusReply(reply) {
+    var text = String(reply || "").toUpperCase().trim();
+    if (!text) return true;
+    if (replyHasVehicleData(reply)) return false;
+    if (typeof replyLooksLikeAbs === "function" && replyLooksLikeAbs(reply)) return false;
+    return /\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\bSTOPPED\b|\b\?\b/.test(text);
+  }
+
+  function budgetExceeded(deadlineMs) {
+    return Date.now() >= Number(deadlineMs || 0);
+  }
+
+  function absBudgetMessage(kind) {
+    var label = kind === "clear" ? "Clear ABS / EBCM" : "Probe ABS / EBCM";
+    var seconds = Math.round((kind === "clear" ? ABS_CLEAR_BUDGET_MS : ABS_PROBE_BUDGET_MS) / 1000);
+    return (
+      label +
+      " stopped after " +
+      seconds +
+      "s with no module accept. Brake / ABS / Stabilitrak / Traction Control Off stay on until " +
+      "EBCM returns a clear-accept (54). TPMS is not cleared here."
     );
   }
 
@@ -705,10 +736,14 @@
     var text = String(reply || "").toUpperCase();
     if (!text.trim()) return false;
     if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\b\?\b/.test(text)) return false;
-    if (/\bOK\b/.test(text)) return true;
     var compact = text.replace(/[^0-9A-F]/g, "");
+    // Negative response to service 14 / Mode 04 is never a clear accept.
+    if (/7F14|7F04/.test(compact)) return false;
     // 44 = Mode 04 positive; 54 = service 14 positive (CAN ISO-TP or J1850 6CF1xx54).
-    return /44|54|7F14/.test(compact);
+    if (/44|54/.test(compact)) return true;
+    // Some ELM firmwares only echo OK when the ECU accepted the clear.
+    if (/\bOK\b/.test(text) && !/7F/.test(compact)) return true;
+    return false;
   }
 
   function replyLooksLikeAbs(raw) {
@@ -770,6 +805,12 @@
     CASE_LEARN_ENABLE: CASE_LEARN_ENABLE,
     CASE_LEARN_KEEPALIVE_MS: CASE_LEARN_KEEPALIVE_MS,
     CASE_LEARN_KEEPALIVE_COUNT: CASE_LEARN_KEEPALIVE_COUNT,
+    ABS_PROBE_BUDGET_MS: ABS_PROBE_BUDGET_MS,
+    ABS_CLEAR_BUDGET_MS: ABS_CLEAR_BUDGET_MS,
+    ABS_SILENT_NODE_LIMIT: ABS_SILENT_NODE_LIMIT,
+    isSilentBusReply: isSilentBusReply,
+    budgetExceeded: budgetExceeded,
+    absBudgetMessage: absBudgetMessage,
     J1850_MODULE_READS: J1850_MODULE_READS,
     J1850_CLEAR_COMMANDS: J1850_CLEAR_COMMANDS,
     CAN_CLEAR_COMMANDS: CAN_CLEAR_COMMANDS,

@@ -169,10 +169,24 @@ assert.ok(scan.ebcmClearCommandsFor({ request: "241", bus: "can" }).includes("14
 assert.equal(scan.clearAccepted("54\r>"), true);
 assert.equal(scan.clearAccepted("6C F1 29 54\r>"), true);
 assert.equal(scan.clearAccepted("NO DATA\r>"), false);
+assert.equal(scan.clearAccepted("7F 14 11\r>"), false);
+assert.equal(scan.clearAccepted("7F14\r>"), false);
+assert.equal(scan.clearAccepted("OK\r>"), true);
+assert.equal(scan.ABS_PROBE_BUDGET_MS, 60000);
+assert.equal(scan.ABS_CLEAR_BUDGET_MS, 90000);
+assert.equal(scan.ABS_SILENT_NODE_LIMIT, 3);
+assert.equal(scan.isSilentBusReply("NO DATA\r>"), true);
+assert.equal(scan.isSilentBusReply(""), true);
+assert.equal(scan.isSilentBusReply("6C F1 29 59 01 72 17\r>"), false);
+assert.equal(scan.budgetExceeded(Date.now() - 1), true);
+assert.equal(scan.budgetExceeded(Date.now() + 60000), false);
+assert.match(scan.absBudgetMessage("probe"), /Probe ABS|TPMS|60s/i);
+assert.match(scan.absBudgetMessage("clear"), /Clear ABS|TPMS|90s/i);
+assert.match(scan.postClearBrakeLampHint(), /TPMS|parking-brake|fluid/i);
 assert.equal(scan.replyLooksLikeAbs("6C F1 29 59 01 72 17\r>"), true);
 assert.equal(scan.absCodeBadge("C0035"), "ABS");
 assert.equal(scan.absCodeBadge("U0121"), "ABS link");
-assert.match(scan.postClearBrakeLampHint(), /60s|10 mph|Traction Control Off|Stabilitrak/i);
+assert.match(scan.postClearBrakeLampHint(), /60s|10 mph|Traction Control Off|Stabilitrak|TPMS/i);
 assert.ok(scan.MODULE_READS_SAFE.every((step) => step.command !== "1902FF"));
 assert.ok(!scan.MODULE_READS_SAFE.some((step) => step.command === "1003"));
 
@@ -192,5 +206,8 @@ assert.doesNotMatch(bluetooth, /btnBluetoothTop/);
 assert.doesNotMatch(bluetooth, /allProbeNodes\(\)/);
 assert.doesNotMatch(bluetooth, /EXTENDED_SESSION/);
 assert.doesNotMatch(bluetooth, /absNeedsChassisAdapterMessage/);
+assert.match(bluetooth, /ABS_PROBE_BUDGET_MS|isSilentBusReply|alsoPhysical04:\s*false/);
+assert.doesNotMatch(bluetooth, /alsoPhysical04:\s*true/);
+assert.match(bluetooth, /TPMS tire-pressure light is not cleared/);
 
 console.log("vehicle-scan: live Mode 03 capture, per-module status, chassis codes, ECM/BCM/ABS clear, cam/crank relearn, and empty replies covered");
