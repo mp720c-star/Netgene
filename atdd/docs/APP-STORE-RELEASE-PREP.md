@@ -10,7 +10,7 @@
 | --- | --- |
 | Bundle ID | `com.netgene.atdd.ble` |
 | Marketing version | `1.2.0` |
-| Latest TestFlight inspected | Build **49** (Apple **VALID**, 1 Dec 2026) |
+| Latest TestFlight inspected | Build **51** (Apple **VALID**, 1 Dec 2026 — Ignition pinout recovery) |
 | Display name (user-facing) | DUMMY DIAGNOSTICS |
 
 ## Release gates (blockers)
@@ -64,6 +64,12 @@ Not allowed until verified per brand/protocol:
 - ABS / BRAKE staying lit after Clear is expected until that lamp reset finishes; TPMS is still not cleared here
 - Apple: `APPLE_PROCESSING_STATE=VALID`, marketing `1.2.0`, build number **49** (uploaded ~8:02 AM America/Chicago, 1 Dec 2026)
 
+## Ignition pinout recovery (TestFlight build 51)
+
+- Uploaded from `cursor/atdd-testflight-upload-389e` @ 2fda285 (includes recovered 71-profile / 448-slot pinout DB + interactive workbench)
+- Vehicle + Tools → **Ignition & Electrical Diagnostics**
+- Apple: `APPLE_PROCESSING_STATE=VALID`, marketing `1.2.0`, build number **51** (uploaded ~4:20 PM America/Chicago, 1 Dec 2026)
+
 ## Clear DIC / dash + ABS (before DIY repair complete)
 
 - Scanner card button **Clear DIC / dash + ABS** (TestFlight path)
@@ -74,3 +80,10 @@ Not allowed until verified per brand/protocol:
 ## Status board note
 
 mike-ai-platform MCP authentication was **declined**. Progress for this directive is tracked in git (`atdd/docs/*`) and PR description until the board is available.
+
+
+## Submission package (this prep)
+
+See `atdd/app-store-submission/` for the 15-part App Store Submission Package and `ASC-COPY-READY.md`.
+Website drafts (not live): `atdd/website-ready/`.
+App Store candidate gates writes via `atdd/classic/data/release-gates.js`.

@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'">
+    <title>CDI Genius: Identification & Rewiring</title>
+    <link rel="stylesheet" href="./vendor/tailwind.css">
+    <script src="./vendor/chart.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+            background-color: #f3f4f6; /* Cool Gray 100 */
+            color: #1f2937; /* Gray 800 */
+        }
+
+        /* Connector Visualization Styles */
+        .connector-grid, .connector-grid-small, .connector-grid-8 {
+            display: grid;
+            gap: 12px;
+            background-color: #374151; /* Gray 700 */
+            padding: 16px;
+            border-radius: 12px;
+            border: 4px solid #4b5563; /* Gray 600 */
+            width: 100%;
+            margin: 0 auto;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+        .connector-grid {
+             grid-template-columns: repeat(3, 1fr);
+             grid-template-rows: repeat(2, 1fr);
+             max-width: 260px;
+        }
+        .connector-grid-small {
+             grid-template-columns: repeat(2, 1fr);
+             grid-template-rows: repeat(2, 1fr);
+             max-width: 180px;
+             gap: 8px;
+        }
+        .connector-grid-8 {
+             grid-template-columns: repeat(4, 1fr);
+             grid-template-rows: repeat(2, 1fr);
+             max-width: 340px;
+             gap: 8px;
+        }
+        .pin-slot {
+            aspect-ratio: 1;
+            background-color: #9ca3af; /* Gray 400 */
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 2px solid transparent;
+            color: #fff;
+            position: relative;
+        }
+        .pin-slot:hover {
+            transform: scale(1.05);
+            background-color: #6b7280;
+        }
+        .pin-slot.active-dc {
+            background-color: #2563eb; /* Blue 600 */
+            border-color: #93c5fd;
+            box-shadow: 0 0 10px rgba(37, 99, 235, 0.4);
+        }
+        .pin-slot.active-ac {
+            background-color: #d97706; /* Amber 600 */
+            border-color: #fcd34d;
+            box-shadow: 0 0 10px rgba(217, 119, 6, 0.4);
+        }
+        .pin-slot.empty {
+            background-color: #4b5563;
+            opacity: 0.5;
+            cursor: default;
+            border: 1px dashed #6b7280;
+        }
+
+        /* Checkbox Custom Style */
+        .checkbox-wrapper input:checked + div {
+            background-color: #059669;
+            border-color: #059669;
+        }
+        .checkbox-wrapper input:checked + div svg {
+            display: block;
+        }
+
+        /* Chart Container */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            height: 300px;
+            max-height: 400px;
+            margin: 0 auto;
+        }
+
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background-color: #d1d5db;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background-color: #f3f4f6;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col font-sans text-gray-800">
+
+    <!-- Header & Global Mode Toggle -->
+    <header class="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-12 h-12 bg-gray-900 rounded-xl flex items-center justify-center text-white text-2xl shadow-lg">
+                    ⚡
+                </div>
+                <div>
+                    <h1 class="text-2xl font-extrabold tracking-tight text-gray-900">CDI Genius</h1>
+                    <p class="text-xs text-gray-500 font-medium uppercase tracking-wide">Unified Pinout Database & Rewiring Toolkit</p>
+                </div>
+            </div>
+
+            <!-- Mode Selector Buttons -->
+            <div class="flex bg-gray-200 p-1.5 rounded-xl">
+                <button onclick="setMode('IDENTIFICATION')" id="mode-ident" class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all shadow-sm bg-white text-blue-700 ring-1 ring-black/5">
+                    <span>🔍</span> Identification
+                </button>
+                <button onclick="setMode('PROJECT')" id="mode-proj" class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all text-gray-500 hover:text-gray-900">
+                    <span>🛠️</span> Rewiring Projects
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow w-full max-w-7xl mx-auto px-4 py-8 space-y-12">
+
+        <!-- MODE 1: IDENTIFICATION WORKBENCH -->
+        <div id="view-identification" class="space-y-8">
+
+            <!-- HERO SELECTION SECTION -->
+            <div class="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-3xl shadow-xl overflow-hidden text-white">
+                <div class="p-8 md:p-10 flex flex-col md:flex-row gap-8 items-center justify-between">
+                    <div class="space-y-2 max-w-lg">
+                        <span class="inline-block px-3 py-1 bg-blue-500 bg-opacity-30 rounded-full text-blue-100 text-xs font-bold uppercase tracking-wider border border-blue-400 border-opacity-30">Step 1</span>
+                        <h3 class="text-3xl font-extrabold">Select Your CDI Profile</h3>
+                        <p class="text-blue-100 text-sm leading-relaxed">Choose a specific vehicle model or a generic type from the database to instantly visualize the pinout configuration and voltage specs.</p>
+                    </div>
+                    <div class="w-full md:w-96 bg-white/10 p-2 rounded-2xl backdrop-blur-sm border border-white/20">
+                        <label class="block text-xs font-bold text-blue-200 uppercase mb-1 ml-2">Vehicle / Model</label>
+                        <select id="profile-selector" onchange="loadProfile(this.value)" class="w-full bg-white text-gray-900 text-base rounded-xl border-0 ring-4 ring-transparent focus:ring-blue-400 block p-4 font-bold shadow-lg cursor-pointer">
+                            <!-- JS Populated Options -->
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+
+                <!-- Visualizer -->
+                <div class="bg-white rounded-3xl shadow-lg border border-gray-100 overflow-hidden flex flex-col">
+                    <div class="bg-gray-50 px-8 py-4 border-b border-gray-100 flex justify-between items-center">
+                        <span class="text-xs font-bold uppercase text-gray-400 tracking-wider">Connector Visualization</span>
+                        <span id="system-badge" class="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-bold rounded-full border border-blue-200">DC System</span>
+                    </div>
+
+                    <div class="p-10 flex-grow flex flex-col items-center justify-center space-y-8 bg-white">
+                        <p id="multi-connector-label" class="text-sm font-bold text-amber-600 bg-amber-50 px-4 py-2 rounded-lg border border-amber-100 hidden">⚠️ Dual Connector System</p>
+
+                        <!-- Connector Grid Container -->
+                        <div class="flex flex-wrap justify-center items-center gap-8 w-full">
+                            <div id="connector-grid-1" class="connector-grid"></div>
+                            <div id="connector-grid-2" class="connector-grid-small hidden"></div>
+                        </div>
+
+                        <div class="flex gap-4 text-xs text-gray-400 font-medium">
+                            <span class="flex items-center"><span class="w-3 h-3 rounded-full bg-gray-400 mr-2"></span> Unused</span>
+                            <span class="flex items-center"><span class="w-3 h-3 rounded-full bg-blue-600 mr-2"></span> Active Pin</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Details Panel -->
+                <div class="bg-white rounded-3xl shadow-lg border border-gray-100 overflow-hidden flex flex-col h-full">
+                    <div class="bg-gray-50 px-8 py-4 border-b border-gray-100">
+                        <span class="text-xs font-bold uppercase text-gray-400 tracking-wider">Pin Definition & Specs</span>
+                    </div>
+
+                    <div class="p-8 flex flex-col justify-center flex-grow">
+                        <div id="detail-content" class="space-y-8">
+                            <div class="flex items-start gap-6 border-b border-gray-100 pb-6">
+                                <div id="detail-pin-num" class="w-16 h-16 rounded-2xl bg-gray-900 text-white flex items-center justify-center text-3xl font-extrabold shadow-xl">?</div>
+                                <div class="space-y-1">
+                                    <h4 id="detail-func" class="text-3xl font-bold text-gray-900">Select a Pin</h4>
+                                    <p id="detail-role" class="text-sm text-blue-600 font-bold uppercase tracking-wide">To View Details</p>
+                                </div>
+                            </div>
+
+                            <div id="detail-provenance" class="hidden p-4 rounded-2xl border text-xs leading-relaxed">
+                                <span id="detail-provenance-label" class="font-extrabold uppercase tracking-wider block mb-1"></span>
+                                <span id="detail-provenance-text" class="font-medium"></span>
+                            </div>
+
+                            <div class="space-y-6">
+                                <div class="bg-blue-50 p-5 rounded-2xl border border-blue-100">
+                                    <span class="text-xs font-bold text-blue-400 uppercase tracking-wider">Function Description</span>
+                                    <p id="detail-desc" class="text-gray-700 mt-2 text-sm leading-relaxed font-medium">Select a CDI profile from the dropdown above, then click a pin to see its specific role.</p>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div class="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                                        <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Voltage</span>
+                                        <p id="detail-volt" class="text-gray-900 font-mono text-lg font-bold mt-1">--</p>
+                                    </div>
+                                    <div class="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                                        <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Wire Colors</span>
+                                        <div id="detail-colors" class="mt-2 flex flex-wrap gap-2">
+                                            <span class="px-3 py-1 bg-gray-200 text-gray-500 text-xs rounded-lg font-bold">N/A</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODE 2: REWIRING PROJECT -->
+        <div id="view-project" class="space-y-8 hidden">
+
+            <!-- HERO SELECTION SECTION (Workbench Style) -->
+            <div class="bg-gradient-to-br from-gray-700 to-gray-900 rounded-3xl shadow-xl overflow-hidden text-white border-b-4 border-emerald-500">
+                <div class="p-8 md:p-10 space-y-6">
+                    <div class="flex justify-between items-start">
+                        <div class="space-y-2">
+                            <span class="inline-block px-3 py-1 bg-emerald-500 bg-opacity-20 rounded-full text-emerald-300 text-xs font-bold uppercase tracking-wider border border-emerald-500 border-opacity-30">Workbench Mode</span>
+                            <h3 class="text-3xl font-extrabold">Custom Conversion Mapping</h3>
+                            <p class="text-gray-300 text-sm max-w-2xl">Dynamically generate a wiring map by defining your "From" and "To" units. The system will auto-detect compatibility issues.</p>
+                        </div>
+                        <div class="hidden md:block text-5xl opacity-20">🛠️</div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
+                        <div class="bg-white/5 p-4 rounded-2xl border border-white/10 hover:bg-white/10 transition-colors">
+                            <label for="source-selector" class="block mb-2 text-xs font-bold text-red-300 uppercase tracking-wider">Source CDI (Removing)</label>
+                            <select id="source-selector" onchange="generateDynamicMap()" class="w-full bg-gray-800 border border-gray-600 text-white text-sm rounded-xl focus:ring-red-500 focus:border-red-500 block p-3 font-bold shadow-inner">
+                                <!-- JS Populated Options -->
+                            </select>
+                        </div>
+                        <div class="bg-white/5 p-4 rounded-2xl border border-white/10 hover:bg-white/10 transition-colors">
+                            <label for="target-selector" class="block mb-2 text-xs font-bold text-emerald-300 uppercase tracking-wider">Target CDI (Installing)</label>
+                            <select id="target-selector" onchange="generateDynamicMap()" class="w-full bg-gray-800 border border-gray-600 text-white text-sm rounded-xl focus:ring-emerald-500 focus:border-emerald-500 block p-3 font-bold shadow-inner">
+                                <!-- JS Populated Options -->
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Wiring Map Table -->
+                <div class="lg:col-span-2 bg-white rounded-3xl shadow-sm border border-gray-200 overflow-hidden">
+                    <div class="px-8 py-5 bg-gray-50 border-b border-gray-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div>
+                            <h3 class="text-gray-900 font-bold text-lg">Wiring Matrix</h3>
+                            <p class="text-xs text-gray-500 mt-0.5"><span id="source-name" class="font-semibold text-red-600">Source</span> ➔ <span id="target-name" class="font-semibold text-emerald-600">Target</span></p>
+                        </div>
+                        <span id="system-mismatch-note" class="px-3 py-1.5 bg-red-100 text-red-700 text-xs font-extrabold uppercase rounded-lg border border-red-200 hidden shadow-sm animate-pulse">⚠️ System Mismatch (AC/DC)</span>
+                    </div>
+                    <div id="rewire-provenance" class="px-8 py-3 bg-amber-50 border-b border-amber-100 text-xs text-gray-700 space-y-1">
+                        <p><span class="font-bold uppercase text-gray-400">Source data:</span> <span id="rewire-source-badge" class="font-bold text-amber-700">Unverified</span> — <span id="rewire-source-text">Select units to see citations.</span></p>
+                        <p><span class="font-bold uppercase text-gray-400">Target data:</span> <span id="rewire-target-badge" class="font-bold text-amber-700">Unverified</span> — <span id="rewire-target-text">Select units to see citations.</span></p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="text-xs text-gray-400 uppercase bg-gray-50/50 border-b border-gray-100">
+                                <tr>
+                                    <th class="px-6 py-4 font-bold">Function</th>
+                                    <th class="px-6 py-4 font-bold" id="source-header">Source Wire</th>
+                                    <th class="px-6 py-4 font-bold" id="target-header">Target Pin</th>
+                                    <th class="px-6 py-4 font-bold">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="wiring-table-body" class="divide-y divide-gray-50">
+                                <tr><td colspan="4" class="text-center py-12 text-gray-400 italic">Select Source and Target CDIs above to generate the mapping.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Step-by-Step Wizard -->
+                <div class="bg-white rounded-3xl shadow-sm border border-gray-200 p-6 flex flex-col h-[600px]">
+                    <h3 class="font-bold text-gray-900 mb-6 flex justify-between items-center px-2">
+                        Checklist
+                        <span id="progress-text" class="text-xs bg-gray-100 px-3 py-1 rounded-full text-gray-600 border border-gray-200">0%</span>
+                    </h3>
+
+                    <div class="relative pt-1 mb-6 px-2">
+                        <div class="overflow-hidden h-3 text-xs flex rounded-full bg-gray-100 shadow-inner">
+                            <div id="progress-bar" style="width:0%" class="shadow-none flex flex-col text-center whitespace-nowrap text-white justify-center bg-emerald-500 transition-all duration-500 ease-out"></div>
+                        </div>
+                    </div>
+
+                    <div id="checklist-container" class="space-y-3 overflow-y-auto flex-grow pr-2 custom-scrollbar px-2">
+                        <p class="text-sm text-gray-400 text-center mt-10">Steps will appear here.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SHARED SECTION: SAFETY & ANALYSIS -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-8 pt-12 border-t border-gray-200">
+
+            <!-- Voltage Chart -->
+            <div class="md:col-span-1 bg-white p-6 rounded-3xl shadow-sm border border-gray-200 flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-gray-900 mb-2">Power Source Safety</h3>
+                    <p class="text-xs text-gray-500 mb-6 leading-relaxed">
+                        Comparing voltage potentials is critical. Connecting an AC stator output (300V) to a DC input (12V) will destroy the unit.
+                    </p>
+                </div>
+                <div class="chart-container h-48">
+                    <canvas id="voltageChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Context Cards -->
+            <div class="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center mb-4 font-bold text-lg">⏱️</div>
+                    <h4 class="font-bold text-gray-900 text-sm mb-1">Timing Signal</h4>
+                    <p class="text-xs text-gray-500">Reversing Pulser Coil polarity causes 180° out-of-phase firing (backfiring).</p>
+                </div>
+
+                <div class="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center mb-4 font-bold text-lg">🛑</div>
+                    <h4 class="font-bold text-gray-900 text-sm mb-1">Kill Logic</h4>
+                    <p class="text-xs text-gray-500">Verify "Ground to Kill". Some older systems use "Open to Kill" which requires a relay.</p>
+                </div>
+
+                <div class="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-4 font-bold text-lg">🔌</div>
+                    <h4 class="font-bold text-gray-900 text-sm mb-1">Grounding</h4>
+                    <p class="text-xs text-gray-500">Always run a dedicated wire to the Frame/Engine. Do not rely on the CDI plastic case.</p>
+                </div>
+
+                <div class="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center mb-4 font-bold text-lg">🔋</div>
+                    <h4 class="font-bold text-gray-900 text-sm mb-1">DC Power</h4>
+                    <p class="text-xs text-gray-500">Ensure the 12V feed is keyed (switched). Constant power will drain the battery.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-gray-50 border-t border-gray-200 py-10 text-center text-gray-400 text-xs font-medium">
+        <p>CDI Genius &copy; 2026. Use multimeters to verify all connections.</p>
+    </footer>
+
+    <!-- APP LOGIC -->
+    <script src="./app.js"></script>
+</body>
+</html>

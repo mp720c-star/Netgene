@@ -55,16 +55,30 @@ function readout() {
   return typeof window !== "undefined" ? window.ATDDScanReadout : null;
 }
 
+function releaseGates() {
+  return (typeof window !== "undefined" && window.ATDD_RELEASE_GATES) || {};
+}
+
+function vehicleWritesAllowed() {
+  const gates = releaseGates();
+  // Default fail-closed for App Store candidate when gates file is present.
+  if (Object.prototype.hasOwnProperty.call(gates, "allow_unverified_vehicle_writes")) {
+    return gates.allow_unverified_vehicle_writes === true;
+  }
+  return false;
+}
+
 function buttons() {
+  const writes = vehicleWritesAllowed();
   if (connect) connect.disabled = busy || !available || Boolean(active);
   if (scanAll) scanAll.disabled = busy || !available || Boolean(active);
   if (read) read.disabled = busy || !ready;
   if (probeAbsBtn) probeAbsBtn.disabled = busy || !ready;
-  if (clear) clear.disabled = busy || !ready;
-  if (clearEcmBtn) clearEcmBtn.disabled = busy || !ready;
-  if (clearBcmBtn) clearBcmBtn.disabled = busy || !ready;
-  if (clearDicBtn) clearDicBtn.disabled = busy || !ready;
-  if (relearnBtn) relearnBtn.disabled = busy || !ready;
+  if (clear) clear.disabled = busy || !ready || !writes;
+  if (clearEcmBtn) clearEcmBtn.disabled = busy || !ready || !writes;
+  if (clearBcmBtn) clearBcmBtn.disabled = busy || !ready || !writes;
+  if (clearDicBtn) clearDicBtn.disabled = busy || !ready || !writes;
+  if (relearnBtn) relearnBtn.disabled = busy || !ready || !writes;
   if (disconnect) disconnect.disabled = busy || !ready;
 }
 
@@ -513,6 +527,12 @@ function confirmScannerAction(options) {
 }
 
 function confirmClear(kind) {
+  if (!vehicleWritesAllowed()) {
+    log(
+      "Vehicle-changing commands are disabled on this App Store candidate until Michael records physical verification and re-enables ATDD_RELEASE_GATES.allow_unverified_vehicle_writes."
+    );
+    return Promise.resolve(false);
+  }
   const vehicle = primaryVehicleLabel();
   if (kind === "ecm") {
     return confirmScannerAction({
@@ -1236,16 +1256,34 @@ function wireScannerUi() {
       "."
   );
   setText(heading, "Bluetooth · OBD-II Scanner");
+  const writes = vehicleWritesAllowed();
   setText(
     help,
-    "Read codes is emissions (Mode 03/07/0A). Clear ECM is Mode 04. Clear BCM and Clear ABS / EBCM use J1850 + CAN. Clear DIC / dash + ABS clears message-center and ABS codes even if DIY repair is unfinished, then opens Stabilitrak / Traction ON. Cam / crank relearn runs CASE / CKP on the scanner. No simulated data."
+    writes
+      ? "Read codes is emissions (Mode 03/07/0A). Clear ECM is Mode 04. Clear BCM and Clear ABS / EBCM use J1850 + CAN. Clear DIC / dash + ABS clears message-center and ABS codes even if DIY repair is unfinished, then opens Stabilitrak / Traction ON. Cam / crank relearn runs CASE / CKP on the scanner. No simulated data."
+      : "Read codes is emissions (Mode 03/07/0A). Vehicle-changing clears and relearn are DISABLED on this App Store candidate until field-verified. Probe ABS remains available for read-only probing. No simulated data."
   );
   setText(connect, "Connect");
-  if (clearEcmBtn) setText(clearEcmBtn, "Clear ECM");
-  if (clearBcmBtn) setText(clearBcmBtn, "Clear BCM");
-  if (clear) setText(clear, "Clear ABS / EBCM");
-  if (clearDicBtn) setText(clearDicBtn, "Clear DIC / dash + ABS");
-  if (relearnBtn) setText(relearnBtn, "Cam / crank relearn");
+  if (clearEcmBtn) {
+    setText(clearEcmBtn, writes ? "Clear ECM" : "Clear ECM (disabled)");
+    clearEcmBtn.hidden = !writes;
+  }
+  if (clearBcmBtn) {
+    setText(clearBcmBtn, writes ? "Clear BCM" : "Clear BCM (disabled)");
+    clearBcmBtn.hidden = !writes;
+  }
+  if (clear) {
+    setText(clear, writes ? "Clear ABS / EBCM" : "Clear ABS / EBCM (disabled)");
+    clear.hidden = !writes;
+  }
+  if (clearDicBtn) {
+    setText(clearDicBtn, writes ? "Clear DIC / dash + ABS" : "Clear DIC / dash + ABS (disabled)");
+    clearDicBtn.hidden = !writes;
+  }
+  if (relearnBtn) {
+    setText(relearnBtn, writes ? "Cam / crank relearn" : "Cam / crank relearn (disabled)");
+    relearnBtn.hidden = !writes;
+  }
   if (probeAbsBtn) setText(probeAbsBtn, "Probe ABS / EBCM");
   const stabilitrakBtn = el("btnBtStabilitrak");
   if (stabilitrakBtn) setText(stabilitrakBtn, "StabiliTrak / Traction");
@@ -1253,7 +1291,15 @@ function wireScannerUi() {
   const demoBtn = el("btnBtDemo");
   if (demoBtn) demoBtn.remove();
   const gate = el("btIphoneGate");
-  if (gate) gate.hidden = true;
+  if (gate) {
+    if (!writes) {
+      gate.hidden = false;
+      gate.textContent =
+        "App Store candidate: Mode 04 / module clear / CASE relearn are disabled until physical vehicle verification is recorded and Michael re-enables writes.";
+    } else {
+      gate.hidden = true;
+    }
+  }
   try {
     available = capacitorBleAvailable();
   } catch (_) {

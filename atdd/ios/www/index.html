@@ -12,6 +12,7 @@
   <link rel="icon" href="./icon.png">
   <link rel="apple-touch-icon" href="./icon.png">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./ignition/ignitionWorkbench.css">
 </head>
 <body data-active-tab="scan">
   <header class="topbar" role="banner">
@@ -35,7 +36,7 @@
           </ol>
           <div class="acceptance">
             <input type="checkbox" id="acceptLegal">
-            <div>I know this is an assistant, not a guaranteed repair. <span class="small">(Saved on this device after one check.)</span></div>
+            <div>I understand Dummy Diagnostics is informational and may be wrong; DTCs do not prove a failed part; I will not use the app while driving; clearing codes does not fix the fault and can erase freeze-frame/readiness data; Bluetooth link-up does not guarantee ECU communication; safety-critical repairs need qualified service. <a href="./docs/disclaimer.html">Full disclaimer</a>. <span class="small">(Saved on this device after one check.)</span></div>
           </div>
           <div class="stats" id="dbStats"></div>
         </section>
@@ -170,7 +171,7 @@
       <div class="tab-panel" id="tab-vehicle" data-tab="vehicle" role="tabpanel" aria-labelledby="tabBtnVehicle" hidden>
         <section class="card" id="vehicleSearchCard">
           <h2>Vehicle</h2>
-          <p class="lead">Search cars, trucks, bikes, ATVs, and sleds. CDI pinouts open separately and are not OBD codes.</p>
+          <p class="lead">Search cars, trucks, bikes, ATVs, and sleds. Ignition pinouts and rewiring open separately and are not OBD codes.</p>
           <div class="grid g3">
             <div>
               <label for="vehicleTypeFilter">Type</label>
@@ -332,15 +333,22 @@
           <div class="out mt-10" id="fluidOut">Fluid guidance will show here.</div>
         </details>
 
-        <p><a href="./tools/index.html#cdi">Ignition & electrical diagnostics</a></p>
+        <p><a href="./tools/index.html#cdi">Ignition &amp; Electrical Diagnostics</a></p>
         <details class="extra card" id="privacyCard">
-          <summary>Privacy / disclaimer / fees</summary>
+          <summary>Legal, privacy, support &amp; fees</summary>
           <div class="row">
             <a class="button ghost" href="./docs/privacy.html">Privacy Policy</a>
-            <a class="button ghost" href="./docs/disclaimer.html">Disclaimer</a>
+            <a class="button ghost" href="./docs/terms.html">Terms of Use</a>
+            <a class="button ghost" href="./docs/disclaimer.html">Automotive Disclaimer</a>
+            <a class="button ghost" href="./docs/compatibility.html">Hardware Compatibility</a>
+            <a class="button ghost" href="./docs/licenses.html">Licenses</a>
+            <a class="button ghost" href="./docs/data-retention.html">Data Retention</a>
+            <a class="button ghost" href="./docs/trademarks.html">Trademarks</a>
+            <a class="button ghost" href="./docs/support.html">Support</a>
             <a class="button ghost" href="./docs/pricing.html">Fees / Pricing</a>
             <a class="button ghost" href="./docs/computer.html">Use on a computer</a>
           </div>
+          <p class="small mt-8">Website mirrors for authorized publication: dummydiagnostics.com/privacy, /terms, /support, /disclaimer, /compatibility, /licenses — do not replace the live site without Michael’s approval.</p>
         </details>
 
         <div class="footer">DUMMY DIAGNOSTICS <span id="footerVersion">v1.2.0</span> · dummydiagnostics.com · Camera + mic diagnose first · Offline on this device</div>
@@ -393,7 +401,9 @@
   <script src="./data/howto-hub.js"></script>
   <script src="./data/cdi-pinout-db.js"></script>
   <script src="./data/vehicle-index.js"></script>
+  <script src="./data/release-gates.js"></script>
   <script src="./vehicleCatalog.js"></script>
+  <script src="./ignition/ignitionWorkbench.js"></script>
   <script src="./diagnosticsEngine.js"></script>
   <script src="./sessionReset.js"></script>
   <script src="./scanReadout.js"></script>

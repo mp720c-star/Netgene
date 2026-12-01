@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Privacy Policy — DUMMY DIAGNOSTICS</title>
+  <title>Privacy Policy — Dummy Diagnostics</title>
   <link rel="stylesheet" href="../styles.css">
 </head>
 <body>
@@ -11,15 +11,51 @@
     <p class="doc-nav"><a class="button ghost" href="../index.html">Back to app</a></p>
     <div class="hero">
       <h1>Privacy Policy</h1>
-      <div class="sub">DUMMY DIAGNOSTICS</div>
+      <div class="sub">DUMMY DIAGNOSTICS · Auto &amp; Truck Repair Made Easy</div>
     </div>
     <div class="card">
-      <p><strong>DUMMY DIAGNOSTICS</strong> — Auto &amp; Truck Repair Made Easy. Official site: <a href="https://www.dummydiagnostics.com/">dummydiagnostics.com</a>.</p>
-      <p>This build stores cases locally on the device unless you export them. Media files stay on the device unless you deliberately export them.</p>
-      <p>This app does not send data to a third-party cloud by default; all processing happens on-device. If you later add external APIs, you must update this policy and your in-app disclosure before publishing.</p>
-      <p>Data categories that may be processed by the app include vehicle details, manually entered DTCs, symptoms, notes, photos, audio, video, and device-local case history. Use only the data necessary for diagnostics.</p>
-      <p>Use <strong>Clear Saved Case</strong> in the Results section to delete the locally stored case. Exported report files that you saved elsewhere must be deleted by you.</p>
-      <p>Support: <a href="https://www.dummydiagnostics.com/">dummydiagnostics.com</a>. Contact the publisher listed in App Store Connect for account or privacy requests.</p>
+      <p><strong>Effective date:</strong> 1 December 2026 (America/Chicago). Publisher: Michael Paine. Website: <a href="https://www.dummydiagnostics.com/">dummydiagnostics.com</a>. Bundle ID: <code>com.netgene.atdd.ble</code>.</p>
+      <p>This policy describes how the <strong>Dummy Diagnostics</strong> iOS application processes information. It reflects the current shipped application behavior. It does not invent contact addresses, corporate entities, certifications, or cloud services that are not implemented.</p>
+
+      <h2>1. Summary</h2>
+      <p>Diagnostic work in this build is processed <strong>on your device</strong>. The application does not include a developer analytics SDK, crash-reporting SDK, advertising SDK, account login system, or cloud AI chat backend in the current source.</p>
+      <p>If you open the website or export a report, that action is under your control. Website collection practices for dummydiagnostics.com are separate and must be stated on the live site when published.</p>
+
+      <h2>2. Information the app may process on-device</h2>
+      <ul>
+        <li><strong>Vehicle information</strong> you enter (year, make, model, engine, mileage, notes) and VIN text if read from a connected adapter or entered manually.</li>
+        <li><strong>Diagnostic trouble codes</strong>, readiness/status text, and sensor readings obtained from a Bluetooth OBD-II adapter or entered manually.</li>
+        <li><strong>Diagnostic session / case history</strong> stored in on-device browser storage (for example the latest case summary).</li>
+        <li><strong>Photos, video, and microphone recordings</strong> you capture or choose for Listen / Look workflows. Summaries may be saved with a case; raw media are not written into the local case JSON.</li>
+        <li><strong>Bluetooth peripheral identifiers</strong> used during an active adapter session (session memory).</li>
+      </ul>
+      <p>The app does <strong>not</strong> implement user accounts, in-app purchases, location tracking for diagnostics, or continuous background location.</p>
+
+      <h2>3. Transmission</h2>
+      <p>Diagnostic payloads are exchanged with a nearby Bluetooth Low Energy OBD-II adapter over the local radio link. That is not an internet transfer to Michael Paine or a cloud processor.</p>
+      <p>The WebView content security policy restricts page network connections to same-origin assets. Opening <a href="https://www.dummydiagnostics.com/">dummydiagnostics.com</a> uses the system browser / Cap App open URL and is user-initiated.</p>
+
+      <h2>4. Retention and deletion</h2>
+      <ul>
+        <li>Use <strong>Clear Saved Case</strong> (Results) to delete the locally stored latest case.</li>
+        <li>Starting a new scan can delete saved session keys when you choose that option.</li>
+        <li>Exported report files you save outside the app must be deleted by you.</li>
+        <li>Uninstalling the app removes on-device WebView storage for that install.</li>
+      </ul>
+
+      <h2>5. Children’s privacy</h2>
+      <p>Dummy Diagnostics is a general-audience automotive tool. It is not directed at children under 13. Do not submit personal information about children through the app. Educational “Car Care for Kids” materials, when linked, are instructional content and do not create child accounts in this build.</p>
+
+      <h2>6. Third parties</h2>
+      <p>Current application dependencies used for device features include Capacitor and Bluetooth LE plugins distributed with the app binary. Apple may process crash reports if you enable sharing with developers through iOS settings — that path is controlled by Apple, not by an in-app analytics SDK in this source.</p>
+      <p>Bundled diagnostic databases cite external public sources for attribution. The app does not automatically upload your vehicle data to those citation hosts.</p>
+
+      <h2>7. Contact</h2>
+      <p>Privacy requests: contact the App Store Connect publisher listed for Dummy Diagnostics (Michael Paine), or use the Support page at <a href="./support.html">in-app Support</a> / the support URL published in App Store Connect once live.</p>
+      <p>No alternate phone number or postal address is invented in this document.</p>
+
+      <h2>8. Changes</h2>
+      <p>If cloud APIs, accounts, analytics, or AI processors are added later, this policy and the App Store privacy nutrition labels must be updated before that build ships.</p>
     </div>
   </div>
 </body>
