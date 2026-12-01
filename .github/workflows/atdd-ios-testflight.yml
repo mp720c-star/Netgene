@@ -1,6 +1,10 @@
 name: atdd-ios-testflight
 
 on:
+  # One-shot: upload DUMMY DIAGNOSTICS rebrand to TestFlight, then remove this push trigger.
+  push:
+    branches:
+      - cursor/dummy-diagnostics-rebrand-b652
   workflow_dispatch:
     inputs:
       upload:
