@@ -8,18 +8,25 @@ const html = fs.readFileSync(path.join(classic, "index.html"), "utf8");
 const css = fs.readFileSync(path.join(classic, "styles.css"), "utf8");
 const app = fs.readFileSync(path.join(classic, "app.js"), "utf8");
 
-assert.match(css, /--font:\s*-apple-system,\s*system-ui,\s*"SF Pro Text",\s*"Segoe UI",\s*Roboto,\s*sans-serif/);
+assert.match(css, /--font:\s*"Nunito Sans","Avenir Next","Segoe UI",sans-serif/);
+assert.match(css, /--font-display:\s*"Outfit","Nunito Sans","Avenir Next",sans-serif/);
 assert.match(css, /--text-body:\s*1\.0625rem/);
-assert.match(css, /--lh:\s*1\.45/);
-assert.match(css, /--h1:\s*1\.5rem/);
-assert.match(css, /--h2:\s*1\.25rem/);
-assert.match(css, /--h3:\s*1\.0625rem/);
+assert.match(css, /--lh:\s*1\.55/);
+assert.match(css, /--h1:\s*1\.55rem/);
+assert.match(css, /--h2:\s*1\.28rem/);
+assert.match(css, /--h3:\s*1\.08rem/);
 assert.match(css, /--tap:\s*44px/);
+assert.match(css, /--bg:\s*#141820/);
+assert.match(css, /--heading:\s*#f0d6a4/);
+const fontsCss = fs.readFileSync(path.join(classic, "fonts.css"), "utf8");
+assert.match(fontsCss, /font-family:\s*"Nunito Sans"/);
+assert.match(fontsCss, /font-family:\s*"Outfit"/);
+assert.match(html, /href="\.\/fonts\.css"/);
 const h1 = parseFloat(css.match(/--h1:\s*([0-9.]+)rem/)[1]);
 const h2 = parseFloat(css.match(/--h2:\s*([0-9.]+)rem/)[1]);
 const h3 = parseFloat(css.match(/--h3:\s*([0-9.]+)rem/)[1]);
 assert.ok(h1 > h2 && h2 > h3, `type scale should be h1 > h2 > h3, got ${h1}, ${h2}, ${h3}`);
-console.log("classic-ui: system font stack and h1 > h2 > h3 type scale");
+console.log("classic-ui: Outfit/Nunito fonts and h1 > h2 > h3 type scale");
 
 for (const tab of ["scan", "vehicle", "symptoms", "results", "more"]) {
   assert.match(html, new RegExp(`data-tab="${tab}"`));
