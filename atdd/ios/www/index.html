@@ -12,6 +12,7 @@
   <link rel="icon" href="./icon.png">
   <link rel="apple-touch-icon" href="./icon.png">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./ignition/ignitionWorkbench.css">
 </head>
 <body data-active-tab="scan">
   <header class="topbar" role="banner">
@@ -170,7 +171,7 @@
       <div class="tab-panel" id="tab-vehicle" data-tab="vehicle" role="tabpanel" aria-labelledby="tabBtnVehicle" hidden>
         <section class="card" id="vehicleSearchCard">
           <h2>Vehicle</h2>
-          <p class="lead">Search cars, trucks, bikes, ATVs, and sleds. CDI pinouts open separately and are not OBD codes.</p>
+          <p class="lead">Search cars, trucks, bikes, ATVs, and sleds. Ignition pinouts and rewiring open separately and are not OBD codes.</p>
           <div class="grid g3">
             <div>
               <label for="vehicleTypeFilter">Type</label>
@@ -332,7 +333,7 @@
           <div class="out mt-10" id="fluidOut">Fluid guidance will show here.</div>
         </details>
 
-        <p><a href="./tools/index.html#cdi">Ignition & electrical diagnostics</a></p>
+        <p><a href="./tools/index.html#cdi">Ignition &amp; Electrical Diagnostics</a></p>
         <details class="extra card" id="privacyCard">
           <summary>Privacy / disclaimer / fees</summary>
           <div class="row">
@@ -394,6 +395,7 @@
   <script src="./data/cdi-pinout-db.js"></script>
   <script src="./data/vehicle-index.js"></script>
   <script src="./vehicleCatalog.js"></script>
+  <script src="./ignition/ignitionWorkbench.js"></script>
   <script src="./diagnosticsEngine.js"></script>
   <script src="./sessionReset.js"></script>
   <script src="./scanReadout.js"></script>
