@@ -1,11 +1,6 @@
 name: atdd-ios-testflight
 
 on:
-  # One-shot: Michael approved TestFlight upload for StabiliTrak/Traction + lamp reset.
-  # Remove this push trigger after the run starts / completes.
-  push:
-    branches:
-      - cursor/sierra-stabilitrak-toggle-bb15
   workflow_dispatch:
     inputs:
       upload:

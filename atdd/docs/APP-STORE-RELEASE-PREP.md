@@ -10,7 +10,7 @@
 | --- | --- |
 | Bundle ID | `com.netgene.atdd.ble` |
 | Marketing version | `1.2.0` |
-| Latest TestFlight inspected | Build **46** (Apple **VALID**, 30 Nov 2026) |
+| Latest TestFlight inspected | Build **49** (Apple **VALID**, 1 Dec 2026) |
 | Display name (user-facing) | DUMMY DIAGNOSTICS |
 
 ## Release gates (blockers)
@@ -55,12 +55,14 @@ Not allowed until verified per brand/protocol:
 - Includes Clear ECM / Clear BCM / Clear ABS / EBCM / Cam-crank relearn (TestFlight testing path)
 - App Store candidate must re-gate unverified writes before submit
 
-## Stabilitrak / Traction (TestFlight candidate)
+## Stabilitrak / Traction (TestFlight build 49)
 
+- Uploaded from `cursor/sierra-stabilitrak-toggle-bb15` @ efdf6fb (includes ABS clear budget honesty from PR #50)
 - Scanner card button **StabiliTrak / Traction** for the 2008 Sierra SLT path
 - Turn Traction OFF = dash-button guidance only (no invented Mode AE Off write)
 - Turn ON / Lamps still on = guided key-off → door → 60s → >10 mph after EBCM clear-accept (54)
 - ABS / BRAKE staying lit after Clear is expected until that lamp reset finishes; TPMS is still not cleared here
+- Apple: `APPLE_PROCESSING_STATE=VALID`, marketing `1.2.0`, build number **49** (uploaded ~8:02 AM America/Chicago, 1 Dec 2026)
 
 ## Status board note
 
