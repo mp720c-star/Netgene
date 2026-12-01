@@ -61,11 +61,24 @@
             <button class="warn" id="btnBtClearEcm" disabled>Clear ECM</button>
             <button class="warn" id="btnBtClearBcm" disabled>Clear BCM</button>
             <button class="warn" id="btnBtClearVehicle" disabled>Clear ABS / EBCM</button>
+            <button class="secondary" id="btnBtStabilitrak">StabiliTrak / Traction</button>
             <button class="secondary" id="btnBtCamCrankRelearn" disabled>Cam / crank relearn</button>
             <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
           </div>
+          <div class="status-banner warn" id="stabilitrakPanel" hidden>
+            <p id="stabilitrakPanelTitle"><strong>StabiliTrak / Traction Control</strong> — 2008 Sierra SLT</p>
+            <p class="small" id="stabilitrakPanelBody">ABS and BRAKE can stay lit after Clear until the EBCM finishes its power-down self-test. Use the buttons below.</p>
+            <ol class="small" id="stabilitrakSteps" hidden></ol>
+            <p class="small" id="stabilitrakTimer" hidden></p>
+            <div class="row secondary-actions" id="stabilitrakActions">
+              <button type="button" class="warn" id="btnStabilitrakOn">Turn ON / re-enable</button>
+              <button type="button" class="secondary" id="btnStabilitrakOff">Turn Traction OFF</button>
+              <button type="button" class="warn" id="btnStabilitrakLampReset">Lamps still on — start reset</button>
+              <button type="button" class="secondary" id="btnStabilitrakHide">Hide</button>
+            </div>
+          </div>
           <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
-          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase (capped so silent nodes cannot scan forever). ABS / Stabilitrak / Traction Control Off need EBCM clear-accept; <strong>TPMS is not cleared here</strong>. <strong>Cam / crank relearn</strong> runs CASE / CKP after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
+          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase (capped so silent nodes cannot scan forever). ABS / Stabilitrak / Traction Control Off need EBCM clear-accept + key-off/door/60s/&gt;10 mph; use <strong>StabiliTrak / Traction</strong> when lamps stay on. <strong>TPMS is not cleared here</strong>. <strong>Cam / crank relearn</strong> runs CASE / CKP after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
         </section>
 
         <section class="card primary-card" id="lookupCard">
@@ -345,7 +358,7 @@
   <dialog id="clearCodesDialog" class="confirm-dialog" aria-labelledby="clearCodesDialogTitle">
     <form method="dialog" id="clearCodesForm">
       <h2 id="clearCodesDialogTitle">Clear ABS / EBCM codes?</h2>
-      <p id="clearCodesDialogBody">This sends a module clear to ABS / EBCM targets over J1850 VPW and CAN. Brake, ABS, Stabilitrak, and Traction Control Off warnings go off only if EBCM returns clear-accept (54) — then key off, open the driver door, wait 60s, and drive above 10 mph. Park, key on, engine off.</p>
+      <p id="clearCodesDialogBody">This sends a module clear to ABS / EBCM targets over J1850 VPW and CAN. Brake, ABS, Stabilitrak, and Traction Control Off warnings go off only if EBCM returns clear-accept (54) — then key off, open the driver door, wait 60s, and drive above 10 mph. Park, key on, engine off. If lamps stay lit after that, tap StabiliTrak / Traction → Lamps still on.</p>
       <p class="small" id="clearCodesDialogNote">TPMS tire-pressure light is not cleared by this scanner. Red BRAKE can stay on for fluid or parking-brake faults. Permanent codes (Mode 0A) and OEM-locked faults may remain. No codes are added if a module does not answer.</p>
       <div class="row dialog-actions">
         <button type="button" class="secondary" id="btnClearVehicleCancel">Cancel</button>

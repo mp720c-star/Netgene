@@ -46,6 +46,10 @@ for (const cat of pack.categories) {
 
 const scanners = pack.categories.find((c) => c.id === "scanners");
 assert.ok(scanners.articles.some((a) => /ELM327|Bluetooth|Clear codes/i.test(a.title + a.summary)));
+assert.ok(
+  scanners.articles.some((a) => a.id === "stabilitrak-traction-lamps"),
+  "scanners hub includes Stabilitrak / Traction lamp guide"
+);
 
 console.log("howto-hub tests passed", {
   categories: pack.categories.length,

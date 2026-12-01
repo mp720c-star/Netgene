@@ -301,6 +301,37 @@
     );
   }
 
+  // Guided lamp / Stabilitrak recovery for GMT900 Sierra after Clear ABS accept.
+  // Clearing memory alone does not finish the EBCM lamp self-test.
+  var STABILITRAK_LAMP_WAIT_MS = 60000;
+
+  function stabilitrakLampResetSteps() {
+    return Object.freeze([
+      "Confirm Clear ABS / EBCM already logged clear-accept (54). If the log only shows NO DATA, lamps will stay on — Probe ABS / EBCM, then Clear again (or use a chassis-capable adapter).",
+      "Key OFF and remove the key (or press Start/Stop to Off).",
+      "Open the driver door, close it, then wait a full 60 seconds so EBCM retained power dies.",
+      "Key ON, start the engine, then drive above about 10 mph in a straight line so the EBCM self-test can finish.",
+      "Watch ABS, red BRAKE, Stabilitrak, and Traction Control Off. If only red BRAKE stays on, check brake fluid and the parking-brake release — that is not an ABS clear miss.",
+      "If lamps return with codes, Probe ABS / EBCM again. A repeating C-code is a real fault (sensor / harness / U0121), not a stuck telltale."
+    ]);
+  }
+
+  function stabilitrakOffHint() {
+    return (
+      "On the 2008 GMC Sierra SLT, intentional Traction Control Off uses the dash Stabilitrak / Traction button " +
+      "(momentary). Press it once; Traction Off should light. Press again to re-enable. " +
+      "DUMMY DIAGNOSTICS does not invent an unverified Mode AE bus write to force Off — that stays UNVERIFIED without a live capture."
+    );
+  }
+
+  function stabilitrakOnHint() {
+    return (
+      "To turn Stabilitrak / Traction back ON: if you only pressed the dash Off button, press that same dash button again. " +
+      "If ABS / BRAKE / Stabilitrak / Traction Control Off stayed lit after Clear ABS, finish the key-off / door / 60s / >10 mph lamp reset " +
+      "(use StabiliTrak / Traction → Lamps still on). Clear alone does not drop those telltales."
+    );
+  }
+
   function isSilentBusReply(reply) {
     var text = String(reply || "").toUpperCase().trim();
     if (!text) return true;
@@ -834,6 +865,10 @@
     caseLearnProtocols: caseLearnProtocols,
     caseLearnSetup: caseLearnSetup,
     postClearBrakeLampHint: postClearBrakeLampHint,
+    STABILITRAK_LAMP_WAIT_MS: STABILITRAK_LAMP_WAIT_MS,
+    stabilitrakLampResetSteps: stabilitrakLampResetSteps,
+    stabilitrakOffHint: stabilitrakOffHint,
+    stabilitrakOnHint: stabilitrakOnHint,
     postCamCrankRelearnHint: postCamCrankRelearnHint,
     absNoAnswerMessage: absNoAnswerMessage,
     MODULE_READS: MODULE_READS,

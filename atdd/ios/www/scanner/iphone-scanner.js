@@ -809,9 +809,20 @@ async function clearVehicle() {
 
     if (!absCleared) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
+      showStabilitrakPanel({
+        reason: "clear-miss",
+        body:
+          "Clear ABS did not return clear-accept (54). ABS / BRAKE / Stabilitrak lamps usually stay on until EBCM accepts a clear. Tap Lamps still on for the checklist, or Probe ABS / EBCM and try Clear again.",
+      });
     } else {
       log("Clear ABS / EBCM path accepted.");
       if (typeof api.postClearBrakeLampHint === "function") log(api.postClearBrakeLampHint());
+      showStabilitrakPanel({
+        reason: "clear-ok",
+        body:
+          "Clear accepted. If ABS / BRAKE / Stabilitrak / Traction Control Off are still lit, they will not drop until you finish the lamp reset (key off → door → 60s → drive >10 mph). Tap Lamps still on — start reset.",
+        autoStartReset: true,
+      });
     }
 
     log("Rescanning emissions after Clear ABS / EBCM.");
@@ -930,6 +941,185 @@ async function camCrankRelearn() {
   });
 }
 
+let lampResetTimer = null;
+let lampResetDeadline = 0;
+
+function stopLampResetTimer() {
+  if (lampResetTimer) {
+    clearInterval(lampResetTimer);
+    lampResetTimer = null;
+  }
+  lampResetDeadline = 0;
+}
+
+function renderLampResetSteps(listEl) {
+  let steps = [];
+  try {
+    const api = scanApi();
+    if (api && typeof api.stabilitrakLampResetSteps === "function") steps = api.stabilitrakLampResetSteps() || [];
+  } catch (_) {
+    steps = [];
+  }
+  if (!listEl) return steps;
+  listEl.innerHTML = steps.map((step) => "<li>" + String(step).replace(/</g, "&lt;") + "</li>").join("");
+  listEl.hidden = !steps.length;
+  return steps;
+}
+
+function showStabilitrakPanel(options) {
+  const opts = options || {};
+  const panelEl = el("stabilitrakPanel");
+  if (!panelEl) return;
+  const body = el("stabilitrakPanelBody");
+  const timer = el("stabilitrakTimer");
+  panelEl.hidden = false;
+  if (body) {
+    body.textContent =
+      opts.body ||
+      "Use Turn ON / re-enable after a stuck Stabilitrak or Traction Off lamp. Use Turn Traction OFF for the intentional dash-button path. Use Lamps still on when ABS / BRAKE stay lit after Clear.";
+  }
+  if (timer && !opts.autoStartReset) {
+    timer.hidden = true;
+    timer.textContent = "";
+  }
+  if (opts.autoStartReset) void startLampResetGuide({ skipConfirm: true });
+  panelEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function hideStabilitrakPanel() {
+  stopLampResetTimer();
+  const panelEl = el("stabilitrakPanel");
+  const steps = el("stabilitrakSteps");
+  const timer = el("stabilitrakTimer");
+  if (panelEl) panelEl.hidden = true;
+  if (steps) {
+    steps.hidden = true;
+    steps.innerHTML = "";
+  }
+  if (timer) {
+    timer.hidden = true;
+    timer.textContent = "";
+  }
+}
+
+async function startLampResetGuide(options) {
+  const opts = options || {};
+  let waitMs = 60000;
+  let hint = "";
+  try {
+    const api = scanApi();
+    if (api && api.STABILITRAK_LAMP_WAIT_MS) waitMs = api.STABILITRAK_LAMP_WAIT_MS;
+    if (api && typeof api.postClearBrakeLampHint === "function") hint = api.postClearBrakeLampHint();
+  } catch (_) {
+    /* keep defaults */
+  }
+  if (!opts.skipConfirm) {
+    const accepted = await confirmScannerAction({
+      title: "Start Stabilitrak / lamp reset?",
+      body:
+        "ABS and BRAKE often stay lit after Clear until the EBCM power-down self-test finishes on " +
+        primaryVehicleLabel() +
+        ". This starts the guided key-off / door / 60s / >10 mph checklist. Nothing new is written to the truck until you tap Clear ABS again.",
+      note: "If Clear never returned 54, finish Probe ABS + Clear ABS first. Red BRAKE alone can be fluid or parking brake.",
+      confirmLabel: "Start lamp reset",
+    });
+    if (!accepted) {
+      log("Stabilitrak lamp reset cancelled.");
+      return;
+    }
+  }
+  showStabilitrakPanel({
+    body:
+      "Lamp reset running. Follow the steps. Clearing codes alone does not drop ABS / Stabilitrak / Traction Control Off telltales.",
+  });
+  const steps = renderLampResetSteps(el("stabilitrakSteps"));
+  steps.forEach((step, index) => log("Lamp reset " + (index + 1) + "/" + steps.length + ": " + step));
+  if (hint) log(hint);
+  stopLampResetTimer();
+  lampResetDeadline = Date.now() + waitMs;
+  const timer = el("stabilitrakTimer");
+  if (timer) {
+    timer.hidden = false;
+    const tick = () => {
+      const left = Math.max(0, lampResetDeadline - Date.now());
+      const sec = Math.ceil(left / 1000);
+      timer.textContent =
+        sec > 0
+          ? "Door / retained-power wait: " + sec + "s left (step 3). Stay key-off with the driver door cycled."
+          : "60s wait done. Key ON, start, drive above ~10 mph, then watch the lamps.";
+      if (sec <= 0) stopLampResetTimer();
+    };
+    tick();
+    lampResetTimer = setInterval(tick, 500);
+  }
+  log("Stabilitrak lamp reset guide started (" + Math.round(waitMs / 1000) + "s door wait).");
+}
+
+async function stabilitrakTurnOn() {
+  let hint =
+    "Press the dash Traction button again, or finish the lamp reset after Clear ABS accept.";
+  try {
+    const api = scanApi();
+    if (api && typeof api.stabilitrakOnHint === "function") hint = api.stabilitrakOnHint();
+  } catch (_) {
+    /* keep default */
+  }
+  const accepted = await confirmScannerAction({
+    title: "Turn Stabilitrak / Traction ON?",
+    body: hint,
+    note: "If ABS / BRAKE are still lit after Clear, continue into the lamp reset guide next.",
+    confirmLabel: "Continue — lamp reset",
+  });
+  if (!accepted) {
+    log("Stabilitrak / Traction ON cancelled.");
+    return;
+  }
+  log("Stabilitrak / Traction ON: " + hint);
+  await startLampResetGuide({ skipConfirm: true });
+}
+
+async function stabilitrakTurnOff() {
+  let hint = "Use the dash Stabilitrak / Traction button for intentional Off.";
+  try {
+    const api = scanApi();
+    if (api && typeof api.stabilitrakOffHint === "function") hint = api.stabilitrakOffHint();
+  } catch (_) {
+    /* keep default */
+  }
+  const accepted = await confirmScannerAction({
+    title: "Turn Traction Control OFF?",
+    body: hint,
+    note: "No unverified Mode AE Off write is sent. Confirm after you press the dash button once.",
+    confirmLabel: "I pressed the dash button",
+  });
+  if (!accepted) {
+    log("Traction Control OFF cancelled. Nothing was sent.");
+    return;
+  }
+  showStabilitrakPanel({
+    body: "Traction Off requested via dash button. Traction Off lamp should be on. Press the same dash button again (or Turn ON) to re-enable.",
+  });
+  log("Traction Control OFF: " + hint);
+}
+
+function bindStabilitrakUi() {
+  const openBtn = el("btnBtStabilitrak");
+  const onBtn = el("btnStabilitrakOn");
+  const offBtn = el("btnStabilitrakOff");
+  const resetBtn = el("btnStabilitrakLampReset");
+  const hideBtn = el("btnStabilitrakHide");
+  if (openBtn) {
+    openBtn.onclick = () => {
+      showStabilitrakPanel({});
+      log("Opened StabiliTrak / Traction controls for " + primaryVehicleLabel() + ".");
+    };
+  }
+  if (onBtn) onBtn.onclick = () => void stabilitrakTurnOn();
+  if (offBtn) offBtn.onclick = () => void stabilitrakTurnOff();
+  if (resetBtn) resetBtn.onclick = () => void startLampResetGuide({});
+  if (hideBtn) hideBtn.onclick = () => hideStabilitrakPanel();
+}
+
 function wireScannerUi() {
   if (!panel) return;
   const lead = panel.querySelector(".lead");
@@ -947,7 +1137,7 @@ function wireScannerUi() {
   setText(heading, "Bluetooth · OBD-II Scanner");
   setText(
     help,
-    "Read codes is emissions (Mode 03/07/0A). Clear ECM is Mode 04. Clear BCM and Clear ABS / EBCM use J1850 + CAN. Cam / crank relearn runs CASE / CKP variation learn on the scanner. No simulated data."
+    "Read codes is emissions (Mode 03/07/0A). Clear ECM is Mode 04. Clear BCM and Clear ABS / EBCM use J1850 + CAN. StabiliTrak / Traction guides ON/OFF and the post-clear lamp reset when ABS / BRAKE stay lit. Cam / crank relearn runs CASE / CKP on the scanner. No simulated data."
   );
   setText(connect, "Connect");
   if (clearEcmBtn) setText(clearEcmBtn, "Clear ECM");
@@ -955,6 +1145,8 @@ function wireScannerUi() {
   if (clear) setText(clear, "Clear ABS / EBCM");
   if (relearnBtn) setText(relearnBtn, "Cam / crank relearn");
   if (probeAbsBtn) setText(probeAbsBtn, "Probe ABS / EBCM");
+  const stabilitrakBtn = el("btnBtStabilitrak");
+  if (stabilitrakBtn) setText(stabilitrakBtn, "StabiliTrak / Traction");
   if (scanAll) scanAll.hidden = false;
   const demoBtn = el("btnBtDemo");
   if (demoBtn) demoBtn.remove();
@@ -983,6 +1175,7 @@ function wireScannerUi() {
   if (clearBcmBtn) clearBcmBtn.onclick = clearBcm;
   if (clear) clear.onclick = clearVehicle;
   if (relearnBtn) relearnBtn.onclick = camCrankRelearn;
+  bindStabilitrakUi();
   if (disconnect) {
     disconnect.onclick = () =>
       perform(async () => {
