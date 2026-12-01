@@ -1,11 +1,8 @@
 name: atdd-ios-testflight
 
 on:
-  # One-shot: Michael approved App Store candidate upload (gated writes + legal pack).
-  # Remove this push trigger after the run starts / completes.
-  push:
-    branches:
-      - cursor/atdd-testflight-upload-asc-389e
+  # Push one-shot removed after ASC-candidate upload run 46761845872 started.
+  # Further docs pushes must not re-upload. Re-enable only for an intentional upload.
   workflow_dispatch:
     inputs:
       upload:
