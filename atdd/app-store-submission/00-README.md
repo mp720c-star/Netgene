@@ -13,13 +13,13 @@
 
 | Field | Value | Evidence |
 | --- | --- | --- |
-| Latest TestFlight build | **51** (newer than previously cited 46) | GitHub Actions run 46757979656 |
+| Latest TestFlight build | **52** (ASC candidate: gates + legal) | GitHub Actions run 46761845872 |
 | Apple processing | **VALID** | Workflow log `APPLE_PROCESSING_STATE=VALID` |
 | Marketing version | `1.2.0` | Same run |
-| Upload branch | `cursor/atdd-testflight-upload-389e` | Run head |
-| Upload commit | `2fda285f47d43506604256080530bd4d671a798f` | Run headSha |
-| Feature source branch | `cursor/ignition-pinout-recovery-389e` / this prep branch | Netgene |
-| Prior builds still on ASC | 50, 49, 48, 46, … | Workflow history |
+| Upload branch | `cursor/atdd-testflight-upload-asc-389e` | Run head |
+| Upload commit | `f3cba20ff4954cedbdb0c4bc9e4d758e1129c64a` | Run headSha |
+| Feature / prep lineage | Ignition pinout + App Store release-prep package | Netgene |
+| Prior builds still on ASC | 51, 50, 49, 48, 46, … | Workflow history |
 
 ## Contents
 

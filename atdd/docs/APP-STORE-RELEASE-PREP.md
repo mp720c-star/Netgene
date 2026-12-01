@@ -10,7 +10,7 @@
 | --- | --- |
 | Bundle ID | `com.netgene.atdd.ble` |
 | Marketing version | `1.2.0` |
-| Latest TestFlight inspected | Build **51** VALID (Ignition pinout). ASC-candidate upload in flight: run 46761845872 from `cursor/atdd-testflight-upload-asc-389e` @ `f3cba20` (gated writes + legal pack; Michael approved 1 Dec 2026) |
+| Latest TestFlight inspected | Build **52** Apple **VALID** (ASC candidate: gated writes + legal pack). Run [46761845872](https://github.com/mp720c-star/Netgene/actions/runs/46761845872) from `cursor/atdd-testflight-upload-asc-389e` @ `f3cba20`; uploaded ~4:43 PM America/Chicago, 1 Dec 2026. Prior: build 51 Ignition pinout. |
 | Display name (user-facing) | DUMMY DIAGNOSTICS |
 
 ## Release gates (blockers)
@@ -64,6 +64,13 @@ Not allowed until verified per brand/protocol:
 - ABS / BRAKE staying lit after Clear is expected until that lamp reset finishes; TPMS is still not cleared here
 - Apple: `APPLE_PROCESSING_STATE=VALID`, marketing `1.2.0`, build number **49** (uploaded ~8:02 AM America/Chicago, 1 Dec 2026)
 
+## App Store candidate (TestFlight build 52)
+
+- Uploaded from `cursor/atdd-testflight-upload-asc-389e` @ `f3cba20` (includes release-prep gates + legal pack + Ignition pinout recovery)
+- Apple: `APPLE_PROCESSING_STATE=VALID`, marketing `1.2.0`, build number **52** (uploaded ~4:43 PM America/Chicago, 1 Dec 2026)
+- Evidence run: https://github.com/mp720c-star/Netgene/actions/runs/46761845872
+- One-shot push trigger removed after upload (`e8b7ea6`)
+
 ## Ignition pinout recovery (TestFlight build 51)
 
 - Uploaded from `cursor/atdd-testflight-upload-389e` @ 2fda285 (includes recovered 71-profile / 448-slot pinout DB + interactive workbench)
@@ -85,7 +92,7 @@ mike-ai-platform MCP unavailable this run. Progress appended to Google Status Bo
 
 - Legal pack deployed to Vercel project `dummy-diagnostics-legal` (`prj_9mG3mZwq00MrAr1gECMhjh6D7SnI`), production alias `https://dummy-diagnostics-legal.vercel.app/` (all routes HTTP 200).
 - Privacy Doc note: https://docs.google.com/document/d/1neGLT6nLNdjkB5p8EjfNDB-h7TZJh0sP7GGaMLLMBoI/edit
-- TestFlight ASC-candidate upload triggered (run 46761845872); remove one-shot push trigger after Apple VALID.
+- TestFlight ASC-candidate build **52** Apple `VALID` (run 46761845872 @ `f3cba20`). One-shot push trigger removed (`e8b7ea6`). Duplicate docs-push run 46762517236 may still produce build 53.
 - Netlify cutover **not** performed (no Netlify auth).
 
 ## Submission package (this prep)
