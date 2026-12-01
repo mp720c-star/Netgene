@@ -1,5 +1,5 @@
 /**
- * OBD-II command allowlist for the ATDD TestFlight / native scanner.
+ * OBD-II command allowlist for the DUMMY DIAGNOSTICS TestFlight / native scanner.
  *
  * Reads: Mode 01 current data, Mode 03 stored DTCs, Mode 07 pending DTCs,
  * Mode 0A permanent DTCs, Mode 09 vehicle information, and UDS 1902FF

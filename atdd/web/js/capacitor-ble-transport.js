@@ -1,5 +1,5 @@
 /**
- * Capacitor BLE transport for native iPhone/Android ATDD Connect FIXD.
+ * Capacitor BLE transport for native iPhone/Android DUMMY DIAGNOSTICS FIXD.
  * Uses @capacitor-community/bluetooth-le when running inside the Capacitor shell.
  * FIXD application protocol remains UNVERIFIED.
  */

@@ -1,5 +1,5 @@
 /**
- * Scanner session state machine for ATDD Connect Scanner.
+ * Scanner session state machine for DUMMY DIAGNOSTICS Scanner.
  * Works with a transport adapter:
  *  - Capacitor BLE (iOS) when imported project is present
  *  - Web Bluetooth (browser)

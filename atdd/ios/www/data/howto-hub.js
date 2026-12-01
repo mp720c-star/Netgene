@@ -14,7 +14,7 @@
 
   root.HOWTO_HUB_DATA = {
     version: 1,
-    title: "ATDD how-to and scanner hubs",
+    title: "DUMMY DIAGNOSTICS how-to and scanner hubs",
     categories: [
       {
         id: "obd_basics",
@@ -41,10 +41,10 @@
             "P, C, B, and U families",
             "P = powertrain, C = chassis (often ABS), B = body, U = network/lost communication.",
             [
-              "P0xxx codes are the common generic powertrain set ATDD explains in depth.",
+              "P0xxx codes are the common generic powertrain set DUMMY DIAGNOSTICS explains in depth.",
               "C0xxx wheel-speed and ABS codes need jack stands and harness checks — see ABS hub.",
               "U0xxx often start with a weak battery or a wet module connector, not a new computer.",
-              "Unknown codes stay labeled unknown. ATDD does not invent a fix for a code it does not know."
+              "Unknown codes stay labeled unknown. DUMMY DIAGNOSTICS does not invent a fix for a code it does not know."
             ],
             [
               { kind: "tab", target: "symptoms", label: "Symptoms hub" },
@@ -56,17 +56,17 @@
       {
         id: "scanners",
         title: "Scanners & adapters",
-        blurb: "How ATDD Connect talks to a Bluetooth OBD-II reader.",
+        blurb: "How DUMMY DIAGNOSTICS talks to a Bluetooth OBD-II reader.",
         articles: [
           article(
             "elm-ble-reader",
             "Any ELM327-style Bluetooth reader",
-            "ATDD Connect speaks ELM327 AT commands over BLE UART. On FIXD hardware, Probe/Clear go beyond the FIXD app: J1850 VPW EBCM headers plus pinned CAN.",
+            "DUMMY DIAGNOSTICS speaks ELM327 AT commands over BLE UART. On FIXD hardware, Probe/Clear go beyond the FIXD app: J1850 VPW EBCM headers plus pinned CAN.",
             [
               "Plug the adapter into the OBD-II port (usually under the dash).",
               "On Scan, tap Connect next to Read codes (or Scan any BLE device for odd names).",
               "After connect, use Read codes for emissions. Probe ABS / EBCM then Clear for brake / ABS lights.",
-              "ATDD tries J1850 (ATTP2/ATSP2 + ATSH 6C28/29/40 F1 + 19…/14) and CAN (SP6/SP7 + ATSH241…). Brand-private protocols stay UNVERIFIED until field-proven."
+              "DUMMY DIAGNOSTICS tries J1850 (ATTP2/ATSP2 + ATSH 6C28/29/40 F1 + 19…/14) and CAN (SP6/SP7 + ATSH241…). Brand-private protocols stay UNVERIFIED until field-proven."
             ],
             [
               { kind: "scroll", target: "bluetoothCard", label: "Bluetooth card" },
@@ -104,12 +104,12 @@
           article(
             "fixd-abs-capture",
             "Capture FIXD app ABS traffic",
-            "FIXD ABS clear for ATDD needs a BLE capture of the official FIXD app talking ABS on your Sierra. Drop the export in atdd/fixd-capture/inbox/ and run the analyzer.",
+            "FIXD ABS clear for DUMMY DIAGNOSTICS needs a BLE capture of the official FIXD app talking ABS on your Sierra. Drop the export in atdd/fixd-capture/inbox/ and run the analyzer.",
             [
               "Install nRF Connect (or enable Android Bluetooth HCI snoop). Plug FIXD in; key on, engine off.",
               "Start capturing ATT for the FIXD device, then in the official FIXD app open ABS / clear the brake light.",
               "Export CSV (nRF) or Wireshark JSON. Copy into atdd/fixd-capture/inbox/.",
-              "Run: node fixd-capture/analyze-capture.mjs fixd-capture/inbox/YOURFILE — then send the written profile so ATDD can load the proprietary ABS writes."
+              "Run: node fixd-capture/analyze-capture.mjs fixd-capture/inbox/YOURFILE — then send the written profile so DUMMY DIAGNOSTICS can load the proprietary ABS writes."
             ],
             [
               { kind: "scroll", target: "bluetoothCard", label: "Scanner card" }

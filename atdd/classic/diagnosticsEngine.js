@@ -372,7 +372,7 @@ const DiagEngine = (() => {
     'Find the crankshaft position sensor (usually near the crank pulley or transmission bellhousing). Unplug it and look for oil, rust, or broken plastic.',
     'Follow the wiring a few inches. If it is melted to the exhaust or rubbed through, repair the harness before buying a sensor.',
     'If the connector and wires look clean, replacing the sensor is often a 1-bolt DIY job. Use the exact sensor for that engine.',
-    'After a new CKP: many vehicles (GM trucks especially) need a crankshaft position system variation learn / CASE learn. Mode 04 clear is not that learn. On the scanner card tap Cam / crank relearn — ATDD keeps GM Mode AE CASE enable alive while you do the warm idle + WOT-to-fuel-cut pull. Charge the battery and block the wheels first.',
+    'After a new CKP: many vehicles (GM trucks especially) need a crankshaft position system variation learn / CASE learn. Mode 04 clear is not that learn. On the scanner card tap Cam / crank relearn — DUMMY DIAGNOSTICS keeps GM Mode AE CASE enable alive while you do the warm idle + WOT-to-fuel-cut pull. Charge the battery and block the wheels first.',
     'Then tap Clear ECM if codes remain, and verify. Watch for P0315 (variation not learned) — that means the relearn never finished.',
     'If it still will not start, do not keep grinding the starter. Check cam/crank correlation (P0016-family) and the tone wheel / flexplate ring.',
     'Look tab: search “cam crank sensor relearn” for the full procedure pack.'
@@ -536,7 +536,7 @@ const DiagEngine = (() => {
   DETAILED_GUIDANCE.P0315.diySteps = [
     'P0315 is the “you skipped the relearn” code on many vehicles (GM calls it crankshaft position system variation / CASE learn).',
     'Confirm the CKP connector is seated and there are no hard P0335/P0336 circuit faults left. Fix wiring/sensor first or the learn will abort.',
-    'On the scanner card tap Cam / crank relearn. ATDD keeps GM Mode AE CASE enable alive while you do the warm idle + WOT-to-fuel-cut pull. Clear ECM alone will not store the learn.',
+    'On the scanner card tap Cam / crank relearn. DUMMY DIAGNOSTICS keeps GM Mode AE CASE enable alive while you do the warm idle + WOT-to-fuel-cut pull. Clear ECM alone will not store the learn.',
     'Setup: charged battery, engine warm, level ground, drive wheels blocked, parking brake on, Park (or Neutral only if the manual says), A/C off.',
     'Follow the on-screen relearn prompts — smooth pull to about 4000 rpm until fuel cut / decel, then release immediately. Key off 30s+.',
     'When the relearn finishes: tap Clear ECM if anything remains, idle, short drive. P0315 should stay off.',

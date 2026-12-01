@@ -93,7 +93,7 @@ function absNoAnswerMessage(profile) {
   } catch (_) {
     /* cold start */
   }
-  return "ATDD tried J1850 VPW + CAN EBCM on this adapter with no ABS answer.";
+  return "DUMMY DIAGNOSTICS tried J1850 VPW + CAN EBCM on this adapter with no ABS answer.";
 }
 
 function log(message) {
@@ -367,7 +367,7 @@ async function readVehicle() {
       if (!lastMilOn) {
         log(
           "No engine codes and MIL off — Clear ECM will not change a check-engine light that is already off. " +
-            "If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear ABS / EBCM (ATDD uses J1850 + CAN on FIXD)."
+            "If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear ABS / EBCM (DUMMY DIAGNOSTICS uses J1850 + CAN on FIXD)."
         );
       } else {
         log("MIL looks on but Mode 03/07 returned no codes.");
@@ -489,7 +489,7 @@ function confirmClear(kind) {
         "Starts the scanner CASE / CKP variation learn on " +
         vehicle +
         ". Warm engine, clear area, block wheels, hold the brake, then a smooth pull to about 4000 rpm until fuel cut. Keep people clear of the front of the vehicle.",
-      note: "ATDD keeps GM Mode AE CASE enable alive while you do the pull, then you Clear ECM and re-read.",
+      note: "DUMMY DIAGNOSTICS keeps GM Mode AE CASE enable alive while you do the pull, then you Clear ECM and re-read.",
       confirmLabel: "Cam / crank relearn",
     });
   }

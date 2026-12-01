@@ -1,6 +1,6 @@
 {
   "appId": "com.netgene.atdd.ble",
-  "appName": "Auto/Truck Diagnostics for Dummies",
+  "appName": "DUMMY DIAGNOSTICS",
   "webDir": "www",
   "server": {
     "androidScheme": "https"

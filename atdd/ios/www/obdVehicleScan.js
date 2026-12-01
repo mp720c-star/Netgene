@@ -163,7 +163,7 @@
     if (/\bFIXD\b/.test(blob)) {
       return Object.freeze({
         id: "fixd",
-        label: "FIXD-class (ATDD ABS beyond FIXD app)",
+        label: "FIXD-class (DUMMY DIAGNOSTICS ABS beyond FIXD app)",
         absCapable: true
       });
     }
@@ -306,7 +306,7 @@
   function absNoAnswerMessage(profile) {
     if (profile && profile.id === "fixd") {
       return (
-        "ATDD tried J1850 VPW (6C28/29/40 F1) and CAN EBCM on this FIXD adapter — beyond the FIXD app — with no ABS answer."
+        "DUMMY DIAGNOSTICS tried J1850 VPW (6C28/29/40 F1) and CAN EBCM on this FIXD adapter — beyond the FIXD app — with no ABS answer."
       );
     }
     return "No ABS answer under J1850 VPW + CAN EBCM protocols.";

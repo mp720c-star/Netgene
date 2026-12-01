@@ -1,0 +1,28 @@
+# Scanner compatibility — DUMMY DIAGNOSTICS
+
+Goal: universal, manufacturer-independent diagnostics for iOS, Android, and Windows — without requiring a specific scanner brand subscription.
+
+## Supported directions (product intent)
+
+| Transport | Status |
+| --- | --- |
+| Bluetooth Low Energy (BLE) | Primary path on iOS / Android Capacitor |
+| Bluetooth Classic | Where the OS permits (not equivalent on iPhone) |
+| ELM327-compatible AT command UART | Documented protocol target |
+| STN-based adapters | Target when speaking ELM-compatible AT / documented STN extensions |
+
+## Brand targets (claim only after field proof)
+
+FIXD, Veepeak, Vgate, OBDLink, and generic Bluetooth OBD-II scanners — discover over BLE when advertised; identify protocol via ELM init; never bypass proprietary security or licensing.
+
+## Architecture rules
+
+1. Modular scanner driver layer (transport ≠ protocol ≠ vehicle service).
+2. Distinguish **Bluetooth connected** from **ECU answered**.
+3. Auto-discover compatible scanners the OS exposes.
+4. Auto-identify supported communication protocols from documented probes.
+5. Document OS and hardware limits honestly in-app and on dummydiagnostics.com.
+
+## Current honesty
+
+Manufacturer-specific ABS / write / learn paths remain labeled until verified on physical vehicles. No fabricated live data. App Store candidate must keep unverified writes disabled (see `APP-STORE-RELEASE-PREP.md`).

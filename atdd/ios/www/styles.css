@@ -40,11 +40,20 @@ a{color:var(--gold)}
 
 .topbar{
   position:sticky;top:0;z-index:40;
-  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;
   background:rgba(8,8,8,.96);backdrop-filter:blur(10px);
   border-bottom:1px solid #402707;
   padding:8px 16px;padding-top:max(8px, env(safe-area-inset-top, 0px));
   min-height:calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
+}
+.topbar .brand-line{
+  flex:1 1 100%;
+  margin:0;
+  font-size:.72rem;
+  line-height:1.35;
+  color:#f6d9a0;
+  font-weight:600;
+  letter-spacing:.01em;
 }
 .topbar h1{
   margin:0;flex:1 1 auto;min-width:0;

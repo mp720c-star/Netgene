@@ -633,7 +633,7 @@ function currentCase(){
 
 function analysisToText(analysis){
   const lines = [];
-  lines.push(`Auto/Truck Diagnostics for Dummies v${APP_VERSION}`);
+  lines.push(`DUMMY DIAGNOSTICS v${APP_VERSION}`);
   lines.push(`Generated: ${analysis.generatedAt || new Date().toISOString()}`);
   const v = analysis.vehicle || vehicleData();
   lines.push(`Vehicle: ${[v.year, v.make, v.model, v.engine, v.nickname].filter(Boolean).join(' ') || '(not entered)'}`);

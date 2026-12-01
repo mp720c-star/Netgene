@@ -323,7 +323,7 @@
   function sourcesFor(code, tier, row) {
     const list = [];
     if (tier === "detailed-existing") {
-      list.push({ name: "Existing ATDD detailed guide in this app", url: "", license: "original ATDD content" });
+      list.push({ name: "Existing DUMMY DIAGNOSTICS detailed guide in this app", url: "", license: "original DUMMY DIAGNOSTICS content" });
     }
     if (row) {
       list.push({

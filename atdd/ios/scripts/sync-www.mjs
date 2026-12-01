@@ -35,11 +35,11 @@ if (platform === "android") {
   const entry = path.join(out, "index.html");
   let html = fs.readFileSync(entry, "utf8").replace(/\r\n/g, "\n");
   html = replaceOnce(html, '<script src="./bluetooth.js"></script>', '<script type="module" src="./scanner/iphone-scanner.js"></script>');
-  html = replaceOnce(html, '<details class="extra card" id="privacyCard">\n          <summary>Privacy', '<p><a href="./tools/index.html#cdi">CDI ignition diagnostics</a></p>\n        <details class="extra card" id="privacyCard">\n          <summary>Privacy');
+  html = replaceOnce(html, '<details class="extra card" id="privacyCard">\n          <summary>Privacy', '<p><a href="./tools/index.html#cdi">Ignition & electrical diagnostics</a></p>\n        <details class="extra card" id="privacyCard">\n          <summary>Privacy');
   fs.writeFileSync(entry, html);
   const cdi = path.join(tools, "index.html");
   let cdiHtml = fs.readFileSync(cdi, "utf8");
-  cdiHtml = replaceOnce(cdiHtml, '<nav class="nav" aria-label="Primary">', '<nav class="nav" aria-label="Primary">\n    <a href="../index.html">Back to Auto/Truck Diagnostics</a>');
+  cdiHtml = replaceOnce(cdiHtml, '<nav class="nav" aria-label="Primary">', '<nav class="nav" aria-label="Primary">\n    <a href="../index.html">Back to DUMMY DIAGNOSTICS</a>');
   cdiHtml = cdiHtml.replace(/^.*<link [^>]*https:\/\/fonts\.(googleapis|gstatic)\.com[^>]*>\r?\n/gm, "");
   cdiHtml = replaceOnce(cdiHtml, "if ('serviceWorker' in navigator)", "if (!window.Capacitor?.isNativePlatform?.() && 'serviceWorker' in navigator)");
   fs.writeFileSync(cdi, cdiHtml);

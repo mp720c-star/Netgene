@@ -106,7 +106,7 @@
   function webBluetoothBlockReason() {
     const isiOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
     if (isiOS) {
-      return "iPhone Safari / Home Screen PWA has no Web Bluetooth. Live OBD-II scanning needs the native ATDD TestFlight app (any ELM327-style BLE adapter).";
+      return "iPhone Safari / Home Screen PWA has no Web Bluetooth. Live OBD-II scanning needs the native DUMMY DIAGNOSTICS TestFlight app (any ELM327-style BLE adapter).";
     }
     if (!window.isSecureContext) {
       return "Web Bluetooth requires HTTPS (or localhost).";
@@ -197,7 +197,7 @@
           "Starts the scanner CASE / CKP variation learn on " +
           vehicle +
           ". Warm engine, clear area, block wheels, hold the brake, then a smooth pull to about 4000 rpm until fuel cut. Keep people clear of the front of the vehicle.",
-        note: "ATDD keeps GM Mode AE CASE enable alive while you do the pull, then you Clear ECM and re-read. Abort if the engine is cold or the battery is weak.",
+        note: "DUMMY DIAGNOSTICS keeps GM Mode AE CASE enable alive while you do the pull, then you Clear ECM and re-read. Abort if the engine is cold or the battery is weak.",
         confirmLabel: "Cam / crank relearn",
       });
     }
@@ -373,7 +373,7 @@
     if (scan && typeof scan.absNoAnswerMessage === "function") {
       return scan.absNoAnswerMessage(profile);
     }
-    return "ATDD tried J1850 VPW + CAN EBCM on this adapter with no ABS answer.";
+    return "DUMMY DIAGNOSTICS tried J1850 VPW + CAN EBCM on this adapter with no ABS answer.";
   }
 
   async function connectLive(options) {
@@ -518,7 +518,7 @@
     if (api) api.showScanReadout({ ok: true, codes: report.uniqueCodes, reply, report });
     if (!report.uniqueCodes.length) {
       log(
-        "No engine codes returned. If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear (ATDD uses J1850 + CAN on FIXD)."
+        "No engine codes returned. If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear (DUMMY DIAGNOSTICS uses J1850 + CAN on FIXD)."
       );
     } else {
       log("Tap Clear ECM for Mode 04, Clear BCM for body codes, or Clear ABS / EBCM for brake / traction.");
@@ -971,7 +971,7 @@
       if (!ok && isiOS) {
         gate.hidden = false;
         gate.textContent =
-          "iPhone web shell cannot use Bluetooth. Keep using Diagnose / Listen / Look / Code here. Live scanning of any ELM327-style BLE OBD-II adapter needs the native ATDD TestFlight app — or use Chrome/Edge on Android/desktop for Web Bluetooth.";
+          "iPhone web shell cannot use Bluetooth. Keep using Diagnose / Listen / Look / Code here. Live scanning of any ELM327-style BLE OBD-II adapter needs the native DUMMY DIAGNOSTICS TestFlight app — or use Chrome/Edge on Android/desktop for Web Bluetooth.";
       } else {
         gate.hidden = true;
       }
