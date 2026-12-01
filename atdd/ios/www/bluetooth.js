@@ -206,8 +206,9 @@
       body:
         "Sends ABS / EBCM module clear over J1850 VPW and CAN on " +
         vehicle +
-        ". Brake, ABS, Stabilitrak, and Traction Control Off warnings drop only if the module accepts — then key off, open the driver door, wait 60s, drive above 10 mph.",
-      note: "This is Clear ABS / EBCM only — use Clear ECM or Clear BCM for those modules.",
+        ". Brake, ABS, Stabilitrak, and Traction Control Off warnings drop only if EBCM returns clear-accept (54) — then key off, open the driver door, wait 60s, drive above 10 mph.",
+      note:
+        "TPMS tire-pressure light is not cleared by this scanner. Red BRAKE can stay on for fluid or parking-brake faults. Clear ECM / Clear BCM are separate buttons.",
       confirmLabel: "Clear ABS / EBCM",
     });
   }
@@ -548,6 +549,14 @@
     const sections = [];
     const answered = [];
     const seenAnswer = new Set();
+    const silent =
+      typeof scan.isSilentBusReply === "function"
+        ? scan.isSilentBusReply
+        : (reply) => !String(reply || "").trim() || /\bNO DATA\b|\bUNABLE TO CONNECT\b|\b\?\b/i.test(String(reply));
+    const budgetMs = scan.ABS_PROBE_BUDGET_MS || 60000;
+    const silentLimit = scan.ABS_SILENT_NODE_LIMIT || 3;
+    const deadline = Date.now() + budgetMs;
+    let timedOut = false;
     log(
       "ABS/EBCM path (" +
         profile.label +
@@ -555,10 +564,16 @@
         primaryVehicleLabel() +
         " — " +
         protocols.length +
-        " protocols (J1850 VPW + CAN). Beyond FIXD-app ABS."
+        " protocols (J1850 VPW + CAN), capped at " +
+        Math.round(budgetMs / 1000) +
+        "s. Beyond FIXD-app ABS. TPMS is not probed here."
     );
     for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
-    for (let p = 0; p < protocols.length; p++) {
+    protocolLoop: for (let p = 0; p < protocols.length; p++) {
+      if (scan.budgetExceeded ? scan.budgetExceeded(deadline) : Date.now() >= deadline) {
+        timedOut = true;
+        break;
+      }
       const protocol = protocols[p];
       const nodes =
         (typeof scan.ebcmNodesFor === "function" && scan.ebcmNodesFor(protocol, profile)) ||
@@ -567,14 +582,21 @@
         [];
       log("Protocol " + protocol.command + " (" + protocol.label + ") — " + nodes.length + " targets.");
       await sendOptional(protocol.command, 1400);
+      let consecutiveSilent = 0;
       for (let index = 0; index < nodes.length; index++) {
+        if (scan.budgetExceeded ? scan.budgetExceeded(deadline) : Date.now() >= deadline) {
+          timedOut = true;
+          break protocolLoop;
+        }
         const node = nodes[index];
         const attempts =
           typeof scan.ebcmHeaderAttempts === "function"
             ? scan.ebcmHeaderAttempts(node, profile)
             : [{ label: "soft ATSH", commands: ["ATSH" + node.request] }];
         let nodeAnswered = false;
-        for (const attempt of attempts) {
+        let nodeSilent = true;
+        for (let a = 0; a < attempts.length; a++) {
+          const attempt = attempts[a];
           log(
             "ABS/EBCM " +
               (node.label || node.request) +
@@ -593,6 +615,7 @@
               { command: "03", timeoutMs: 2500, label: "stored codes" },
               { command: "07", timeoutMs: 2500, label: "pending codes" },
             ];
+          let attemptSilent = true;
           for (const step of steps) {
             const reply = await sendOptional(step.command, Math.min(step.timeoutMs || 2500, 4500));
             if (reply) {
@@ -602,17 +625,41 @@
               });
               log((node.label || node.request) + " " + step.label + ": " + reply);
             }
-            if (looksAbs(reply)) nodeAnswered = true;
+            if (looksAbs(reply)) {
+              nodeAnswered = true;
+              attemptSilent = false;
+              nodeSilent = false;
+            } else if (!silent(reply)) {
+              attemptSilent = false;
+              nodeSilent = false;
+            }
           }
           if (nodeAnswered) break;
+          if (attemptSilent && a === 0 && attempts.length > 1) {
+            log("Silent bus on " + attempt.label + " — skipping remaining header attempts for this node.");
+            break;
+          }
         }
         if (nodeAnswered) {
+          consecutiveSilent = 0;
           const key = String(node.request || "").toUpperCase();
           if (!seenAnswer.has(key)) {
             seenAnswer.add(key);
             answered.push(node);
           }
-        }
+        } else if (nodeSilent) {
+          consecutiveSilent++;
+          if (consecutiveSilent >= silentLimit) {
+            log(
+              "No ABS answer on " +
+                silentLimit +
+                " targets under " +
+                protocol.command +
+                " — skipping remaining nodes on this protocol."
+            );
+            break;
+          }
+        } else consecutiveSilent = 0;
       }
       if (answered.length) {
         log("EBCM/ABS answered under " + protocol.command + " — skipping remaining protocols.");
@@ -649,6 +696,12 @@
       }
     } else if (answered.length) {
       log("ABS/EBCM answered but returned no C-codes. Clear can still try module erase.");
+    } else if (timedOut) {
+      log(
+        typeof scan.absBudgetMessage === "function"
+          ? scan.absBudgetMessage("probe")
+          : absNoAnswerMessage(profile)
+      );
     } else {
       log(absNoAnswerMessage(profile));
     }
@@ -704,10 +757,27 @@
       (profile && profile.id === "fixd"
         ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
         : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
-    log(opts.banner || ("Clearing modules via " + profile.label + "."));
+    const budgetMs = opts.budgetMs || scan.ABS_CLEAR_BUDGET_MS || 90000;
+    const silentLimit = scan.ABS_SILENT_NODE_LIMIT || 3;
+    const silent =
+      typeof scan.isSilentBusReply === "function"
+        ? scan.isSilentBusReply
+        : (reply) => !String(reply || "").trim() || /\bNO DATA\b|\bUNABLE TO CONNECT\b|\b\?\b/i.test(String(reply));
+    const deadline = Date.now() + budgetMs;
+    log(
+      (opts.banner || ("Clearing modules via " + profile.label + ".")) +
+        " Cap " +
+        Math.round(budgetMs / 1000) +
+        "s."
+    );
     for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
     let clearedCount = 0;
+    let timedOut = false;
     outer: for (const protocol of protocols) {
+      if (scan.budgetExceeded ? scan.budgetExceeded(deadline) : Date.now() >= deadline) {
+        timedOut = true;
+        break;
+      }
       const protocolNodes =
         opts.useProtocolFilter === false
           ? nodes
@@ -718,7 +788,12 @@
       const useNodes = targets.length ? targets : nodes;
       log("Clear protocol " + protocol.command + " (" + protocol.label + ") — " + useNodes.length + " targets.");
       await sendOptional(protocol.command, 1400);
+      let consecutiveSilent = 0;
       for (const node of useNodes) {
+        if (scan.budgetExceeded ? scan.budgetExceeded(deadline) : Date.now() >= deadline) {
+          timedOut = true;
+          break outer;
+        }
         const attempts =
           typeof scan.ebcmHeaderAttempts === "function"
             ? scan.ebcmHeaderAttempts(node, profile)
@@ -727,10 +802,14 @@
           (typeof scan.ebcmClearCommandsFor === "function" && scan.ebcmClearCommandsFor(node)) ||
           [scan.CLEAR_MODULE || "14FFFFFF"];
         const preReads = (typeof scan.ebcmReadsFor === "function" && scan.ebcmReadsFor(node)) || [];
-        for (const attempt of attempts) {
+        let nodeAccepted = false;
+        let nodeSilent = true;
+        for (let a = 0; a < attempts.length; a++) {
+          const attempt = attempts[a];
           for (const command of attempt.commands || []) await sendOptional(command, 450);
           for (const step of preReads) {
-            await sendOptional(step.command, Math.min(step.timeoutMs || 3000, 4500));
+            const pre = await sendOptional(step.command, Math.min(step.timeoutMs || 3000, 4500));
+            if (!silent(pre)) nodeSilent = false;
           }
           await sendOptional("3E00", 600);
           for (const clearCmd of clearCmds) {
@@ -745,7 +824,9 @@
                 "): " +
                 (cleared || "(no reply)")
             );
+            if (!silent(cleared)) nodeSilent = false;
             if (accept(cleared)) {
+              nodeAccepted = true;
               clearedCount++;
               log(
                 (opts.successLabel || "Module clear") +
@@ -769,11 +850,34 @@
               if (opts.stopOnFirstAccept !== false) break outer;
             }
           }
+          if (nodeAccepted) break;
+          if (nodeSilent && a === 0 && attempts.length > 1) break;
         }
+        if (nodeAccepted) consecutiveSilent = 0;
+        else if (nodeSilent) {
+          consecutiveSilent++;
+          if (consecutiveSilent >= silentLimit) {
+            log(
+              "No clear accept on " +
+                silentLimit +
+                " silent targets under " +
+                protocol.command +
+                " — skipping remaining nodes on this protocol."
+            );
+            break;
+          }
+        } else consecutiveSilent = 0;
       }
     }
     for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
     await sendOptional("ATH0", 400);
+    if (timedOut && !clearedCount) {
+      log(
+        typeof scan.absBudgetMessage === "function"
+          ? scan.absBudgetMessage("clear")
+          : "Clear ABS timed out with no accept."
+      );
+    }
     return clearedCount;
   }
 
@@ -861,9 +965,9 @@
       banner:
         "Clearing ABS / EBCM via " +
         profile.label +
-        " — J1850 + CAN, read-before-clear (beyond FIXD app). Targets brake, ABS, Stabilitrak, and Traction Control Off warnings.",
+        " — J1850 + CAN, read-before-clear (beyond FIXD app). Targets brake, ABS, Stabilitrak, and Traction Control Off warnings. Not TPMS.",
       successLabel: "Clear ABS / EBCM",
-      alsoPhysical04: true,
+      alsoPhysical04: false,
     });
     if (!absCleared) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");

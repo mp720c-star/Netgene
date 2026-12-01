@@ -246,8 +246,16 @@ async function probeAbsShort(scanner, sections) {
       : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
   const looksAbs =
     typeof api.replyLooksLikeAbs === "function" ? api.replyLooksLikeAbs : api.replyHasVehicleData;
+  const silent =
+    typeof api.isSilentBusReply === "function"
+      ? api.isSilentBusReply
+      : (reply) => !String(reply || "").trim() || /\bNO DATA\b|\bUNABLE TO CONNECT\b|\b\?\b/i.test(String(reply));
+  const budgetMs = api.ABS_PROBE_BUDGET_MS || 60000;
+  const silentLimit = api.ABS_SILENT_NODE_LIMIT || 3;
+  const deadline = Date.now() + budgetMs;
   const answered = [];
   const seen = new Set();
+  let timedOut = false;
   log(
     "ABS/EBCM path (" +
       profile.label +
@@ -255,10 +263,16 @@ async function probeAbsShort(scanner, sections) {
       primaryVehicleLabel() +
       " — " +
       protocols.length +
-      " protocols (J1850 VPW + CAN). Beyond FIXD-app ABS."
+      " protocols (J1850 VPW + CAN), capped at " +
+      Math.round(budgetMs / 1000) +
+      "s. Beyond FIXD-app ABS. TPMS is not probed here."
   );
   for (const command of setup) await sendOptional(scanner, command, 2000);
-  for (let p = 0; p < protocols.length; p++) {
+  protocolLoop: for (let p = 0; p < protocols.length; p++) {
+    if (api.budgetExceeded ? api.budgetExceeded(deadline) : Date.now() >= deadline) {
+      timedOut = true;
+      break;
+    }
     const protocol = protocols[p];
     const nodes =
       (typeof api.ebcmNodesFor === "function" && api.ebcmNodesFor(protocol, profile)) ||
@@ -267,14 +281,21 @@ async function probeAbsShort(scanner, sections) {
       [];
     log("Protocol " + protocol.command + " (" + protocol.label + ") — " + nodes.length + " targets.");
     await sendOptional(scanner, protocol.command, 4000);
+    let consecutiveSilent = 0;
     for (let index = 0; index < nodes.length; index++) {
+      if (api.budgetExceeded ? api.budgetExceeded(deadline) : Date.now() >= deadline) {
+        timedOut = true;
+        break protocolLoop;
+      }
       const node = nodes[index];
       const attempts =
         typeof api.ebcmHeaderAttempts === "function"
           ? api.ebcmHeaderAttempts(node, profile)
           : [{ label: "soft ATSH", commands: ["ATSH" + node.request] }];
       let nodeAnswered = false;
-      for (const attempt of attempts) {
+      let nodeSilent = true;
+      for (let a = 0; a < attempts.length; a++) {
+        const attempt = attempts[a];
         log(
           "ABS/EBCM " +
             (node.label || node.request) +
@@ -293,17 +314,31 @@ async function probeAbsShort(scanner, sections) {
           (typeof api.ebcmReadsFor === "function" && api.ebcmReadsFor(node)) ||
           api.MODULE_READS_SAFE ||
           [];
+        let attemptSilent = true;
         for (const step of steps) {
           const reply = await sendOptional(scanner, step.command, Math.min(step.timeoutMs || 2500, 5000));
           sections.push({
             label: (protocol.command + " " + (node.label || node.request) + " " + step.label).trim(),
             raw: reply,
           });
-          if (looksAbs(reply)) nodeAnswered = true;
+          if (looksAbs(reply)) {
+            nodeAnswered = true;
+            attemptSilent = false;
+            nodeSilent = false;
+          } else if (!silent(reply)) {
+            attemptSilent = false;
+            nodeSilent = false;
+          }
         }
         if (nodeAnswered) break;
+        // CRA already proved the bus is silent — skip soft ATSH duplicate.
+        if (attemptSilent && a === 0 && attempts.length > 1) {
+          log("Silent bus on " + attempt.label + " — skipping remaining header attempts for this node.");
+          break;
+        }
       }
       if (nodeAnswered) {
+        consecutiveSilent = 0;
         const key = String(node.request || "").toUpperCase();
         if (!seen.has(key)) {
           seen.add(key);
@@ -315,6 +350,20 @@ async function probeAbsShort(scanner, sections) {
           });
           rememberNode(node);
         }
+      } else if (nodeSilent) {
+        consecutiveSilent++;
+        if (consecutiveSilent >= silentLimit) {
+          log(
+            "No ABS answer on " +
+              silentLimit +
+              " targets under " +
+              protocol.command +
+              " — skipping remaining nodes on this protocol."
+          );
+          break;
+        }
+      } else {
+        consecutiveSilent = 0;
       }
     }
     if (answered.length) {
@@ -323,6 +372,9 @@ async function probeAbsShort(scanner, sections) {
     }
   }
   await restoreFunctional(scanner);
+  if (timedOut && !answered.length) {
+    log(typeof api.absBudgetMessage === "function" ? api.absBudgetMessage("probe") : absNoAnswerMessage(profile));
+  }
   return answered;
 }
 
@@ -498,8 +550,9 @@ function confirmClear(kind) {
     body:
       "Sends ABS / EBCM module clear over J1850 VPW and CAN on " +
       vehicle +
-      ". Brake, ABS, Stabilitrak, and Traction Control Off warnings drop only if the module accepts — then key off, open the driver door, wait 60s, drive above 10 mph.",
-    note: "This is Clear ABS / EBCM only — use Clear ECM or Clear BCM for those modules.",
+      ". Brake, ABS, Stabilitrak, and Traction Control Off warnings drop only if EBCM returns clear-accept (54) — then key off, open the driver door, wait 60s, drive above 10 mph.",
+    note:
+      "TPMS tire-pressure light is not cleared by this scanner. Red BRAKE can stay on for fluid or parking-brake faults. Clear ECM / Clear BCM are separate buttons.",
     confirmLabel: "Clear ABS / EBCM",
   });
 }
@@ -510,7 +563,10 @@ function clearAccepted(reply) {
   const text = String(reply || "").toUpperCase();
   if (!text.trim()) return false;
   if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\b\?\b/.test(text)) return false;
-  return /\bOK\b|44|54|7F14/.test(text) || /[0-9A-F]/.test(text.replace(/[^0-9A-F]/g, ""));
+  const compact = text.replace(/[^0-9A-F]/g, "");
+  if (/7F14|7F04/.test(compact)) return false;
+  if (/44|54/.test(compact)) return true;
+  return /\bOK\b/.test(text) && !/7F/.test(compact);
 }
 
 async function clearModuleTargets(scanner, api, profile, options) {
@@ -538,10 +594,27 @@ async function clearModuleTargets(scanner, api, profile, options) {
     (profile && profile.id === "fixd"
       ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
       : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
-  log(opts.banner || ("Clearing modules via " + profile.label + "."));
+  const budgetMs = opts.budgetMs || api.ABS_CLEAR_BUDGET_MS || 90000;
+  const silentLimit = api.ABS_SILENT_NODE_LIMIT || 3;
+  const silent =
+    typeof api.isSilentBusReply === "function"
+      ? api.isSilentBusReply
+      : (reply) => !String(reply || "").trim() || /\bNO DATA\b|\bUNABLE TO CONNECT\b|\b\?\b/i.test(String(reply));
+  const deadline = Date.now() + budgetMs;
+  log(
+    (opts.banner || ("Clearing modules via " + profile.label + ".")) +
+      " Cap " +
+      Math.round(budgetMs / 1000) +
+      "s."
+  );
   let clearedCount = 0;
+  let timedOut = false;
   for (const command of setup) await sendOptional(scanner, command, 2000);
   outer: for (const protocol of protocols) {
+    if (api.budgetExceeded ? api.budgetExceeded(deadline) : Date.now() >= deadline) {
+      timedOut = true;
+      break;
+    }
     const protocolNodes =
       opts.useProtocolFilter === false
         ? clearTargets
@@ -552,7 +625,12 @@ async function clearModuleTargets(scanner, api, profile, options) {
     const useNodes = targets.length ? targets : clearTargets;
     log("Clear protocol " + protocol.command + " (" + protocol.label + ") — " + useNodes.length + " targets.");
     await sendOptional(scanner, protocol.command, 4000);
+    let consecutiveSilent = 0;
     for (const node of useNodes) {
+      if (api.budgetExceeded ? api.budgetExceeded(deadline) : Date.now() >= deadline) {
+        timedOut = true;
+        break outer;
+      }
       const attempts =
         typeof api.ebcmHeaderAttempts === "function"
           ? api.ebcmHeaderAttempts(node, profile)
@@ -561,15 +639,21 @@ async function clearModuleTargets(scanner, api, profile, options) {
         (typeof api.ebcmClearCommandsFor === "function" && api.ebcmClearCommandsFor(node)) ||
         [api.CLEAR_MODULE || "14FFFFFF"];
       const preReads = (typeof api.ebcmReadsFor === "function" && api.ebcmReadsFor(node)) || [];
-      for (const attempt of attempts) {
+      let nodeAccepted = false;
+      let nodeSilent = true;
+      for (let a = 0; a < attempts.length; a++) {
+        const attempt = attempts[a];
         for (const command of attempt.commands || []) await sendOptional(scanner, command, 2000);
         for (const step of preReads) {
-          await sendOptional(scanner, step.command, Math.min(step.timeoutMs || 3000, 5000));
+          const pre = await sendOptional(scanner, step.command, Math.min(step.timeoutMs || 3000, 5000));
+          if (!silent(pre)) nodeSilent = false;
         }
         await sendOptional(scanner, "3E00", 1500);
         for (const clearCmd of clearCmds) {
           const cleared = await sendOptional(scanner, clearCmd, 5000);
+          if (!silent(cleared)) nodeSilent = false;
           if (clearAccepted(cleared)) {
+            nodeAccepted = true;
             clearedCount++;
             log(
               (opts.successLabel || "Module clear") +
@@ -584,6 +668,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
             if (opts.stopOnFirstAccept !== false) break outer;
           }
         }
+        // Mode 04 belongs on Clear ECM only — do not spray it at every ABS node.
         if (opts.alsoPhysical04) {
           const physical04 = await sendOptional(scanner, api.CLEAR_EMISSIONS, 4000);
           if (clearAccepted(physical04)) {
@@ -592,10 +677,29 @@ async function clearModuleTargets(scanner, api, profile, options) {
             if (opts.stopOnFirstAccept !== false) break outer;
           }
         }
+        if (nodeAccepted) break;
+        if (nodeSilent && a === 0 && attempts.length > 1) break;
       }
+      if (nodeAccepted) consecutiveSilent = 0;
+      else if (nodeSilent) {
+        consecutiveSilent++;
+        if (consecutiveSilent >= silentLimit) {
+          log(
+            "No clear accept on " +
+              silentLimit +
+              " silent targets under " +
+              protocol.command +
+              " — skipping remaining nodes on this protocol."
+          );
+          break;
+        }
+      } else consecutiveSilent = 0;
     }
   }
   await restoreFunctional(scanner);
+  if (timedOut && !clearedCount) {
+    log(typeof api.absBudgetMessage === "function" ? api.absBudgetMessage("clear") : "Clear ABS timed out with no accept.");
+  }
   return clearedCount;
 }
 
@@ -698,9 +802,9 @@ async function clearVehicle() {
       banner:
         "Clearing ABS / EBCM via " +
         profile.label +
-        " — J1850 + CAN, read-before-clear (beyond FIXD app). Targets brake, ABS, Stabilitrak, and Traction Control Off warnings.",
+        " — J1850 + CAN, read-before-clear (beyond FIXD app). Targets brake, ABS, Stabilitrak, and Traction Control Off warnings. Not TPMS.",
       successLabel: "Clear ABS / EBCM",
-      alsoPhysical04: true,
+      alsoPhysical04: false,
     });
 
     if (!absCleared) {
@@ -778,13 +882,22 @@ async function camCrankRelearn() {
             Math.round((keepCount * keepMs) / 1000) +
             "s. Warm idle, brake held, then smooth pull to ~4000 rpm until fuel cut — release immediately."
         );
+        let protocolHits = 0;
         for (let i = 0; i < keepCount; i++) {
           const reply = await sendOptional(scanner, enable, 2000);
           if (i === 0 || i === keepCount - 1 || i % 10 === 0) {
             log("CASE enable #" + (i + 1) + "/" + keepCount + ": " + (reply || "(no reply)"));
           }
-          if (clearAccepted(reply) || /\bOK\b|AE|6C/i.test(String(reply || ""))) enableAccepted++;
+          if (clearAccepted(reply) || /\bOK\b|AE|6C/i.test(String(reply || ""))) {
+            enableAccepted++;
+            protocolHits++;
+          }
           await sleep(keepMs);
+        }
+        // First J1850 protocol that kept CASE alive is enough — do not run a second full keepalive.
+        if (protocolHits > 0) {
+          log("CASE enable accepted under " + protocol.command + " — skipping remaining relearn protocols.");
+          break;
         }
       } else {
         await sendOptional(scanner, "ATSH7E0", 2000);
