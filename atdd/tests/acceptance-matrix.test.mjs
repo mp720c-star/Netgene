@@ -232,10 +232,17 @@ function decodeVin(reply) {
   assert.equal(stored.presentedAsLive, undefined);
   assert.notEqual(stored.isSimulated === true && stored.presentedAsLive === true, true);
 
+  // buildReport parses compact / CAN-header ELM payloads (same shapes as live Sierra captures),
+  // not spaced Mode 03-only lines that frameAware accepts for probe transcripts.
   const scan = loadVehicleScan();
-  const report = scan.buildReport([{ raw: "43 02 03 01 04 20\r47 01 03 01\r4A 01 04 20\r>" }]);
+  const report = scan.buildReport([{
+    raw: "7E8 43 02 03 01 04 20\r7E8 47 01 03 01\r7E8 4A 01 04 20\r>",
+  }]);
   assert.ok(report.uniqueCodes.includes("P0301"));
   assert.ok(report.uniqueCodes.includes("P0420"));
+  const ecu = report.modules.find((item) => item.id === "7E8");
+  assert.deepEqual(JSON.parse(JSON.stringify(ecu.stored)), ["P0301", "P0420"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(ecu.pending)), ["P0301"]);
   console.log("A6 ok — stored/pending/permanent DTCs (SYNTHETIC; hardware NOT_TESTED)");
 }
 
