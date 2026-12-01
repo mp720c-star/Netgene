@@ -63,6 +63,8 @@ assert.match(html, /id="btnBtReadCodes"/);
 assert.match(html, /id="btnBtClearEcm"/);
 assert.match(html, /id="btnBtClearBcm"/);
 assert.match(html, /id="btnBtCamCrankRelearn"/);
+assert.match(html, /id="btnBtStabilitrak"/);
+assert.match(html, /id="stabilitrakPanel"/);
 assert.match(html, /id="bluetoothCard"/);
 assert.ok(
   html.indexOf('id="bluetoothCard"') < html.indexOf('id="lookupCard"'),

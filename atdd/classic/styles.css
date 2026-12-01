@@ -178,6 +178,11 @@ video,img,canvas{max-width:100%;border-radius:14px;border:1px solid #4a310e;back
 .status-banner.ok{border-color:#1f6b3d;background:#0f2418;color:#b6f0c8}
 .status-banner.warn{border-color:#8a3a00;background:#2a1600;color:#ffd29a}
 .status-banner[hidden]{display:none !important}
+#stabilitrakPanel{font-weight:500}
+#stabilitrakPanel ol{margin:10px 0 8px 1.2rem;padding:0;color:#ffe7c2}
+#stabilitrakPanel li{margin:0 0 6px;line-height:1.35}
+#stabilitrakPanel .secondary-actions{margin-top:10px;flex-wrap:wrap}
+#stabilitrakTimer{margin:8px 0 0;font-variant-numeric:tabular-nums;color:#fff0d0;font-weight:700}
 details.collapsible{padding-top:4px}
 details.collapsible > summary{cursor:pointer;list-style:none;color:#ffd27b;font-size:var(--h3);padding:8px 0;min-height:var(--tap);display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 details.collapsible > summary::-webkit-details-marker{display:none}

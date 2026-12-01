@@ -102,6 +102,20 @@
             ]
           ),
           article(
+            "stabilitrak-traction-lamps",
+            "StabiliTrak / Traction and lamps still on",
+            "On the 2008 Sierra SLT, Clear ABS alone often leaves ABS / BRAKE / Stabilitrak / Traction Control Off lit until the EBCM finishes its power-down self-test.",
+            [
+              "Tap StabiliTrak / Traction on the scanner card.",
+              "Turn Traction OFF uses the dash Stabilitrak / Traction button (no invented Mode AE Off write).",
+              "Turn ON / Lamps still on walks key off → open/close driver door → wait 60s → drive above ~10 mph after a clear-accept (54).",
+              "If Clear only returned NO DATA, Probe ABS / EBCM again or use a chassis-capable adapter. Red BRAKE alone can be fluid or parking brake. TPMS is separate."
+            ],
+            [
+              { kind: "scroll", target: "bluetoothCard", label: "StabiliTrak / Traction" }
+            ]
+          ),
+          article(
             "fixd-abs-capture",
             "Capture FIXD app ABS traffic",
             "FIXD ABS clear for DUMMY DIAGNOSTICS needs a BLE capture of the official FIXD app talking ABS on your Sierra. Drop the export in atdd/fixd-capture/inbox/ and run the analyzer.",
