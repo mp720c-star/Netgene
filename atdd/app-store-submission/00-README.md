@@ -13,13 +13,13 @@
 
 | Field | Value | Evidence |
 | --- | --- | --- |
-| Latest TestFlight build | **52** (ASC candidate: gates + legal) | GitHub Actions run 46761845872 |
-| Apple processing | **VALID** | Workflow log `APPLE_PROCESSING_STATE=VALID` |
-| Marketing version | `1.2.0` | Same run |
+| Latest TestFlight build | **53** (ASC candidate; same gated package as 52) | GitHub Actions run 46762517236 |
+| Apple processing | **VALID** (also build **52** VALID) | Workflow logs `APPLE_PROCESSING_STATE=VALID` |
+| Marketing version | `1.2.0` | Same runs |
 | Upload branch | `cursor/atdd-testflight-upload-asc-389e` | Run head |
-| Upload commit | `f3cba20ff4954cedbdb0c4bc9e4d758e1129c64a` | Run headSha |
+| Primary upload commit | `f3cba20` (build 52) / docs dup `5821279` (build 53) | Run headSha |
 | Feature / prep lineage | Ignition pinout + App Store release-prep package | Netgene |
-| Prior builds still on ASC | 51, 50, 49, 48, 46, … | Workflow history |
+| Prior builds still on ASC | 52, 51, 50, 49, 48, 46, … | Workflow history |
 
 ## Contents
 
