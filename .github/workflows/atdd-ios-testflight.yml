@@ -1,6 +1,11 @@
 name: atdd-ios-testflight
 
 on:
+  # One-shot: Michael approved TestFlight upload for DUMMY DIAGNOSTICS branding.
+  # Remove this push trigger after the run starts / completes.
+  push:
+    branches:
+      - cursor/dummy-diagnostics-branding-e5e9
   workflow_dispatch:
     inputs:
       upload:
@@ -37,7 +42,8 @@ env:
 jobs:
   build-and-upload:
     name: Archive ATDD Connect
-    runs-on: macos-26
+    # Xcode 27 image (iOS 27 SDK) — clears ITMS-90725 ahead of the April 2027 upload rule.
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - name: Check out ATDD Connect
@@ -60,9 +66,17 @@ jobs:
           grep -q 'registerPlugin("BluetoothLe")' atdd/web/js/capacitor-ble-transport.js
           grep -q '@capacitor-community/bluetooth-le' atdd/ios/package.json
           grep -q 'CapacitorCommunityBluetoothLe' atdd/ios/ios/App/Podfile
+          # iOS 27 traps at launch without UIScene lifecycle adoption.
+          grep -q 'UIApplicationSceneManifest' atdd/ios/ios/App/App/Info.plist
+          grep -q 'SceneDelegate' atdd/ios/ios/App/App/Info.plist
+          test -f atdd/ios/ios/App/App/SceneDelegate.swift
+          grep -q 'configurationForConnecting' atdd/ios/ios/App/App/AppDelegate.swift
+          grep -q 'SceneDelegate.swift in Sources' atdd/ios/ios/App/App.xcodeproj/project.pbxproj
           xcodebuild -version
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
-          test "$(printf '%s' "$sdk" | cut -d. -f1)" -ge 26
+          echo "IPHONEOS_SDK=$sdk"
+          # Apple ITMS-90725: uploads must use the iOS 27 SDK (or later) starting April 2027.
+          test "$(printf '%s' "$sdk" | cut -d. -f1)" -ge 27
           if [[ ! "$MARKETING_VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
             echo "Marketing version is missing or invalid."
             exit 1
@@ -263,7 +277,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the verified build to TestFlight
-        if: ${{ inputs.upload }}
+        if: ${{ inputs.upload || github.event_name == 'push' }}
         uses: apple-actions/upload-testflight-build@v2
         with:
           app-path: ${{ steps.export.outputs.path }}
@@ -272,7 +286,7 @@ jobs:
           api-private-key: ${{ secrets.ASC_PRIVATE_KEY }}
 
       - name: Record Apple processing status
-        if: ${{ inputs.upload }}
+        if: ${{ inputs.upload || github.event_name == 'push' }}
         env:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

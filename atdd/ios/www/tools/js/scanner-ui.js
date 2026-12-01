@@ -73,7 +73,7 @@ export function mountScannerUi(root, options = {}) {
     if (isiOS && installGate) {
       installGate.hidden = false;
       installGate.textContent =
-        "Bluetooth is not available in this screen. Open the ATDD Connect app from the Home Screen or TestFlight, then tap Connect Scanner.";
+        "Bluetooth is not available in this screen. Open the DUMMY DIAGNOSTICS app from the Home Screen or TestFlight, then tap Connect Scanner.";
     }
     outEl.textContent =
       "Live FIXD connect is blocked in this web shell.\n\n" +

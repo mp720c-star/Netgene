@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="ATDD">
+  <meta name="apple-mobile-web-app-title" content="DUMMY DIAGNOSTICS">
   <meta name="theme-color" content="#b8121b">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'">
-  <title>Auto/Truck Diagnostics for Dummies</title>
+  <title>DUMMY DIAGNOSTICS — Auto &amp; Truck Repair Made Easy</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.png">
   <link rel="apple-touch-icon" href="./icon.png">
@@ -15,7 +15,8 @@
 </head>
 <body data-active-tab="scan">
   <header class="topbar" role="banner">
-    <h1>ATDD <span class="visually-hidden">Auto/Truck Diagnostics for Dummies</span> <span class="ver" id="appVersion">v1.2.0</span></h1>
+    <h1>DUMMY DIAGNOSTICS <span class="ver" id="appVersion">v1.2.0</span></h1>
+    <p class="brand-line" aria-label="Tagline">Auto &amp; Truck Repair Made Easy · Diagnose. Troubleshoot. Repair. Maintain.</p>
     <button type="button" class="secondary" id="btnNewScanTop" title="New scan / New vehicle">New scan</button>
   </header>
 
@@ -26,7 +27,12 @@
 
       <div class="tab-panel is-active" id="tab-scan" data-tab="scan" role="tabpanel" aria-labelledby="tabBtnScan">
         <section class="card hero compact" id="scanIntro">
-          <p class="sub">Listen, look, or enter a code, then diagnose.</p>
+          <p class="sub">Connect a scanner or enter a code, then diagnose. Repair steps open on Results.</p>
+          <ol class="flow-steps" aria-label="Scan flow">
+            <li><strong>Connect</strong> (with Read codes) or type a code</li>
+            <li><strong>Diagnose</strong></li>
+            <li>Read the <strong>Results</strong></li>
+          </ol>
           <div class="acceptance">
             <input type="checkbox" id="acceptLegal">
             <div>I know this is an assistant, not a guaranteed repair. <span class="small">(Saved on this device after one check.)</span></div>
@@ -36,91 +42,109 @@
 
         <div class="row scan-actions" aria-label="Scan actions">
           <button class="warn" id="btnRunDiagnosisTop">Diagnose</button>
+          <button id="btnRebuildTop">Code</button>
           <button id="btnLookupTop">Listen</button>
           <button id="btnJobsTop">Look</button>
-          <button id="btnRebuildTop">Code</button>
-          <button class="warn" id="btnBluetoothTop" title="Connect scanner over Bluetooth">Connect</button>
+          <button class="secondary" id="btnGuidesTop" data-open-hub="scanners" title="Open how-to guides">Guides</button>
         </div>
+
+        <section class="card" id="bluetoothCard">
+          <h2>Bluetooth · OBD-II Scanner</h2>
+          <p class="lead">Pair an ELM327-style BLE reader. On FIXD, Probe/Clear use DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app). Only codes the vehicle returns are listed.</p>
+          <p class="small" id="btSupport">Checking Bluetooth…</p>
+          <div class="status-banner warn" id="btIphoneGate" hidden></div>
+          <div class="row secondary-actions">
+            <button class="warn" id="btnBtConnect">Connect</button>
+            <button class="secondary" id="btnBtScanAll">Scan any BLE device</button>
+            <button class="secondary" id="btnBtReadCodes" disabled>Read codes</button>
+            <button class="secondary" id="btnBtProbeAbs" disabled>Probe ABS / EBCM</button>
+            <button class="warn" id="btnBtClearEcm" disabled>Clear ECM</button>
+            <button class="warn" id="btnBtClearBcm" disabled>Clear BCM</button>
+            <button class="warn" id="btnBtClearVehicle" disabled>Clear ABS / EBCM</button>
+            <button class="secondary" id="btnBtCamCrankRelearn" disabled>Cam / crank relearn</button>
+            <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
+          </div>
+          <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
+          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase. <strong>Cam / crank relearn</strong> runs the scanner CASE / CKP variation learn after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
+        </section>
 
         <section class="card primary-card" id="lookupCard">
           <h2>Scan</h2>
 
-          <div class="capture-grid">
-            <div class="capture-panel" id="listenPanel">
-              <h3>Listen</h3>
-              <p class="small">Record idle knock, tick, squeal, or grind (10–20 seconds).</p>
-              <div class="row">
-                <button id="btnAudioRecord">Start listening</button>
-                <button class="secondary" id="btnAudioUpload">Upload audio</button>
-              </div>
-              <input type="file" id="audioFile" accept="audio/*" hidden>
-              <audio id="audioPreview" controls class="full-w mt-8"></audio>
-              <div class="small" id="audioSummary">No audio yet.</div>
+          <div class="scan-step" id="codeStep">
+            <h3>1. Code</h3>
+            <p class="small">Type what the scanner showed, tap an example, or use <strong>Connect</strong> above with Read codes for live codes.</p>
+            <label for="codes">Scanner code</label>
+            <textarea id="codes" placeholder="P0300" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea>
+            <div class="chip-row" id="exampleCodes" aria-label="Example codes">
+              <button type="button" class="chip" data-code="P0300">P0300</button>
+              <button type="button" class="chip" data-code="P0016">P0016</button>
+              <button type="button" class="chip" data-code="P0420">P0420</button>
+              <button type="button" class="chip" data-code="P0171">P0171</button>
+              <button type="button" class="chip" data-code="C0035">C0035</button>
             </div>
-
-            <div class="capture-panel" id="lookPanel">
-              <h3>Look</h3>
-              <p class="small">Point at exhaust or the belt area, then capture a frame.</p>
-              <div class="row">
-                <button id="btnStartCamera">Open camera</button>
-                <button class="secondary" id="btnCaptureFrame">Capture frame</button>
-              </div>
-              <div class="row mt-8">
-                <button class="secondary" id="btnStopCamera">Stop camera</button>
-                <button class="secondary" id="btnPhotoUpload">Upload photo</button>
-                <button class="secondary" id="btnVideoUpload">Upload video</button>
-              </div>
-              <input type="file" id="photoFile" accept="image/*" hidden>
-              <input type="file" id="videoFile" accept="video/*" hidden>
-              <video id="videoPreview" playsinline muted controls class="mt-8"></video>
-              <canvas id="frameCanvas" hidden></canvas>
-              <img id="frameImage" hidden alt="Captured frame" class="mt-8">
-              <img id="photoPreview" hidden alt="Photo evidence" class="mt-8">
-              <div class="small" id="imageSummary">No photo or frame yet.</div>
+            <div class="row secondary-actions">
+              <button class="secondary" id="btnLookup">Code-only lookup</button>
+              <button class="secondary" id="btnSearchDtc">Search words</button>
+              <button class="secondary" id="btnClearCodes">Clear entered code</button>
             </div>
+            <label for="dbQuery">Search a word (optional)</label>
+            <input id="dbQuery" placeholder="thermostat, misfire, starter">
+            <div id="codeResults" class="cards mt-10"></div>
           </div>
 
-          <label for="codes">Scanner code (optional)</label>
-          <textarea id="codes" placeholder="P0300" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea>
-          <div class="chip-row" id="exampleCodes" aria-label="Example codes">
-            <button type="button" class="chip" data-code="P0300">P0300</button>
-            <button type="button" class="chip" data-code="P0420">P0420</button>
-            <button type="button" class="chip" data-code="P0171">P0171</button>
-            <button type="button" class="chip" data-code="P0301">P0301</button>
+          <div class="scan-step" id="diagnoseStep">
+            <h3>2. Diagnose</h3>
+            <div class="row primary-actions">
+              <button class="warn" id="btnRunDiagnosis">Diagnose now</button>
+            </div>
+            <p class="small mt-8">Repair steps show on Results. Guides for pairing, ABS, and the diagnose flow live under <strong>Guides</strong>.</p>
           </div>
-          <div class="row secondary-actions">
-            <button class="secondary" id="btnLookup">Code-only lookup</button>
-            <button class="secondary" id="btnSearchDtc">Search words</button>
-            <button class="secondary" id="btnClearCodes">Clear code</button>
-          </div>
-          <label for="dbQuery">Search a word (optional)</label>
-          <input id="dbQuery" placeholder="thermostat, misfire, starter">
-          <div id="codeResults" class="cards mt-10"></div>
 
-          <h3 class="mt-14">Quick symptoms (optional)</h3>
-          <div class="symptoms" id="symptoms"></div>
-          <label for="notes">Notes</label>
-          <textarea id="notes" placeholder="Stalls warm, fuel smell, battery light on."></textarea>
+          <details class="scan-optional" id="evidenceDetails">
+            <summary>Optional: Listen &amp; Look evidence</summary>
+            <div class="capture-grid">
+              <div class="capture-panel" id="listenPanel">
+                <h3>Listen</h3>
+                <p class="small">Record idle knock, tick, squeal, or grind (10–20 seconds).</p>
+                <div class="row">
+                  <button id="btnAudioRecord">Start listening</button>
+                  <button class="secondary" id="btnAudioUpload">Upload audio</button>
+                </div>
+                <input type="file" id="audioFile" accept="audio/*" hidden>
+                <audio id="audioPreview" controls class="full-w mt-8"></audio>
+                <div class="small" id="audioSummary">No audio yet.</div>
+              </div>
 
-          <div class="row primary-actions mt-10">
-            <button class="warn" id="btnRunDiagnosis">Diagnose now</button>
-          </div>
-          <p class="small mt-8">Repair steps show on Results after you diagnose.</p>
-        </section>
+              <div class="capture-panel" id="lookPanel">
+                <h3>Look</h3>
+                <p class="small">Point at exhaust or the belt area, then capture a frame.</p>
+                <div class="row">
+                  <button id="btnStartCamera">Open camera</button>
+                  <button class="secondary" id="btnCaptureFrame">Capture frame</button>
+                </div>
+                <div class="row mt-8">
+                  <button class="secondary" id="btnStopCamera">Stop camera</button>
+                  <button class="secondary" id="btnPhotoUpload">Upload photo</button>
+                  <button class="secondary" id="btnVideoUpload">Upload video</button>
+                </div>
+                <input type="file" id="photoFile" accept="image/*" hidden>
+                <input type="file" id="videoFile" accept="video/*" hidden>
+                <video id="videoPreview" playsinline muted controls class="mt-8"></video>
+                <canvas id="frameCanvas" hidden></canvas>
+                <img id="frameImage" hidden alt="Captured frame" class="mt-8">
+                <img id="photoPreview" hidden alt="Photo evidence" class="mt-8">
+                <div class="small" id="imageSummary">No photo or frame yet.</div>
+              </div>
+            </div>
+          </details>
 
-        <section class="card" id="bluetoothCard" hidden>
-          <h2>Bluetooth · Connect FIXD</h2>
-          <p class="lead">Pair your scanner and read stored codes. The app does not invent results.</p>
-          <p class="small" id="btSupport">Checking Bluetooth…</p>
-          <div class="status-banner warn" id="btIphoneGate" hidden></div>
-          <div class="row secondary-actions">
-            <button class="warn" id="btnBtConnect">Connect FIXD</button>
-            <button class="secondary" id="btnBtScanAll">Scan any BLE device</button>
-            <button class="secondary" id="btnBtReadCodes" disabled>Read codes</button>
-            <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
-          </div>
-          <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
-          <p class="small mt-8">FIXD protocol claim stays <code>UNVERIFIED</code> until a live Mode 03 round-trip succeeds on a physical truck. A failed connect does not invent codes.</p>
+          <details class="scan-optional" id="symptomsDetails">
+            <summary>Optional: quick symptoms &amp; notes</summary>
+            <div class="symptoms" id="symptoms"></div>
+            <label for="notes">Notes</label>
+            <textarea id="notes" placeholder="Stalls warm, fuel smell, battery light on."></textarea>
+          </details>
         </section>
 
         <section class="card" id="scanReadoutCard" hidden>
@@ -198,8 +222,25 @@
 
       <div class="tab-panel" id="tab-more" data-tab="more" role="tabpanel" aria-labelledby="tabBtnMore" hidden>
         <section class="card" id="moreIntro">
-          <h2>More</h2>
-          <p class="lead">Optional libraries and device settings. Day-to-day use stays on Scan, Vehicle, Symptoms, and Results.</p>
+          <h2>Guides &amp; libraries</h2>
+          <p class="lead">Start with a how-to topic below. Driveway job lists, the bonus web app, and settings stay underneath.</p>
+        </section>
+
+        <section class="card primary-card" id="howtoHubCard">
+          <h2>How-to hubs</h2>
+          <p class="lead">Tap one topic. Only that guide opens — short steps that link back into Scan, Symptoms, or a job.</p>
+          <p class="small">Live readings still come only from a connected adapter. Hubs never invent codes.</p>
+          <div class="hub-topic-grid" id="howtoHubCats" aria-label="How-to hub topics"></div>
+          <div id="howtoHubArticles" class="howto-hub-list mt-10"></div>
+        </section>
+
+        <section class="card" id="bonusAppsCard">
+          <h2>Bonus apps</h2>
+          <p class="lead">Open the Dummy Diagnostics website for beginner CarCare Kids &amp; Family guides.</p>
+          <p class="small">This is a separate web app at www.dummydiagnostics.com. Scanner Connect and live OBD stay in this TestFlight app.</p>
+          <div class="row mt-10">
+            <button type="button" class="secondary" id="btnBonusDummyDiagnostics" data-external-url="https://www.dummydiagnostics.com/">Open Dummy Diagnostics</button>
+          </div>
         </section>
 
         <details class="card collapsible" id="jobsCard">
@@ -287,7 +328,7 @@
           </div>
         </details>
 
-        <div class="footer">Auto/Truck Diagnostics for Dummies <span id="footerVersion">v1.2.0</span> · Camera + mic diagnose first · Offline on this device</div>
+        <div class="footer">DUMMY DIAGNOSTICS <span id="footerVersion">v1.2.0</span> · dummydiagnostics.com · Camera + mic diagnose first · Offline on this device</div>
       </div>
 
     </div>
@@ -301,6 +342,17 @@
     <button type="button" role="tab" id="tabBtnMore" data-tab="more" aria-controls="tab-more" aria-selected="false">More</button>
   </nav>
 
+  <dialog id="clearCodesDialog" class="confirm-dialog" aria-labelledby="clearCodesDialogTitle">
+    <form method="dialog" id="clearCodesForm">
+      <h2 id="clearCodesDialogTitle">Clear ABS / EBCM codes?</h2>
+      <p id="clearCodesDialogBody">This sends a module clear to ABS / EBCM targets over J1850 VPW and CAN. Brake, ABS, Stabilitrak, and Traction Control Off warnings go off only if the vehicle accepts those clears — then key off, open the driver door, wait 60s, and drive above 10 mph. Park, key on, engine off.</p>
+      <p class="small" id="clearCodesDialogNote">New scan does not clear codes. Permanent codes (Mode 0A) and OEM-locked faults may remain. No codes are added if a module does not answer.</p>
+      <div class="row dialog-actions">
+        <button type="button" class="secondary" id="btnClearVehicleCancel">Cancel</button>
+        <button type="submit" class="warn" id="btnClearVehicleConfirm" value="confirm">Clear ABS / EBCM</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="newScanDialog" class="confirm-dialog" aria-labelledby="newScanDialogTitle">
     <form method="dialog" id="newScanForm">
       <h2 id="newScanDialogTitle">Start a new scan / new vehicle?</h2>
@@ -323,12 +375,14 @@
   <script src="./data/symptom-repair-db.js"></script>
   <script src="./symptomRepair.js"></script>
   <script src="./data/common-jobs.js"></script>
+  <script src="./data/howto-hub.js"></script>
   <script src="./data/cdi-pinout-db.js"></script>
   <script src="./data/vehicle-index.js"></script>
   <script src="./vehicleCatalog.js"></script>
   <script src="./diagnosticsEngine.js"></script>
   <script src="./sessionReset.js"></script>
   <script src="./scanReadout.js"></script>
+  <script src="./obdVehicleScan.js"></script>
   <script src="./bluetooth.js"></script>
   <script src="./app.js"></script>
 </body>

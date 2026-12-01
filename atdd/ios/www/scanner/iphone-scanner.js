@@ -2,34 +2,102 @@ import { capacitorBleAvailable, createCapacitorBleTransport, formatBlePayloadDia
 import { FIXD_COMPATIBILITY } from "../tools/js/obd-command-guard.js";
 import { storedCodes } from "./stored-codes.js";
 
+// Proven FIXD / ELM327-class setup from the last working TestFlight Mode 03 path.
+// Do not flip ATH0→ATH1 or enable ATL1/ATCAF1 here — that broke code reads on FIXD.
 const ELM_ADAPTER_INIT = Object.freeze(["ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"]);
 
 const el = (id) => document.getElementById(id);
 const panel = el("bluetoothCard");
 const field = el("codes");
 const connect = el("btnBtConnect");
-const top = el("btnBluetoothTop");
 const read = el("btnBtReadCodes");
+const probeAbsBtn = el("btnBtProbeAbs");
+const clear = el("btnBtClearVehicle");
+const clearEcmBtn = el("btnBtClearEcm");
+const clearBcmBtn = el("btnBtClearBcm");
+const relearnBtn = el("btnBtCamCrankRelearn");
 const disconnect = el("btnBtDisconnect");
+const scanAll = el("btnBtScanAll");
 const output = el("btLog");
 let active;
 let ready = false;
 let adapterReady = false;
 let busy = false;
 let available = false;
+let answeredNodes = [];
+let lastMilOn = false;
+let adapterProfile = null;
+let adapterIdentity = "";
+let adapterDeviceName = "";
+
+function scanApi() {
+  const api = window.ATDDVehicleScan;
+  if (!api) throw new Error("Vehicle scan parser is missing from this build.");
+  return api;
+}
+
+function primaryVehicleLabel() {
+  try {
+    const v = window.ATDDVehicleScan && window.ATDDVehicleScan.PRIMARY_VEHICLE;
+    if (v && v.label) return v.label;
+  } catch (_) {
+    /* launch must not die if the scan parser is late or incomplete */
+  }
+  return "2008 GMC Sierra 1500 SLT flex-fuel (GMT900)";
+}
+
+function setText(node, value) {
+  if (node) node.textContent = value;
+}
 
 function readout() {
   return typeof window !== "undefined" ? window.ATDDScanReadout : null;
 }
 
 function buttons() {
-  top.disabled = busy;
-  connect.disabled = busy || !available || Boolean(active);
-  read.disabled = busy || !ready;
-  disconnect.disabled = busy || !ready;
+  if (connect) connect.disabled = busy || !available || Boolean(active);
+  if (scanAll) scanAll.disabled = busy || !available || Boolean(active);
+  if (read) read.disabled = busy || !ready;
+  if (probeAbsBtn) probeAbsBtn.disabled = busy || !ready;
+  if (clear) clear.disabled = busy || !ready;
+  if (clearEcmBtn) clearEcmBtn.disabled = busy || !ready;
+  if (clearBcmBtn) clearBcmBtn.disabled = busy || !ready;
+  if (relearnBtn) relearnBtn.disabled = busy || !ready;
+  if (disconnect) disconnect.disabled = busy || !ready;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function refreshAdapterProfile() {
+  try {
+    const api = window.ATDDVehicleScan;
+    if (api && typeof api.classifyAdapter === "function") {
+      adapterProfile = api.classifyAdapter(adapterDeviceName, adapterIdentity);
+      return adapterProfile;
+    }
+  } catch (_) {
+    /* cold start */
+  }
+  adapterProfile = { id: "generic", label: "generic ELM-class", absCapable: true };
+  return adapterProfile;
+}
+
+function absNoAnswerMessage(profile) {
+  try {
+    const api = window.ATDDVehicleScan;
+    if (api && typeof api.absNoAnswerMessage === "function") {
+      return api.absNoAnswerMessage(profile);
+    }
+  } catch (_) {
+    /* cold start */
+  }
+  return "DUMMY DIAGNOSTICS tried J1850 VPW + CAN EBCM on this adapter with no ABS answer.";
 }
 
 function log(message) {
+  if (!output) return;
   output.textContent += (output.textContent ? "\n" : "") + message;
   output.scrollTop = output.scrollHeight;
 }
@@ -39,6 +107,11 @@ async function release(scanner) {
     active = undefined;
     ready = false;
     adapterReady = false;
+    answeredNodes = [];
+    lastMilOn = false;
+    adapterProfile = null;
+    adapterIdentity = "";
+    adapterDeviceName = "";
   }
   if (scanner) await scanner.disconnect();
 }
@@ -58,29 +131,764 @@ async function perform(action) {
   }
 }
 
-async function prepareAdapter(scanner) {
-  log("Sending read-only ELM adapter setup (ATZ, ATE0, ATL0, ATS0, ATH0, ATSP0). These configure the dongle only; they are not vehicle writes and do not clear codes.");
-  for (const cmd of ELM_ADAPTER_INIT) {
-    const timeoutMs = cmd === "ATZ" ? 8000 : 4000;
-    try {
-      const reply = await scanner.send(cmd, { timeoutMs });
-      log(cmd + " → " + String(reply).trim());
-    } catch (error) {
-      log(cmd + " failed: " + (error?.message || error) + ". Continuing with the next setup step.");
-    }
-    if (active !== scanner) throw new Error("Scanner disconnected during adapter setup.");
+async function sendLogged(scanner, command, timeoutMs) {
+  log("> " + command);
+  const reply = await scanner.send(command, { timeoutMs });
+  log(String(reply).trim());
+  if (active !== scanner) throw new Error("Scanner disconnected.");
+  return reply;
+}
+
+async function sendOptional(scanner, command, timeoutMs) {
+  try {
+    return await sendLogged(scanner, command, timeoutMs);
+  } catch (error) {
+    log(command + " failed: " + (error?.message || error) + ". Continuing.");
+    if (active !== scanner) throw new Error("Scanner disconnected.");
+    return "";
   }
 }
 
+async function prepareAdapter(scanner) {
+  log("Sending ELM adapter setup (ATZ, ATE0, ATL0, ATS0, ATH0, ATSP0). Dongle only — not Mode 04.");
+  for (const cmd of ELM_ADAPTER_INIT) {
+    await sendOptional(scanner, cmd, cmd === "ATZ" ? 8000 : 4000);
+  }
+  adapterReady = true;
+}
+
+async function restoreFunctional(scanner) {
+  const api = scanApi();
+  for (const command of api.RESTORE_HEADER) await sendOptional(scanner, command, 2500);
+  await sendOptional(scanner, "ATH0", 2500);
+}
+
+function showCodes(codes, reply, label) {
+  const list = Array.from(new Set((codes || []).filter(Boolean)));
+  field.value = list.join("\n");
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  const api = readout();
+  if (api) api.showScanReadout({ ok: true, codes: list, reply });
+  if (list.length) {
+    log((label || "Codes") + " from the vehicle: " + list.join(", ") + ".");
+  } else {
+    log((label || "The vehicle") + " reported no fault codes.");
+  }
+  return list;
+}
+
+function mergeUnique(target, more) {
+  for (const code of more || []) {
+    if (code && !target.includes(code)) target.push(code);
+  }
+  return target;
+}
+
+function rememberNode(node) {
+  if (!node?.request) return;
+  if (answeredNodes.some((item) => item.request === node.request)) return;
+  answeredNodes.push({
+    request: node.request,
+    response: node.response,
+    label: node.label || "",
+  });
+}
+
+async function readModeFamily(scanner, command, label, timeoutMs) {
+  log("Requesting " + label + " (" + command + ").");
+  const reply = await sendOptional(scanner, command, timeoutMs || 12000);
+  if (!reply) return { codes: [], reply: "" };
+  try {
+    const codes = storedCodes(reply);
+    return { codes, reply };
+  } catch (error) {
+    log(label + " parse: " + (error?.message || error));
+    const api = readout();
+    if (api && command === "03") {
+      api.showScanReadout({ ok: false, reply, error: error?.message || String(error) });
+    }
+    return { codes: [], reply, error };
+  }
+}
+
+async function readModuleStepsSafe(scanner, node, sections, prefix) {
+  const api = scanApi();
+  const steps = api.MODULE_READS_SAFE || [
+    { command: "03", timeoutMs: 2500, label: "stored codes" },
+    { command: "07", timeoutMs: 2500, label: "pending codes" },
+  ];
+  let nodeAnswered = false;
+  for (const step of steps) {
+    // No 1902FF / 1003 here — extended session and long UDS probes upset some GMT900 trucks mid-scan.
+    const reply = await sendOptional(scanner, step.command, step.timeoutMs || 2500);
+    sections.push({
+      label: (prefix ? prefix + " " : "") + (node.label || node.response) + " " + step.label,
+      raw: reply,
+    });
+    if (api.replyHasVehicleData(reply)) nodeAnswered = true;
+  }
+  return nodeAnswered;
+}
+
+/** ABS/EBCM path: J1850 VPW + CAN. Beyond FIXD-app ABS on the same adapter. */
+async function probeAbsShort(scanner, sections) {
+  const api = scanApi();
+  const profile = adapterProfile || refreshAdapterProfile();
+  const protocols =
+    (typeof api.ebcmProtocolsFor === "function" && api.ebcmProtocolsFor(profile)) ||
+    api.FIXD_EBCM_PROTOCOLS ||
+    api.CHASSIS_EBCM_PROTOCOLS ||
+    [{ command: "ATSP0", label: "adapter auto protocol", bus: "can" }];
+  const setup =
+    (typeof api.ebcmSetupFor === "function" && api.ebcmSetupFor(profile)) ||
+    (profile && profile.id === "fixd"
+      ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
+      : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+  const looksAbs =
+    typeof api.replyLooksLikeAbs === "function" ? api.replyLooksLikeAbs : api.replyHasVehicleData;
+  const answered = [];
+  const seen = new Set();
+  log(
+    "ABS/EBCM path (" +
+      profile.label +
+      ") for " +
+      primaryVehicleLabel() +
+      " — " +
+      protocols.length +
+      " protocols (J1850 VPW + CAN). Beyond FIXD-app ABS."
+  );
+  for (const command of setup) await sendOptional(scanner, command, 2000);
+  for (let p = 0; p < protocols.length; p++) {
+    const protocol = protocols[p];
+    const nodes =
+      (typeof api.ebcmNodesFor === "function" && api.ebcmNodesFor(protocol, profile)) ||
+      api.SIERRA_ABS_PROBE_NODES ||
+      api.GM_CANDIDATE_NODES ||
+      [];
+    log("Protocol " + protocol.command + " (" + protocol.label + ") — " + nodes.length + " targets.");
+    await sendOptional(scanner, protocol.command, 4000);
+    for (let index = 0; index < nodes.length; index++) {
+      const node = nodes[index];
+      const attempts =
+        typeof api.ebcmHeaderAttempts === "function"
+          ? api.ebcmHeaderAttempts(node, profile)
+          : [{ label: "soft ATSH", commands: ["ATSH" + node.request] }];
+      let nodeAnswered = false;
+      for (const attempt of attempts) {
+        log(
+          "ABS/EBCM " +
+            (node.label || node.request) +
+            " via " +
+            attempt.label +
+            " (" +
+            (index + 1) +
+            "/" +
+            nodes.length +
+            ")."
+        );
+        for (const command of attempt.commands || []) {
+          await sendOptional(scanner, command, 2000);
+        }
+        const steps =
+          (typeof api.ebcmReadsFor === "function" && api.ebcmReadsFor(node)) ||
+          api.MODULE_READS_SAFE ||
+          [];
+        for (const step of steps) {
+          const reply = await sendOptional(scanner, step.command, Math.min(step.timeoutMs || 2500, 5000));
+          sections.push({
+            label: (protocol.command + " " + (node.label || node.request) + " " + step.label).trim(),
+            raw: reply,
+          });
+          if (looksAbs(reply)) nodeAnswered = true;
+        }
+        if (nodeAnswered) break;
+      }
+      if (nodeAnswered) {
+        const key = String(node.request || "").toUpperCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          answered.push({
+            request: node.request,
+            response: node.response,
+            label: node.label || "",
+            bus: node.bus || "",
+          });
+          rememberNode(node);
+        }
+      }
+    }
+    if (answered.length) {
+      log("EBCM/ABS answered under " + protocol.command + " — skipping remaining protocols.");
+      break;
+    }
+  }
+  await restoreFunctional(scanner);
+  return answered;
+}
+
+/** Default Read codes: emissions only. Stops before the bus thrash that was cranking/upsetting the truck. */
+async function readVehicle() {
+  if (!ready) return;
+  await perform(async () => {
+    const scanner = active;
+    log("Quick emissions read for " + primaryVehicleLabel() + ". Key on, engine off. ABS is a separate button.");
+    await prepareAdapter(scanner);
+
+    const stored = await readModeFamily(scanner, "03", "stored codes", 12000);
+    if (stored.error && !stored.codes.length && /incomplete|did not reply|rejected/i.test(stored.error.message || stored.error)) {
+      throw new Error(stored.error.message || String(stored.error));
+    }
+    let codes = showCodes(stored.codes, stored.reply, "Stored codes");
+
+    const pending = await readModeFamily(scanner, "07", "pending codes", 10000);
+    codes = showCodes(mergeUnique(codes, pending.codes), [stored.reply, pending.reply].filter(Boolean).join("\n"), "Stored/pending codes");
+
+    const permanent = await readModeFamily(scanner, "0A", "permanent codes", 8000);
+    codes = showCodes(
+      mergeUnique(codes, permanent.codes),
+      [stored.reply, pending.reply, permanent.reply].filter(Boolean).join("\n"),
+      "Codes"
+    );
+
+    const statusReply = await sendOptional(scanner, "0101", 6000);
+    lastMilOn = /41\s*01\s*[8-9A-F]/i.test(String(statusReply).replace(/\s+/g, ""));
+    if (statusReply) {
+      log(
+        lastMilOn
+          ? "Engine / MIL status: on (at least one computer)."
+          : "Engine / MIL status: off on answering computers."
+      );
+    }
+
+    await restoreFunctional(scanner);
+    log("Emissions read finished. Truck bus left at functional OBD address — no deep module sweep.");
+
+    if (!codes.length) {
+      if (!lastMilOn) {
+        log(
+          "No engine codes and MIL off — Clear ECM will not change a check-engine light that is already off. " +
+            "If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear ABS / EBCM (DUMMY DIAGNOSTICS uses J1850 + CAN on FIXD)."
+        );
+      } else {
+        log("MIL looks on but Mode 03/07 returned no codes.");
+      }
+    } else {
+      log("Tap Clear ECM for Mode 04, Clear BCM for body codes, or Clear ABS / EBCM for brake / traction.");
+    }
+  });
+}
+
+async function probeAbsOnly() {
+  if (!ready) return;
+  await perform(async () => {
+    const scanner = active;
+    await prepareAdapter(scanner);
+    const sections = [];
+    const hits = await probeAbsShort(scanner, sections);
+    const report = scanApi().buildReport(sections);
+    if (report.uniqueCodes.length) {
+      const existing = field.value.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      showCodes(mergeUnique(existing, report.uniqueCodes), sections.map((s) => s.raw).join("\n"), "Codes incl. ABS");
+    }
+    const api = readout();
+    if (api && (report.chassisCodes.length || report.answered)) {
+      api.showScanReadout({
+        ok: true,
+        codes: report.uniqueCodes,
+        reply: sections.map((s) => s.raw).join("\n"),
+        report,
+      });
+    }
+    const profile = adapterProfile || refreshAdapterProfile();
+    if (report.chassisCodes.length) {
+      log(
+        "ABS codes clear targets: " +
+          report.chassisCodes.join(", ") +
+          ". Tap Clear ABS / EBCM."
+      );
+    } else if (hits.length) {
+      log("ABS/EBCM answered but returned no C-codes. Clear can still try module erase.");
+    } else {
+      log(absNoAnswerMessage(profile));
+    }
+  });
+}
+
+function confirmScannerAction(options) {
+  const opts = options || {};
+  const title = opts.title || "Confirm scanner action?";
+  const body =
+    opts.body ||
+    ("Run this scanner action on " + primaryVehicleLabel() + "? Park, key on, engine off.");
+  const note = opts.note || "Nothing is sent until you confirm.";
+  const confirmLabel = opts.confirmLabel || "Confirm";
+  const dialog = el("clearCodesDialog");
+  const confirmBtn = el("btnClearVehicleConfirm");
+  const cancelBtn = el("btnClearVehicleCancel");
+  const titleEl = el("clearCodesDialogTitle");
+  const bodyEl = el("clearCodesDialogBody");
+  const noteEl = el("clearCodesDialogNote");
+  if (titleEl) titleEl.textContent = title;
+  if (bodyEl) bodyEl.textContent = body;
+  if (noteEl) noteEl.textContent = note;
+  if (confirmBtn) setText(confirmBtn, confirmLabel);
+  if (!dialog || typeof dialog.showModal !== "function" || !confirmBtn) {
+    return Promise.resolve(window.confirm(title + "\n\n" + body));
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      confirmBtn.removeEventListener("click", onConfirm);
+      if (cancelBtn) cancelBtn.removeEventListener("click", onCancel);
+      dialog.removeEventListener("cancel", onCancel);
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+    const onConfirm = (event) => {
+      event.preventDefault();
+      finish(true);
+    };
+    const onCancel = () => finish(false);
+    confirmBtn.addEventListener("click", onConfirm);
+    if (cancelBtn) cancelBtn.addEventListener("click", onCancel);
+    dialog.addEventListener("cancel", onCancel);
+    dialog.showModal();
+  });
+}
+
+function confirmClear(kind) {
+  const vehicle = primaryVehicleLabel();
+  if (kind === "ecm") {
+    return confirmScannerAction({
+      title: "Clear ECM codes?",
+      body:
+        "Sends Mode 04 (standard OBD clear) to the engine computer on " +
+        vehicle +
+        ". Check-engine / emissions codes clear only if the ECM accepts. Park, key on, engine off.",
+      note: "This is Clear ECM only — it does not clear BCM or ABS / EBCM.",
+      confirmLabel: "Clear ECM",
+    });
+  }
+  if (kind === "bcm") {
+    return confirmScannerAction({
+      title: "Clear BCM codes?",
+      body:
+        "Sends a module clear to BCM targets (J1850 6C40F1 / CAN 244) on " +
+        vehicle +
+        ". Body codes clear only if the BCM answers. Park, key on, engine off.",
+      note: "This is Clear BCM only — it does not clear ECM or ABS / EBCM.",
+      confirmLabel: "Clear BCM",
+    });
+  }
+  if (kind === "relearn") {
+    return confirmScannerAction({
+      title: "Run cam / crank relearn?",
+      body:
+        "Starts the scanner CASE / CKP variation learn on " +
+        vehicle +
+        ". Warm engine, clear area, block wheels, hold the brake, then a smooth pull to about 4000 rpm until fuel cut. Keep people clear of the front of the vehicle.",
+      note: "DUMMY DIAGNOSTICS keeps GM Mode AE CASE enable alive while you do the pull, then you Clear ECM and re-read.",
+      confirmLabel: "Cam / crank relearn",
+    });
+  }
+  return confirmScannerAction({
+    title: "Clear ABS / EBCM codes?",
+    body:
+      "Sends ABS / EBCM module clear over J1850 VPW and CAN on " +
+      vehicle +
+      ". Brake, ABS, Stabilitrak, and Traction Control Off warnings drop only if the module accepts — then key off, open the driver door, wait 60s, drive above 10 mph.",
+    note: "This is Clear ABS / EBCM only — use Clear ECM or Clear BCM for those modules.",
+    confirmLabel: "Clear ABS / EBCM",
+  });
+}
+
+function clearAccepted(reply) {
+  const api = typeof window !== "undefined" ? window.ATDDVehicleScan : null;
+  if (api && typeof api.clearAccepted === "function") return api.clearAccepted(reply);
+  const text = String(reply || "").toUpperCase();
+  if (!text.trim()) return false;
+  if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\b\?\b/.test(text)) return false;
+  return /\bOK\b|44|54|7F14/.test(text) || /[0-9A-F]/.test(text.replace(/[^0-9A-F]/g, ""));
+}
+
+async function clearModuleTargets(scanner, api, profile, options) {
+  const opts = options || {};
+  const clearTargets = [];
+  const seen = new Set();
+  function addTarget(node) {
+    const key = String(node.request || "").toUpperCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    clearTargets.push(node);
+  }
+  (opts.seedNodes || []).forEach(addTarget);
+  (opts.targets || []).forEach(addTarget);
+  if (!clearTargets.length) return 0;
+  const protocols =
+    opts.protocols ||
+    (typeof api.ebcmProtocolsFor === "function" && api.ebcmProtocolsFor(profile)) ||
+    api.FIXD_EBCM_PROTOCOLS ||
+    api.CHASSIS_EBCM_PROTOCOLS ||
+    [{ command: "ATSP0", label: "adapter auto protocol", bus: "can" }];
+  const setup =
+    opts.setup ||
+    (typeof api.ebcmSetupFor === "function" && api.ebcmSetupFor(profile)) ||
+    (profile && profile.id === "fixd"
+      ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
+      : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+  log(opts.banner || ("Clearing modules via " + profile.label + "."));
+  let clearedCount = 0;
+  for (const command of setup) await sendOptional(scanner, command, 2000);
+  outer: for (const protocol of protocols) {
+    const protocolNodes =
+      opts.useProtocolFilter === false
+        ? clearTargets
+        : (typeof api.ebcmNodesFor === "function" && api.ebcmNodesFor(protocol, profile)) || clearTargets;
+    const targets = protocolNodes.filter((node) =>
+      clearTargets.some((n) => String(n.request).toUpperCase() === String(node.request).toUpperCase())
+    );
+    const useNodes = targets.length ? targets : clearTargets;
+    log("Clear protocol " + protocol.command + " (" + protocol.label + ") — " + useNodes.length + " targets.");
+    await sendOptional(scanner, protocol.command, 4000);
+    for (const node of useNodes) {
+      const attempts =
+        typeof api.ebcmHeaderAttempts === "function"
+          ? api.ebcmHeaderAttempts(node, profile)
+          : [{ label: "soft ATSH", commands: ["ATSH" + node.request] }];
+      const clearCmds =
+        (typeof api.ebcmClearCommandsFor === "function" && api.ebcmClearCommandsFor(node)) ||
+        [api.CLEAR_MODULE || "14FFFFFF"];
+      const preReads = (typeof api.ebcmReadsFor === "function" && api.ebcmReadsFor(node)) || [];
+      for (const attempt of attempts) {
+        for (const command of attempt.commands || []) await sendOptional(scanner, command, 2000);
+        for (const step of preReads) {
+          await sendOptional(scanner, step.command, Math.min(step.timeoutMs || 3000, 5000));
+        }
+        await sendOptional(scanner, "3E00", 1500);
+        for (const clearCmd of clearCmds) {
+          const cleared = await sendOptional(scanner, clearCmd, 5000);
+          if (clearAccepted(cleared)) {
+            clearedCount++;
+            log(
+              (opts.successLabel || "Module clear") +
+                " accepted at " +
+                (node.label || node.request) +
+                " with " +
+                clearCmd +
+                " under " +
+                protocol.command +
+                "."
+            );
+            if (opts.stopOnFirstAccept !== false) break outer;
+          }
+        }
+        if (opts.alsoPhysical04) {
+          const physical04 = await sendOptional(scanner, api.CLEAR_EMISSIONS, 4000);
+          if (clearAccepted(physical04)) {
+            clearedCount++;
+            log("Physical Mode 04 accepted at " + (node.label || node.request) + ".");
+            if (opts.stopOnFirstAccept !== false) break outer;
+          }
+        }
+      }
+    }
+  }
+  await restoreFunctional(scanner);
+  return clearedCount;
+}
+
+async function clearEcm() {
+  if (!ready) return;
+  const accepted = await confirmClear("ecm");
+  if (!accepted) {
+    log("Clear ECM cancelled. Nothing was sent to the vehicle.");
+    return;
+  }
+  await perform(async () => {
+    const scanner = active;
+    const api = scanApi();
+    log("Clear ECM for " + primaryVehicleLabel() + " — Mode 04 only.");
+    await prepareAdapter(scanner);
+    await restoreFunctional(scanner);
+    let emissions = await sendOptional(scanner, api.CLEAR_EMISSIONS, 8000);
+    if (!clearAccepted(emissions)) {
+      await prepareAdapter(scanner);
+      await restoreFunctional(scanner);
+      emissions = await sendLogged(scanner, api.CLEAR_EMISSIONS, 8000);
+    }
+    if (clearAccepted(emissions)) log("Clear ECM accepted (Mode 04).");
+    else log("Clear ECM inconclusive.");
+    log("Rescanning emissions after Clear ECM.");
+    await prepareAdapter(scanner);
+    const afterStored = await readModeFamily(scanner, "03", "stored codes after clear", 10000);
+    const afterPending = await readModeFamily(scanner, "07", "pending codes after clear", 8000);
+    showCodes(
+      mergeUnique(afterStored.codes.slice(), afterPending.codes),
+      [afterStored.reply, afterPending.reply].filter(Boolean).join("\n"),
+      "After Clear ECM"
+    );
+  });
+}
+
+async function clearBcm() {
+  if (!ready) return;
+  const accepted = await confirmClear("bcm");
+  if (!accepted) {
+    log("Clear BCM cancelled. Nothing was sent to the vehicle.");
+    return;
+  }
+  await perform(async () => {
+    const scanner = active;
+    const api = scanApi();
+    const profile = adapterProfile || refreshAdapterProfile();
+    log("Clear BCM for " + primaryVehicleLabel() + " via " + profile.label + ".");
+    await prepareAdapter(scanner);
+    const targets =
+      (typeof api.allBcmClearTargets === "function" && api.allBcmClearTargets()) || api.GM_BCM_NODES || [];
+    const cleared = await clearModuleTargets(scanner, api, profile, {
+      targets,
+      seedNodes: answeredNodes.filter((node) => api.isBcmNode && api.isBcmNode(node)),
+      banner: "Clearing BCM via " + profile.label + " — J1850 6C40F1 and CAN 244.",
+      successLabel: "Clear BCM",
+      alsoPhysical04: false,
+      useProtocolFilter: false,
+    });
+    if (!cleared) log("Clear BCM: no BCM accept on this adapter pass.");
+    else log("Clear BCM path accepted.");
+  });
+}
+
+async function clearVehicle() {
+  if (!ready) return;
+  const accepted = await confirmClear("abs");
+  if (!accepted) {
+    log("Clear ABS / EBCM cancelled. Nothing was sent to the vehicle.");
+    return;
+  }
+  await perform(async () => {
+    const scanner = active;
+    const api = scanApi();
+    const profile = adapterProfile || refreshAdapterProfile();
+    log("Clear ABS / EBCM for " + primaryVehicleLabel() + " via " + profile.label + ".");
+
+    await prepareAdapter(scanner);
+    await restoreFunctional(scanner);
+
+    const clearTargets = [];
+    const seen = new Set();
+    function addTarget(node) {
+      const key = String(node.request || "").toUpperCase();
+      if (!key || seen.has(key)) return;
+      if (api.isBcmNode && api.isBcmNode(node)) return;
+      seen.add(key);
+      clearTargets.push(node);
+    }
+    answeredNodes.forEach(addTarget);
+    if (typeof api.allAbsClearTargets === "function") {
+      api.allAbsClearTargets().forEach(addTarget);
+    } else {
+      (api.SIERRA_ABS_PROBE_NODES || api.GM_CANDIDATE_NODES || []).forEach(addTarget);
+      (api.GM_J1850_NODES || []).forEach(addTarget);
+    }
+
+    const absCleared = await clearModuleTargets(scanner, api, profile, {
+      targets: clearTargets,
+      banner:
+        "Clearing ABS / EBCM via " +
+        profile.label +
+        " — J1850 + CAN, read-before-clear (beyond FIXD app). Targets brake, ABS, Stabilitrak, and Traction Control Off warnings.",
+      successLabel: "Clear ABS / EBCM",
+      alsoPhysical04: true,
+    });
+
+    if (!absCleared) {
+      log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
+    } else {
+      log("Clear ABS / EBCM path accepted.");
+      if (typeof api.postClearBrakeLampHint === "function") log(api.postClearBrakeLampHint());
+    }
+
+    log("Rescanning emissions after Clear ABS / EBCM.");
+    await prepareAdapter(scanner);
+    const afterStored = await readModeFamily(scanner, "03", "stored codes after clear", 10000);
+    const afterPending = await readModeFamily(scanner, "07", "pending codes after clear", 8000);
+    showCodes(
+      mergeUnique(afterStored.codes.slice(), afterPending.codes),
+      [afterStored.reply, afterPending.reply].filter(Boolean).join("\n"),
+      "After Clear ABS / EBCM"
+    );
+  });
+}
+
+async function camCrankRelearn() {
+  if (!ready) return;
+  const accepted = await confirmClear("relearn");
+  if (!accepted) {
+    log("Cam / crank relearn cancelled. Nothing was sent to the vehicle.");
+    return;
+  }
+  await perform(async () => {
+    const scanner = active;
+    const api = scanApi();
+    const profile = adapterProfile || refreshAdapterProfile();
+    const enable = api.CASE_LEARN_ENABLE || "AE04040400000000";
+    const keepMs = api.CASE_LEARN_KEEPALIVE_MS || 1800;
+    const keepCount = api.CASE_LEARN_KEEPALIVE_COUNT || 45;
+    log(
+      "Cam / crank relearn for " +
+        primaryVehicleLabel() +
+        " via " +
+        profile.label +
+        " — GM Mode AE CASE / CKP variation learn on the scanner."
+    );
+    await prepareAdapter(scanner);
+    log("Reading codes before relearn.");
+    const beforeStored = await readModeFamily(scanner, "03", "stored codes before relearn", 10000);
+    const beforePending = await readModeFamily(scanner, "07", "pending codes before relearn", 8000);
+    showCodes(
+      mergeUnique(beforeStored.codes.slice(), beforePending.codes),
+      [beforeStored.reply, beforePending.reply].filter(Boolean).join("\n"),
+      "Before relearn"
+    );
+    const setup = (typeof api.caseLearnSetup === "function" && api.caseLearnSetup()) || [
+      "ATD",
+      "ATAL",
+      "ATS1",
+      "ATH1",
+      "ATSTFF",
+    ];
+    const protocols =
+      (typeof api.caseLearnProtocols === "function" && api.caseLearnProtocols()) || [
+        { command: "ATTP2", label: "try J1850 VPW for CASE learn", bus: "j1850" },
+        { command: "ATSP2", label: "force J1850 VPW for CASE learn", bus: "j1850" },
+      ];
+    for (const command of setup) await sendOptional(scanner, command, 2000);
+    let enableAccepted = 0;
+    for (const protocol of protocols) {
+      log("Relearn protocol " + protocol.command + " (" + protocol.label + ").");
+      await sendOptional(scanner, protocol.command, 4000);
+      if (protocol.bus === "j1850" || /AT(?:TP|SP)2/i.test(protocol.command)) {
+        await sendOptional(scanner, "ATSH6C10F1", 2000);
+        log(
+          "Holding CASE enable (" +
+            enable +
+            ") alive ~" +
+            Math.round((keepCount * keepMs) / 1000) +
+            "s. Warm idle, brake held, then smooth pull to ~4000 rpm until fuel cut — release immediately."
+        );
+        for (let i = 0; i < keepCount; i++) {
+          const reply = await sendOptional(scanner, enable, 2000);
+          if (i === 0 || i === keepCount - 1 || i % 10 === 0) {
+            log("CASE enable #" + (i + 1) + "/" + keepCount + ": " + (reply || "(no reply)"));
+          }
+          if (clearAccepted(reply) || /\bOK\b|AE|6C/i.test(String(reply || ""))) enableAccepted++;
+          await sleep(keepMs);
+        }
+      } else {
+        await sendOptional(scanner, "ATSH7E0", 2000);
+        const emissions = await sendOptional(scanner, api.CLEAR_EMISSIONS, 8000);
+        log("CAN assist Clear ECM during relearn: " + (emissions || "(no reply)"));
+      }
+    }
+    await restoreFunctional(scanner);
+    if (enableAccepted) {
+      log(
+        "CASE enable frames were accepted at least once (" +
+          enableAccepted +
+          "). Key off 30s+, then tap Clear ECM and Read codes."
+      );
+    } else {
+      log(
+        "CASE enable got no clear accept on this adapter pass. Still finish the WOT pull if the truck allowed it, key off 30s+, Clear ECM, and re-read. If P0315 remains, retry warm with a charged battery."
+      );
+    }
+    if (typeof api.postCamCrankRelearnHint === "function") log(api.postCamCrankRelearnHint());
+    log("Rescanning emissions after cam / crank relearn.");
+    await prepareAdapter(scanner);
+    const afterStored = await readModeFamily(scanner, "03", "stored codes after relearn", 10000);
+    const afterPending = await readModeFamily(scanner, "07", "pending codes after relearn", 8000);
+    showCodes(
+      mergeUnique(afterStored.codes.slice(), afterPending.codes),
+      [afterStored.reply, afterPending.reply].filter(Boolean).join("\n"),
+      "After relearn"
+    );
+  });
+}
+
+function wireScannerUi() {
+  if (!panel) return;
+  const lead = panel.querySelector(".lead");
+  const heading = panel.querySelector("h2");
+  const help = panel.querySelector("p.small.mt-8");
+  // Keep launch text simple — do not call scanApi() during cold start.
+  setText(
+    lead,
+    "Pair an ELM327-style BLE reader. On FIXD, Probe/Clear use DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app). Tuned for " +
+      primaryVehicleLabel() +
+      ". FIXD claim is " +
+      FIXD_COMPATIBILITY +
+      "."
+  );
+  setText(heading, "Bluetooth · OBD-II Scanner");
+  setText(
+    help,
+    "Read codes is emissions (Mode 03/07/0A). Clear ECM is Mode 04. Clear BCM and Clear ABS / EBCM use J1850 + CAN. Cam / crank relearn runs CASE / CKP variation learn on the scanner. No simulated data."
+  );
+  setText(connect, "Connect");
+  if (clearEcmBtn) setText(clearEcmBtn, "Clear ECM");
+  if (clearBcmBtn) setText(clearBcmBtn, "Clear BCM");
+  if (clear) setText(clear, "Clear ABS / EBCM");
+  if (relearnBtn) setText(relearnBtn, "Cam / crank relearn");
+  if (probeAbsBtn) setText(probeAbsBtn, "Probe ABS / EBCM");
+  if (scanAll) scanAll.hidden = false;
+  const demoBtn = el("btnBtDemo");
+  if (demoBtn) demoBtn.remove();
+  const gate = el("btIphoneGate");
+  if (gate) gate.hidden = true;
+  try {
+    available = capacitorBleAvailable();
+  } catch (_) {
+    available = false;
+  }
+  setText(
+    el("btSupport"),
+    available
+      ? "iPhone Bluetooth ready. Tuned for " +
+          primaryVehicleLabel() +
+          ". ABS/brake clear prefers OBDLink MX+/CX or Vgate iCar Pro. FIXD claim " +
+          FIXD_COMPATIBILITY +
+          "."
+      : "The native Bluetooth connection is unavailable in this copy."
+  );
+  if (connect) connect.onclick = () => choose();
+  if (scanAll) scanAll.onclick = () => choose();
+  if (read) read.onclick = readVehicle;
+  if (probeAbsBtn) probeAbsBtn.onclick = probeAbsOnly;
+  if (clearEcmBtn) clearEcmBtn.onclick = clearEcm;
+  if (clearBcmBtn) clearBcmBtn.onclick = clearBcm;
+  if (clear) clear.onclick = clearVehicle;
+  if (relearnBtn) relearnBtn.onclick = camCrankRelearn;
+  if (disconnect) {
+    disconnect.onclick = () =>
+      perform(async () => {
+        await release(active);
+        log("Disconnected.");
+      });
+  }
+  buttons();
+}
+
 async function choose() {
-  panel.hidden = false;
-  panel.scrollIntoView({ block: "start" });
+  if (panel) {
+    panel.hidden = false;
+    panel.scrollIntoView({ block: "start" });
+  }
   if (active || !available) return;
   await perform(async () => {
-    output.textContent = "";
+    if (output) output.textContent = "";
     const scanner = createCapacitorBleTransport({
-      // Prefer known FIXD/ELM GATT profiles, then fall back to a generic UART
-      // service so off-brand ELM327-style BLE adapters can still be chosen.
       requireKnownProfile: false,
       onRawPayload(decoded) {
         log(formatBlePayloadDiagnostic(decoded.bytes, decoded.text));
@@ -92,80 +900,56 @@ async function choose() {
       },
     });
     active = scanner;
-    log("Choose a FIXD or generic ELM327-style BLE OBD-II adapter plugged into the vehicle.");
-    log("FIXD compatibility is " + FIXD_COMPATIBILITY + " until a real-device Mode 03 round-trip is confirmed.");
+    log(
+      "Choose OBDLink / Vgate / FIXD / ELM327-style BLE adapter. Primary truck: " +
+        primaryVehicleLabel() +
+        "."
+    );
+    log("FIXD compatibility is " + FIXD_COMPATIBILITY + ".");
     const [device] = await scanner.scan();
     await scanner.connect(device.id);
     if (active !== scanner) throw new Error("Scanner disconnected.");
     ready = true;
-    const name = device.name || "BLE adapter";
-    const fixdName = device.isFixdName ? " (FIXD-named device; protocol still " + FIXD_COMPATIBILITY + ")" : "";
-    log("Connected to " + name + fixdName + ". Tap Read codes to request stored faults (Mode 03 only).");
-  });
-}
-
-async function readVehicle() {
-  if (!ready) return;
-  await perform(async () => {
-    const scanner = active;
-    if (!adapterReady) {
-      await prepareAdapter(scanner);
-      adapterReady = true;
-    }
-    log("Requesting stored fault codes (Mode 03 only). No Mode 04 clear is sent.");
-    const reply = await scanner.send("03");
-    log("Vehicle reply for Mode 03\n" + String(reply).trim());
-    if (active !== scanner) throw new Error("Scanner disconnected before the read finished.");
-    const api = readout();
+    adapterReady = false;
+    answeredNodes = [];
+    adapterDeviceName = device.name || "BLE adapter";
+    adapterIdentity = "";
     try {
-      const codes = storedCodes(reply);
-      field.value = codes.join("\n");
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-      if (api) {
-        api.showScanReadout({ ok: true, codes, reply });
-      }
-      if (codes.length) {
-        log("Stored codes from the vehicle: " + codes.join(", ") + ". Decoded meanings are listed below this card.");
-      } else {
-        log("The vehicle reported no stored fault codes.");
-      }
-    } catch (error) {
-      if (api) {
-        api.showScanReadout({ ok: false, reply, error: error?.message || String(error) });
-      }
-      log("could not parse\n" + String(reply || "(empty reply)") + "\n" + (error?.message || String(error)));
+      const ati = await sendOptional(scanner, "ATI", 4000);
+      const atdp = await sendOptional(scanner, "ATDP", 4000);
+      adapterIdentity = (ati || "") + " " + (atdp || "");
+    } catch (_) {
+      adapterIdentity = "";
     }
+    const profile = refreshAdapterProfile();
+    const fixdName = device.isFixdName ? " (FIXD-named device)" : "";
+    log(
+      "Connected to " +
+        adapterDeviceName +
+        fixdName +
+        ". Adapter profile: " +
+        profile.label +
+        ". Tap Read codes (emissions). Probe ABS / Clear run DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app on FIXD hardware)."
+    );
   });
 }
-
-panel.querySelector(".lead").textContent =
-  "Connect a FIXD or generic ELM327-style BLE OBD-II scanner, then read stored codes (Mode 01/03 only). FIXD compatibility is " +
-  FIXD_COMPATIBILITY +
-  ".";
-panel.querySelector("h2").textContent = "Connect OBD-II Scanner";
-panel.querySelector("p.small.mt-8").textContent =
-  "A successful Mode 03 read lists decoded codes below this card. Mode 04 clear-codes stays blocked. Adapter setup is limited to ATZ/ATE0/ATL0/ATS0/ATH0/ATSP0. No simulated scanner data is used.";
-connect.textContent = "Connect OBD-II Scanner";
-top.textContent = "Connect Scanner";
-el("btnBtScanAll").hidden = true;
-const demoBtn = el("btnBtDemo");
-if (demoBtn) demoBtn.remove();
-el("btIphoneGate").hidden = true;
-try { available = capacitorBleAvailable(); } catch { available = false; }
-el("btSupport").textContent = available
-  ? "iPhone Bluetooth is available. FIXD compatibility is " + FIXD_COMPATIBILITY + "."
-  : "The native Bluetooth connection is unavailable in this copy.";
-top.onclick = connect.onclick = choose;
-read.onclick = readVehicle;
-disconnect.onclick = () => perform(async () => {
-  await release(active);
-  log("Disconnected.");
-});
-buttons();
 
 window.ATDDIphoneScanner = {
   async resetSession() {
     await release(active);
     if (output) output.textContent = "Idle. Tap Connect, with the adapter powered in the OBD port.";
   },
+  ELM_ADAPTER_INIT,
 };
+
+try {
+  wireScannerUi();
+} catch (error) {
+  // Never let scanner wiring abort the Capacitor shell before the UI opens.
+  try {
+    const support = el("btSupport");
+    if (support) support.textContent = "Scanner UI failed to start: " + (error && error.message ? error.message : error);
+  } catch (_) {
+    /* ignore */
+  }
+}

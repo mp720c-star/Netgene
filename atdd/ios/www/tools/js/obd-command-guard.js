@@ -1,15 +1,21 @@
 /**
- * Read-only OBD-II command allowlist for the ATDD TestFlight / native scanner.
+ * OBD-II command allowlist for the DUMMY DIAGNOSTICS TestFlight / native scanner.
  *
- * Allowed: Mode 01 (show current data, e.g. 0100), Mode 03 (stored DTCs), and a
- * strict ELM327 adapter-setup whitelist (ATZ, ATE0, ATL0, ATS0, ATH0, ATSP0).
- * Those AT commands configure the dongle only: they are not vehicle writes and
- * they do not clear diagnostic trouble codes. Shipping this whitelist in a
- * TestFlight build needs an explicit operator OK.
+ * Reads: Mode 01 current data, Mode 03 stored DTCs, Mode 07 pending DTCs,
+ * Mode 0A permanent DTCs, Mode 09 vehicle information, and UDS 1902FF
+ * (report DTC by status mask). Adapter setup configures the dongle only.
+ * Mode 04, UDS 14FFFFFF, and GM J1850 service 14 clear codes. They are allowed
+ * only when the operator confirms Clear ECM / Clear BCM / Clear ABS / EBCM.
+ * New scan does not send them.
+ * GM Mode AE (AE04040400000000) enables CASE / CKP variation learn on the
+ * Cam / crank relearn button and must stay allowlisted for that flow only.
+ * 1003 / 1001 switch a module into the extended diagnostic session and back
+ * so it can answer 1902FF. Programming session 1002 stays blocked.
+ * J1850 VPW (ATTP2/ATSP2 + ATSH6CxxF1 + 19… / 14) is the GMTNation ABS path
+ * ATDD uses on FIXD hardware beyond the FIXD app.
  *
- * Blocked: Mode 04 (clear codes), every other AT command (ATMA, ATPP, ATS1, …),
- * and every other service. FIXD compatibility stays UNVERIFIED until a real-device
- * Mode 03 round-trip is confirmed. Do not invent scanner data here.
+ * Blocked: ATMA, ATPP, every other AT command, and every other service.
+ * FIXD compatibility stays UNVERIFIED. Do not invent scanner data here.
  */
 
 export const FIXD_COMPATIBILITY = "UNVERIFIED";
@@ -23,6 +29,33 @@ export const ALLOWED_ELM_ADAPTER_INIT = Object.freeze([
   "ATSP0",
 ]);
 
+const EXTRA_ADAPTER = new Set([
+  "ATI",
+  "ATDP",
+  "ATDPN",
+  "ATL1",
+  "ATH1",
+  "ATCAF0",
+  "ATCAF1",
+  "ATAL",
+  "ATAT0",
+  "ATAT1",
+  "ATAR",
+  "ATD",
+  "ATS1",
+  "ATSTFF",
+  "ATFCSM0",
+  "ATFCSM1",
+  "ATCP18",
+  "ATSH7DF",
+  "ATFCSD300000",
+  // FIXD / ELM class EBCM path: J1850 VPW + pinned ISO-TP CAN.
+  "ATSP2",
+  "ATTP2",
+  "ATSP6",
+  "ATSP7",
+]);
+
 export function normalizeObdCommand(command) {
   return String(command ?? "")
     .trim()
@@ -31,27 +64,60 @@ export function normalizeObdCommand(command) {
 }
 
 /**
- * Return the normalized command if it is a read-only Mode 01 or Mode 03
- * request, or one of the exact ELM adapter-setup commands above.
- * Throws otherwise. The trailing ELM CR is not part of the command.
+ * Return the normalized command when it is a vehicle read, a confirmed clear,
+ * or dongle setup. Throws otherwise. The trailing ELM CR is not part of the command.
  */
 export function assertAllowedObdCommand(command) {
   const normalized = normalizeObdCommand(command);
   if (!normalized) {
     throw new Error("Blocked: an empty OBD command is not allowed.");
   }
-  if (normalized === "03" || /^01[0-9A-F]{2}$/.test(normalized)) {
+  if (
+    normalized === "03" ||
+    normalized === "07" ||
+    normalized === "0A" ||
+    normalized === "04" ||
+    normalized === "14" ||
+    normalized === "14FFFF00" ||
+    normalized === "14FFFFFF" ||
+    normalized === "1902FF" ||
+    normalized === "19FEFF00" ||
+    normalized === "19FFFF00" ||
+    normalized === "19C2FF00" ||
+    normalized === "19D2FF00" ||
+    normalized === "19F2FF00" ||
+    normalized === "1992FF00" ||
+    normalized === "3E00" ||
+    normalized === "1001" ||
+    normalized === "1003" ||
+    normalized === "AE04040400000000" ||
+    /^AE04[0-9A-F]{12}$/.test(normalized) ||
+    /^01[0-9A-F]{2}$/.test(normalized) ||
+    /^09[0-9A-F]{2}$/.test(normalized)
+  ) {
     return normalized;
   }
-  if (ALLOWED_ELM_ADAPTER_INIT.includes(normalized)) {
+  if (ALLOWED_ELM_ADAPTER_INIT.includes(normalized) || EXTRA_ADAPTER.has(normalized)) {
     return normalized;
   }
-  if (normalized.startsWith("AT") || normalized === "04" || /^04[0-9A-F]*$/.test(normalized)) {
+  // 3 = 11-bit CAN, 6 = J1850 3-byte header, 8 = 29-bit CAN.
+  if (/^AT(?:SH|CRA|FCSH)(?:[0-9A-F]{3}|[0-9A-F]{6}|[0-9A-F]{8})$/.test(normalized)) {
+    return normalized;
+  }
+  if (/^ATST[0-9A-F]{2}$/.test(normalized)) {
+    return normalized;
+  }
+  if (
+    normalized.startsWith("ATMA") ||
+    normalized.startsWith("ATPP") ||
+    normalized === "1002" ||
+    normalized.startsWith("ATBD")
+  ) {
     throw new Error(
-      "Blocked: only read-only Mode 01, Mode 03, and the ELM adapter-setup set ATZ/ATE0/ATL0/ATS0/ATH0/ATSP0 are allowed. Mode 04 clear-codes and other AT commands (including ATMA and ATPP) are disabled. FIXD compatibility is UNVERIFIED.",
+      "Blocked: monitoring-all, programmable parameters, and the programming session are disabled. FIXD compatibility is UNVERIFIED.",
     );
   }
   throw new Error(
-    "Blocked: only read-only Mode 01, Mode 03, and the ELM adapter-setup set ATZ/ATE0/ATL0/ATS0/ATH0/ATSP0 are allowed. FIXD compatibility is UNVERIFIED.",
+    "Blocked: that command is not a supported read or the confirmed clear. FIXD compatibility is UNVERIFIED.",
   );
 }

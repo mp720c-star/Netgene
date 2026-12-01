@@ -74,7 +74,7 @@ export function webBluetoothBlockReason() {
   const ua = navigator.userAgent || "";
   const isiOS = /iPhone|iPad|iPod/i.test(ua);
   if (isiOS) {
-    return "This iPhone screen cannot use Web Bluetooth. Open the ATDD Connect app and tap Connect Scanner.";
+    return "This iPhone screen cannot use Web Bluetooth. Open the DUMMY DIAGNOSTICS app and tap Connect Scanner.";
   }
   if (!navigator.bluetooth?.requestDevice) {
     return "This browser has no Web Bluetooth. Use Chrome or Edge over HTTPS (or localhost).";

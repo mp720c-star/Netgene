@@ -1,0 +1,60 @@
+# App Store release preparation — DUMMY DIAGNOSTICS
+
+**Target submission:** 7 December 2026 (America/Chicago), conditional on testing, trademark clearance, and Michael’s approval.
+
+**Do not submit** without Michael’s explicit approval.
+
+## Identity (unchanged)
+
+| Field | Value |
+| --- | --- |
+| Bundle ID | `com.netgene.atdd.ble` |
+| Marketing version | `1.2.0` |
+| Latest TestFlight inspected | Build **46** (Apple **VALID**, 30 Nov 2026) |
+| Display name (user-facing) | DUMMY DIAGNOSTICS |
+
+## Release gates (blockers)
+
+1. **Trademark clearance** for DUMMY DIAGNOSTICS — before public release.
+2. **Physical vehicle + scanner testing** — FIXD and at least one generic ELM327 BLE adapter; record results; no fabricated data.
+3. **Unverified write / clear** — keep Mode 04 / module clear / CASE relearn **disabled** on the App Store candidate until field-verified. TestFlight may keep them for controlled testing.
+4. **Screenshots + listing** — official copy only (see `APP-STORE-LISTING-DRAFT.md`).
+5. **Privacy policy + support** — live on dummydiagnostics.com and mirrored in-app docs.
+6. **Hardware demo recording** for App Review (BLE adapter path).
+7. **Michael approval** before “Submit to App Review.”
+8. **AI Project Platform status board** — reporting blocked this run (mike-ai-platform MCP declined); update manually or re-enable MCP later.
+
+## Compatibility claims (truthful only)
+
+Allowed to state when implemented and tested:
+
+- BLE OBD-II with documented ELM327-compatible / STN-style adapters
+- Auto-discovery of nearby BLE adapters the OS exposes
+- Distinction between Bluetooth link up and successful ECU communication
+
+Not allowed until verified per brand/protocol:
+
+- Guaranteed FIXD / Veepeak / Vgate / OBDLink feature parity
+- Bluetooth Classic on iOS (OS limitation — document honestly)
+- Proprietary OEM security bypasses (never)
+
+## Feature branding under DUMMY DIAGNOSTICS
+
+- Vehicle Diagnostics
+- Auto & Truck Repair Assistant
+- Ignition & Electrical Diagnostics
+- Vehicle Center
+- Maintenance Center
+- Car Care for Kids
+- AI Troubleshooting Assistant
+- Vehicle Service History
+
+## Build 46 inspection (code / CI — not a substitute for vehicle test)
+
+- Uploaded from `cursor/atdd-ecm-bcm-relearn-b652`
+- Includes Clear ECM / Clear BCM / Clear ABS / EBCM / Cam-crank relearn (TestFlight testing path)
+- App Store candidate must re-gate unverified writes before submit
+
+## Status board note
+
+mike-ai-platform MCP authentication was **declined**. Progress for this directive is tracked in git (`atdd/docs/*`) and PR description until the board is available.

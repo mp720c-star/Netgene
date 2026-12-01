@@ -64,8 +64,8 @@ for (const rec of all) {
 assert.equal(missing, 0);
 assert.equal(missingTests, 0);
 assert.equal(badSpec, 0);
-assert.equal(tiers["detailed-existing"], 110);
-assert.equal(tiers["detailed-cited"], 9422);
+assert.equal(tiers["detailed-existing"], 151);
+assert.equal(tiers["detailed-cited"], 9381); // P0017–P0019 + P0315 moved into detailed-existing
 assert.equal(tiers["generated-general"], 2646); // 2645 manufacturer-specific baseline + P0FFF undocumented generic
 
 const p0420 = G.guidanceFor("P0420", baseline.find((r) => r.code === "P0420"));

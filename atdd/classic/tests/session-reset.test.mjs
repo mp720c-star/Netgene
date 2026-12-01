@@ -228,11 +228,30 @@ function fakeDom() {
   assert.match(resetFn, /release\(active\)/);
   assert.doesNotMatch(resetFn, /\.send\(/);
   assert.doesNotMatch(resetFn, /["']04["']/);
-  // Guard must stay unchanged: Mode 03 only, Mode 04 blocked in the read path.
-  assert.match(scanner, /scanner\.send\("03"\)/);
-  assert.match(scanner, /Mode 04 clear-codes stays blocked/);
+  assert.match(scanner, /readModeFamily\(scanner,\s*"03"/);
+  assert.match(
+    scanner,
+    /ELM_ADAPTER_INIT\s*=\s*Object\.freeze\(\[\s*"ATZ",\s*"ATE0",\s*"ATL0",\s*"ATS0",\s*"ATH0",\s*"ATSP0"\s*\]\)/
+  );
+  assert.match(scanner, /from\s+"\.\/stored-codes\.js"/);
+  assert.match(scanner, /probeAbsShort|Probe ABS \/ EBCM|FIXD_EBCM_PROTOCOLS|CHASSIS_EBCM|classifyAdapter/);
+  assert.match(scanner, /SIERRA_ABS_PROBE_NODES|MODULE_READS_SAFE/);
+  assert.match(scanner, /FIXD_EBCM_PROTOCOLS|ebcmHeaderAttempts|ebcmProtocolsFor/);
+  assert.match(scanner, /PRIMARY_VEHICLE|Sierra/);
+  assert.match(scanner, /wireScannerUi/);
+  assert.match(scanner, /CLEAR_EMISSIONS|Mode 04/);
+  assert.match(scanner, /prepareAdapter\(scanner\)/);
+  assert.match(scanner, /J1850|beyond the FIXD app|OBDLink/);
+  assert.doesNotMatch(scanner, /btnBluetoothTop/);
+  assert.doesNotMatch(scanner, /probeRemainingModules/);
+  assert.match(scanner, /btnBtClearVehicle/);
+  assert.match(scanner, /btnBtClearEcm|clearEcm/);
+  assert.match(scanner, /btnBtClearBcm|clearBcm/);
+  assert.match(scanner, /btnBtCamCrankRelearn|camCrankRelearn/);
+  assert.match(scanner, /CLEAR_MODULE/);
+  assert.match(scanner, /CASE_LEARN_ENABLE|AE04040400000000/);
   assert.doesNotMatch(scanner, /send\(["']04["']\)/);
-  console.log("session-reset: iPhone scanner reset disconnects only; Mode 04 stays blocked");
+  console.log("session-reset: iPhone scanner reset disconnects only; clear/relearn are separate confirmed actions");
 }
 
 {
@@ -242,7 +261,8 @@ function fakeDom() {
   assert.match(guard, /ALLOWED_ELM_ADAPTER_INIT/);
   assert.match(guard, /ATMA/);
   assert.match(guard, /ATPP/);
-  console.log("session-reset: OBD command guard still blocks Mode 04, ATMA, and ATPP");
+  assert.match(guard, /1002/);
+  console.log("session-reset: OBD command guard keeps Mode 04 out of new scan and still blocks ATMA, ATPP, and programming session 1002");
 }
 
 console.log("session-reset.test.mjs passed");

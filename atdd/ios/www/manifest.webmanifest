@@ -1,6 +1,6 @@
 {
-  "name": "Auto/Truck Diagnostics for Dummies",
-  "short_name": "ATDD",
+  "name": "DUMMY DIAGNOSTICS",
+  "short_name": "DUMMY",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#090909",
@@ -12,5 +12,5 @@
       "type": "image/png"
     }
   ],
-  "description": "Auto/Truck Diagnostics for Dummies \u2014 Diagnose, Listen, Look, Code, and Bluetooth Connect FIXD."
+  "description": "DUMMY DIAGNOSTICS \u2014 Auto & Truck Repair Made Easy. Diagnose. Troubleshoot. Repair. Maintain. dummydiagnostics.com"
 }

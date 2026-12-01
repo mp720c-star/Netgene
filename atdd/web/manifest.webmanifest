@@ -1,7 +1,7 @@
 {
-  "name": "ATDD + CDI Genius Unified",
-  "short_name": "ATDD+CDI",
-  "description": "Auto/Truck Diagnostics for Dummies — Connect Scanner / FIXD on reopen.",
+  "name": "DUMMY DIAGNOSTICS — Ignition & Scanner",
+  "short_name": "DUMMY DIAGNOSTICS",
+  "description": "DUMMY DIAGNOSTICS — Connect Scanner / FIXD on reopen.",
   "start_url": "./index.html#obd2-connect",
   "scope": "./",
   "display": "standalone",

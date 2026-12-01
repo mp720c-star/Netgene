@@ -43,7 +43,7 @@ async function loadInventory() {
     profiles_missing: 0,
     integrity_match: true,
     sample_models_shipped: false,
-    note: 'Sample and demo CDI models are not shipped or shown in ATDD. Use the main ATDD vehicle search for cited pinouts, which stay labeled verified, unverified, or reference.',
+    note: 'Sample and demo CDI models are not shipped or shown in DUMMY DIAGNOSTICS. Use the main DUMMY DIAGNOSTICS vehicle search for cited pinouts, which stay labeled verified, unverified, or reference.',
     atdd_obd2_database_present: false
   };
   return state.inventory;
@@ -81,9 +81,9 @@ function renderStatus() {
   el('statusBody').innerHTML = `
     <dl class="status-grid">
       <dt>Sample/demo CDI models</dt><dd>NOT SHIPPED in this app</dd>
-      <dt>Cited pinouts</dt><dd>Use the main ATDD vehicle search (verified / unverified / reference labels)</dd>
+      <dt>Cited pinouts</dt><dd>Use the main DUMMY DIAGNOSTICS vehicle search (verified / unverified / reference labels)</dd>
       <dt>Note</dt><dd>${escapeHtml(inv.note || '')}</dd>
-      <dt>ATDD 1.2.0 OBD2 database</dt><dd>NOT FOUND in this environment</dd>
+      <dt>DUMMY DIAGNOSTICS 1.2.0 OBD2 database</dt><dd>NOT FOUND in this environment</dd>
       <dt>Original cdi-genius/ tree</dt><dd>PRESERVED (not deleted)</dd>
       <dt>Unified branch</dt><dd><code>${escapeHtml(ATDD_BUILD.branch)}</code></dd>
       <dt>iPhone build number</dt><dd><code>${escapeHtml(ATDD_BUILD.number)}</code></dd>
@@ -100,7 +100,7 @@ function renderVehicles(targetId) {
   if (!root) return;
   const vehicles = loadSavedVehicles();
   if (!vehicles.length) {
-    root.innerHTML = `<p class="note">No saved vehicles in this Home Screen app yet. Existing ATDD vehicle keys (if any) are preserved and will appear here when present.</p>`;
+    root.innerHTML = `<p class="note">No saved vehicles in this Home Screen app yet. Existing DUMMY DIAGNOSTICS vehicle keys (if any) are preserved and will appear here when present.</p>`;
     return;
   }
   root.innerHTML = `<ul class="facts">${vehicles
@@ -140,7 +140,7 @@ function renderCdi() {
     if (!state.models.length) {
       root.innerHTML = `
         <p class="note">Sample and demo CDI models are not shipped or shown here.</p>
-        <p>Cited ignition pinouts live in the main ATDD vehicle search. Unverified and reference profiles stay labeled. This screen will not invent a pinout, reading, or diagnosis from sample data.</p>
+        <p>Cited ignition pinouts live in the main DUMMY DIAGNOSTICS vehicle search. Unverified and reference profiles stay labeled. This screen will not invent a pinout, reading, or diagnosis from sample data.</p>
       `;
       return;
     }

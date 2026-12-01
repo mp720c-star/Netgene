@@ -1,0 +1,821 @@
+/**
+ * Parse ELM327 replies into the codes and status the vehicle actually sent.
+ * This file never fills a missing code, VIN, or module name.
+ */
+(function (root) {
+  "use strict";
+
+  var FUEL_SYSTEM = {
+    1: "Open loop — engine not warmed up",
+    2: "Closed loop",
+    4: "Open loop — driving conditions",
+    8: "Open loop — fault",
+    16: "Closed loop — oxygen sensor fault"
+  };
+
+  var FUNCTIONAL_READS = Object.freeze([
+    { command: "0100", timeoutMs: 15000, label: "which computers answer" },
+    { command: "0101", timeoutMs: 6000, label: "check-engine light and code count" },
+    { command: "0103", timeoutMs: 5000, label: "loop status" },
+    { command: "0121", timeoutMs: 5000, label: "distance with the light on" },
+    { command: "0130", timeoutMs: 5000, label: "warmups since codes cleared" },
+    { command: "0131", timeoutMs: 5000, label: "distance since codes cleared" },
+    { command: "03", timeoutMs: 12000, label: "stored codes" },
+    { command: "07", timeoutMs: 12000, label: "pending codes" },
+    { command: "0A", timeoutMs: 12000, label: "permanent codes" },
+    { command: "0902", timeoutMs: 12000, label: "VIN" },
+    { command: "090A", timeoutMs: 8000, label: "module name" }
+  ]);
+
+  var PHYSICAL_NODES = Object.freeze([
+    { request: "7E0", response: "7E8" },
+    { request: "7E1", response: "7E9" },
+    { request: "7E2", response: "7EA" },
+    { request: "7E3", response: "7EB" },
+    { request: "7E4", response: "7EC" },
+    { request: "7E5", response: "7ED" },
+    { request: "7E6", response: "7EE" },
+    { request: "7E7", response: "7EF" }
+  ]);
+
+  // 29-bit physical addresses on the same diagnostic CAN. A silent address is
+  // not given a name or a code. Includes common ABS / chassis request IDs used
+  // on many light trucks and cars; an unanswered ID is never labeled ABS.
+  var EXTRA_NODES = Object.freeze([
+    { request: "18DA11F1", response: "18DAF111" },
+    { request: "18DA18F1", response: "18DAF118" },
+    { request: "18DA28F1", response: "18DAF128" },
+    { request: "18DA40F1", response: "18DAF140" },
+    { request: "18DA60F1", response: "18DAF160" },
+    // Common chassis / ABS request headers (29-bit). Silent = omitted.
+    { request: "18DA10F1", response: "18DAF110" },
+    { request: "18DA20F1", response: "18DAF120" },
+    { request: "18DA30F1", response: "18DAF130" },
+    { request: "740", response: "748", label: "Chassis/ABS candidate 740" },
+    { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0" }
+  ]);
+
+  // GMT900 / GM light-truck ABS/BCM candidates. Silent candidates stay out of
+  // the report. FIXD is not assumed to reach EBCM/BCM on every truck.
+  // Primary reference vehicle: 2008 GMC Sierra 1500 SLT flex-fuel (GMT900).
+  var PRIMARY_VEHICLE = Object.freeze({
+    year: 2008,
+    make: "GMC",
+    model: "Sierra 1500",
+    trim: "SLT",
+    fuel: "flex-fuel",
+    platform: "GMT900",
+    label: "2008 GMC Sierra 1500 SLT flex-fuel (GMT900)"
+  });
+
+  var GM_CANDIDATE_NODES = Object.freeze([
+    { request: "241", response: "641", label: "ABS/EBCM candidate 241", role: "ebcm" },
+    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C", role: "ebcm" },
+    { request: "244", response: "644", label: "BCM candidate 244", role: "bcm" },
+    { request: "760", response: "768", label: "Module candidate 760", role: "module" }
+  ]);
+
+  // Short ABS/EBCM list for FIXD. Keep this small — long probes have upset
+  // key-on GMT900 trucks mid-scan. 18DA28F1 is the common GM UDS ABS address.
+  var SIERRA_ABS_PROBE_NODES = Object.freeze([
+    { request: "241", response: "641", label: "ABS/EBCM candidate 241", bus: "can", role: "ebcm" },
+    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C", bus: "can", role: "ebcm" },
+    { request: "18DA28F1", response: "18DAF128", label: "ABS/EBCM UDS 18DA28F1", bus: "can", role: "ebcm" },
+    { request: "740", response: "748", label: "Chassis/ABS candidate 740", bus: "can", role: "ebcm" },
+    { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0", bus: "can", role: "ebcm" }
+  ]);
+
+  // Classic GM Class-2 / J1850 VPW EBCM path (GMTNation terminal recipe).
+  // The FIXD app does not expose this. ATDD tries it on FIXD hardware before CAN.
+  // Headers are 3-byte ATSH targets: priority 6C, node 28/29/40, tester F1.
+  var GM_J1850_NODES = Object.freeze([
+    { request: "6C29F1", response: null, label: "EBCM J1850 6C29F1", bus: "j1850", role: "ebcm" },
+    { request: "6C28F1", response: null, label: "ABS J1850 6C28F1", bus: "j1850", role: "ebcm" },
+    { request: "6C40F1", response: null, label: "BCM J1850 6C40F1", bus: "j1850", role: "bcm" }
+  ]);
+
+  // ECM / PCM clear + CASE learn headers. J1850 6C10F1 is the classic GM PCM
+  // Class-2 address used for Mode AE CASE enable; 7E0 is ISO-TP powertrain.
+  var GM_ECM_NODES = Object.freeze([
+    { request: "7E0", response: "7E8", label: "ECM/PCM CAN 7E0", bus: "can", role: "ecm" },
+    { request: "6C10F1", response: null, label: "ECM/PCM J1850 6C10F1", bus: "j1850", role: "ecm" }
+  ]);
+
+  var GM_BCM_NODES = Object.freeze([
+    { request: "6C40F1", response: null, label: "BCM J1850 6C40F1", bus: "j1850", role: "bcm" },
+    { request: "244", response: "644", label: "BCM candidate 244", bus: "can", role: "bcm" }
+  ]);
+
+  // GM Mode $AE device-control frame that enables CASE / CKP variation learn on
+  // many VPW PCMs (pre-GMLAN and residual Class-2). Keep alive ~every 2s while
+  // the operator does the warm idle + WOT-to-fuel-cut pull.
+  var CASE_LEARN_ENABLE = "AE04040400000000";
+  var CASE_LEARN_KEEPALIVE_MS = 1800;
+  var CASE_LEARN_KEEPALIVE_COUNT = 45;
+
+  var J1850_MODULE_READS = Object.freeze([
+    { command: "19FEFF00", timeoutMs: 4500, label: "J1850 codes (FE mask)" },
+    { command: "19FFFF00", timeoutMs: 4000, label: "J1850 codes (FF mask)" },
+    { command: "19C2FF00", timeoutMs: 3500, label: "J1850 current codes" }
+  ]);
+
+  var J1850_CLEAR_COMMANDS = Object.freeze(["14", "14FFFF00", "14FFFFFF"]);
+  var CAN_CLEAR_COMMANDS = Object.freeze(["14FFFFFF", "14", "14FFFF00"]);
+
+  // FIXD path goes beyond the FIXD app: J1850 VPW first, then pinned CAN.
+  var FIXD_EBCM_PROTOCOLS = Object.freeze([
+    { command: "ATTP2", label: "try J1850 VPW (SAE J1850)", bus: "j1850" },
+    { command: "ATSP2", label: "force J1850 VPW", bus: "j1850" },
+    { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
+    { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
+    { command: "ATSP0", label: "adapter auto protocol", bus: "can" }
+  ]);
+
+  // Chassis-capable adapters (OBDLink STN, Vgate iCar, generic ELM that honors
+  // ATCAF0 + CRA/flow-control). CAN first for GMT900; J1850 as fallback.
+  var CHASSIS_EBCM_PROTOCOLS = Object.freeze([
+    { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
+    { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
+    { command: "ATSP0", label: "adapter auto protocol", bus: "can" },
+    { command: "ATTP2", label: "try J1850 VPW (SAE J1850)", bus: "j1850" },
+    { command: "ATSP2", label: "force J1850 VPW", bus: "j1850" }
+  ]);
+
+  var CHASSIS_EBCM_SETUP = Object.freeze(["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+  // Aggressive FIXD setup: defaults, long timeout, allow long messages, spaces on.
+  // ATCAF0 is attempted so ISO-TP CRA path can run when the firmware allows it.
+  var FIXD_EBCM_SETUP = Object.freeze(["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]);
+
+  /**
+   * Classify the connected dongle for ABS/EBCM reachability.
+   * FIXD is treated as ABS-capable: ATDD runs J1850 + aggressive CAN that the
+   * FIXD app does not expose. Chassis/generic keep CRA/flow-control preference.
+   */
+  function classifyAdapter(deviceName, identityText) {
+    var blob = (String(deviceName || "") + " " + String(identityText || "")).toUpperCase();
+    if (/OBDLINK|STN[0-9]|VGATE|ICAR\b|VLINKER|LELINK|KIWI|CARISTA|BIAFAO|KONNWEI/.test(blob)) {
+      return Object.freeze({
+        id: "chassis",
+        label: "chassis-capable (OBDLink / Vgate / STN)",
+        absCapable: true
+      });
+    }
+    if (/\bFIXD\b/.test(blob)) {
+      return Object.freeze({
+        id: "fixd",
+        label: "FIXD-class (DUMMY DIAGNOSTICS ABS beyond FIXD app)",
+        absCapable: true
+      });
+    }
+    return Object.freeze({
+      id: "generic",
+      label: "generic ELM-class",
+      absCapable: true
+    });
+  }
+
+  function ebcmProtocolsFor(profile) {
+    if (profile && profile.id === "fixd") return FIXD_EBCM_PROTOCOLS;
+    return CHASSIS_EBCM_PROTOCOLS;
+  }
+
+  function ebcmSetupFor(profile) {
+    if (profile && profile.id === "fixd") return FIXD_EBCM_SETUP;
+    return CHASSIS_EBCM_SETUP;
+  }
+
+  function isJ1850Node(node) {
+    return !!(node && (node.bus === "j1850" || /^6C[0-9A-F]{4}$/i.test(String(node.request || ""))));
+  }
+
+  function protocolBus(protocol) {
+    if (protocol && protocol.bus) return protocol.bus;
+    var cmd = String((protocol && protocol.command) || "").toUpperCase();
+    if (cmd === "ATSP2" || cmd === "ATTP2") return "j1850";
+    return "can";
+  }
+
+  function ebcmNodesFor(protocol, profile) {
+    if (protocolBus(protocol) === "j1850") return GM_J1850_NODES;
+    return SIERRA_ABS_PROBE_NODES;
+  }
+
+  function ebcmReadsFor(node) {
+    if (isJ1850Node(node)) return J1850_MODULE_READS;
+    return MODULE_READS_SAFE;
+  }
+
+  function ebcmClearCommandsFor(node) {
+    if (isJ1850Node(node)) return J1850_CLEAR_COMMANDS;
+    return CAN_CLEAR_COMMANDS;
+  }
+
+  function allAbsClearTargets() {
+    var seen = {};
+    var out = [];
+    function add(node) {
+      var key = String(node.request || "").toUpperCase();
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      out.push(node);
+    }
+    GM_J1850_NODES.filter(function (node) {
+      return node.role !== "bcm";
+    }).forEach(add);
+    SIERRA_ABS_PROBE_NODES.forEach(add);
+    return out;
+  }
+
+  function allBcmClearTargets() {
+    var seen = {};
+    var out = [];
+    function add(node) {
+      var key = String(node.request || "").toUpperCase();
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      out.push(node);
+    }
+    GM_BCM_NODES.forEach(add);
+    GM_J1850_NODES.filter(function (node) {
+      return node.role === "bcm";
+    }).forEach(add);
+    GM_CANDIDATE_NODES.filter(function (node) {
+      return node.role === "bcm";
+    }).forEach(add);
+    return out;
+  }
+
+  function allEcmClearTargets() {
+    var seen = {};
+    var out = [];
+    function add(node) {
+      var key = String(node.request || "").toUpperCase();
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      out.push(node);
+    }
+    GM_ECM_NODES.forEach(add);
+    return out;
+  }
+
+  function isBcmNode(node) {
+    if (!node) return false;
+    if (node.role === "bcm") return true;
+    var key = String(node.request || "").toUpperCase();
+    var label = String(node.label || "").toUpperCase();
+    return key === "6C40F1" || key === "244" || /\bBCM\b/.test(label);
+  }
+
+  function isEcmNode(node) {
+    if (!node) return false;
+    if (node.role === "ecm") return true;
+    var key = String(node.request || "").toUpperCase();
+    var label = String(node.label || "").toUpperCase();
+    return key === "7E0" || key === "6C10F1" || /\bECM\b|\bPCM\b/.test(label);
+  }
+
+  function caseLearnProtocols() {
+    return Object.freeze([
+      { command: "ATTP2", label: "try J1850 VPW for CASE learn", bus: "j1850" },
+      { command: "ATSP2", label: "force J1850 VPW for CASE learn", bus: "j1850" },
+      { command: "ATSP6", label: "CAN 11-bit for ECM Mode 04 assist", bus: "can" }
+    ]);
+  }
+
+  function caseLearnSetup() {
+    return Object.freeze(["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF"]);
+  }
+
+  function postClearBrakeLampHint() {
+    return (
+      "After ABS / traction clear accept: key off, remove key, open/close the driver door, wait 60s, " +
+      "then key on and drive above 10 mph so the EBCM self-test can drop brake, ABS, Stabilitrak, " +
+      "and Traction Control Off warnings."
+    );
+  }
+
+  function postCamCrankRelearnHint() {
+    return (
+      "Cam / crank relearn: keep sending the CASE enable while the engine is warm, brakes held, " +
+      "then a smooth pull to about 4000 rpm until fuel cut / decel, release immediately, key off 30s+, " +
+      "then Clear ECM and re-read. If P0315 stays, the PCM rejected the learn (cold engine, low battery, " +
+      "or this adapter could not keep Mode AE alive)."
+    );
+  }
+
+  function absNoAnswerMessage(profile) {
+    if (profile && profile.id === "fixd") {
+      return (
+        "DUMMY DIAGNOSTICS tried J1850 VPW (6C28/29/40 F1) and CAN EBCM on this FIXD adapter — beyond the FIXD app — with no ABS answer."
+      );
+    }
+    return "No ABS answer under J1850 VPW + CAN EBCM protocols.";
+  }
+
+  // ABS/chassis candidates first so a slow FIXD-class adapter still reaches them
+  // before a long silent powertrain/29-bit sweep.
+  function allProbeNodes() {
+    var seen = {};
+    var out = [];
+    function add(node) {
+      var key = String(node.request || "").toUpperCase();
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      out.push(node);
+    }
+    GM_CANDIDATE_NODES.forEach(add);
+    EXTRA_NODES.filter(function (node) {
+      return node.request === "740" || node.request === "7B0" || /^18DA[1234]0F1$/i.test(node.request);
+    }).forEach(add);
+    PHYSICAL_NODES.forEach(add);
+    EXTRA_NODES.forEach(add);
+    return out;
+  }
+
+  var MODULE_READS = Object.freeze([
+    { command: "03", timeoutMs: 4000, label: "stored codes" },
+    { command: "07", timeoutMs: 4000, label: "pending codes" },
+    { command: "0A", timeoutMs: 4000, label: "permanent codes" },
+    { command: "1902FF", timeoutMs: 4000, label: "module codes" }
+  ]);
+
+  // FIXD-safe module reads: no UDS 1902FF / 1003. Extended session upset some trucks.
+  var MODULE_READS_SAFE = Object.freeze([
+    { command: "03", timeoutMs: 2500, label: "stored codes" },
+    { command: "07", timeoutMs: 2500, label: "pending codes" }
+  ]);
+
+  var RESTORE_HEADER = Object.freeze(["ATFCSM0", "ATAR", "ATSH7DF"]);
+  var CLEAR_EMISSIONS = "04";
+  var CLEAR_MODULE = "14FFFFFF";
+  var EXTENDED_SESSION = "1003";
+  var DEFAULT_SESSION = "1001";
+
+  function decodeDtcPair(a, b) {
+    if (a == null || b == null || (a === 0 && b === 0)) return null;
+    var type = ["P", "C", "B", "U"][(a & 0xc0) >> 6];
+    return (
+      type +
+      ((a & 0x30) >> 4).toString(16) +
+      (a & 0x0f).toString(16) +
+      ((b & 0xf0) >> 4).toString(16) +
+      (b & 0x0f).toString(16)
+    ).toUpperCase();
+  }
+
+  function hexBytes(text) {
+    var compact = String(text || "").replace(/\s+/g, "");
+    if (!/^[0-9A-F]+$/i.test(compact) || compact.length % 2) return [];
+    var out = [];
+    for (var i = 0; i < compact.length; i += 2) out.push(parseInt(compact.slice(i, i + 2), 16));
+    return out;
+  }
+
+  function parseElmReply(raw) {
+    var lines = String(raw || "").replace(/>/g, "").split(/[\r\n]+/);
+    var out = [];
+    var pending = {};
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim().replace(/^SEARCHING\.\.\.\s*/i, "");
+      if (!line) continue;
+      if (/^(OK|SEARCHING\.\.\.|\?|STOPPED|NO DATA|UNABLE TO CONNECT|CAN ERROR|BUS INIT|BUFFER FULL|ERROR)$/i.test(line)) {
+        if (/NO DATA|UNABLE TO CONNECT|CAN ERROR/i.test(line)) out.push({ kind: "notice", text: line.toUpperCase() });
+        continue;
+      }
+      if (/^[0-9A-F]{3}$/i.test(line) && i + 1 < lines.length && /^[0-9A-F]:/i.test(lines[i + 1])) {
+        var numbered = [];
+        var row = 0;
+        var broken = false;
+        while (i + 1 < lines.length && /^[0-9A-F]:/i.test(lines[i + 1])) {
+          var parts = lines[++i].split(":");
+          if (parseInt(parts[0], 16) !== (row++ % 16)) broken = true;
+          numbered = numbered.concat(hexBytes(parts[1] || ""));
+        }
+        if (!broken && numbered.length) out.push({ kind: "data", ecu: null, bytes: numbered });
+        continue;
+      }
+      var upper = line.toUpperCase();
+      // CAN 11/29-bit headers, or GM J1850 3-byte headers (6C F1 29 …).
+      var header =
+        upper.match(/^([0-9A-F]{3}|[0-9A-F]{8})\s+([0-9A-F ]+)$/) ||
+        upper.match(/^([0-9A-F]{2})\s+([0-9A-F]{2})\s+([0-9A-F]{2})\s+([0-9A-F ]+)$/);
+      var ecu = null;
+      var hex = upper;
+      if (header) {
+        if (header.length === 5) {
+          ecu = header[1] + header[2] + header[3];
+          hex = header[4];
+        } else {
+          ecu = header[1];
+          hex = header[2];
+        }
+      }
+      if (!/^[0-9A-F ]+$/.test(hex.trim())) continue;
+      var bytes = hexBytes(hex);
+      if (!bytes.length) continue;
+      var pci = bytes[0] >> 4;
+      var key = ecu || "";
+      if (pci === 0 && (bytes[0] & 0x0f) > 0 && (bytes[0] & 0x0f) <= bytes.length - 1) {
+        out.push({ kind: "data", ecu: ecu, bytes: bytes.slice(1, 1 + (bytes[0] & 0x0f)) });
+        continue;
+      }
+      if (pci === 1 && bytes.length >= 2) {
+        pending[key] = { total: ((bytes[0] & 0x0f) << 8) | bytes[1], bytes: bytes.slice(2), next: 1 };
+        continue;
+      }
+      if (pci === 2 && pending[key] && (bytes[0] & 0x0f) === (pending[key].next & 0x0f)) {
+        pending[key].bytes = pending[key].bytes.concat(bytes.slice(1));
+        pending[key].next += 1;
+        if (pending[key].bytes.length >= pending[key].total) {
+          out.push({ kind: "data", ecu: ecu, bytes: pending[key].bytes.slice(0, pending[key].total) });
+          delete pending[key];
+        }
+        continue;
+      }
+      if (pci === 3) continue;
+      out.push({ kind: "data", ecu: ecu, bytes: bytes });
+    }
+    return out;
+  }
+
+  function readCountedPairs(data) {
+    var bytes = data.slice();
+    if (bytes.length % 2 === 1) {
+      var count = bytes[0];
+      bytes = bytes.slice(1, 1 + count * 2);
+    }
+    var codes = [];
+    for (var i = 0; i + 1 < bytes.length; i += 2) {
+      var code = decodeDtcPair(bytes[i], bytes[i + 1]);
+      if (code) codes.push(code);
+    }
+    return codes;
+  }
+
+  function readUds(bytes) {
+    var records = [];
+    for (var i = 3; i + 3 < bytes.length; i += 4) {
+      var code = decodeDtcPair(bytes[i], bytes[i + 1]);
+      if (!code) continue;
+      var status = bytes[i + 3];
+      var labels = [];
+      if (status & 0x08) labels.push("confirmed");
+      if (status & 0x04) labels.push("pending");
+      if (status & 0x80) labels.push("warning light");
+      if (!labels.length) labels.push("status " + status.toString(16).toUpperCase());
+      records.push({
+        code: code,
+        failureType: bytes[i + 2],
+        status: status,
+        label: labels.join(", ")
+      });
+    }
+    return records;
+  }
+
+  function interpretPayload(bytes) {
+    if (!bytes || !bytes.length) return null;
+    var sid = bytes[0];
+    if (sid === 0x7f && bytes.length >= 3) return { type: "negative", service: bytes[1], nrc: bytes[2] };
+    if (sid === 0x43 || sid === 0x47 || sid === 0x4a) {
+      return {
+        type: "dtc",
+        kind: sid === 0x43 ? "stored" : sid === 0x47 ? "pending" : "permanent",
+        codes: readCountedPairs(bytes.slice(1))
+      };
+    }
+    if (sid === 0x41 && bytes.length >= 3) return { type: "pid", pid: bytes[1], data: bytes.slice(2) };
+    if (sid === 0x49 && bytes.length >= 2) return { type: "info", pid: bytes[1], data: bytes.slice(2) };
+    if (sid === 0x54) return { type: "cleared" };
+    if (sid === 0x59) {
+      if (bytes[1] === 0x02) return { type: "uds", records: readUds(bytes) };
+      // GM J1850 service 19 positive response: 59 + DTC pairs.
+      return { type: "dtc", kind: "stored", codes: readCountedPairs(bytes.slice(1)) };
+    }
+    return null;
+  }
+
+  function printable(bytes) {
+    var text = "";
+    for (var i = 0; i < bytes.length; i++) {
+      if (bytes[i] >= 32 && bytes[i] <= 126) text += String.fromCharCode(bytes[i]);
+    }
+    return text.trim();
+  }
+
+  function textAfterCount(data) {
+    if (!data || !data.length) return "";
+    var direct = printable(data);
+    if (data[0] > 0 && data[0] < 8 && data.length > 1) {
+      var rest = printable(data.slice(1));
+      if (rest.length >= direct.length) return rest;
+    }
+    return direct;
+  }
+
+  function asVin(text) {
+    var vin = String(text || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (vin.length === 17 && !/[IOQ]/.test(vin)) return vin;
+    return null;
+  }
+
+  function blank(id) {
+    return {
+      id: id,
+      reportedName: null,
+      mil: null,
+      dtcCount: null,
+      loop: [],
+      distanceMilKm: null,
+      distanceClearKm: null,
+      warmups: null,
+      vin: null,
+      idText: null,
+      stored: [],
+      pending: [],
+      permanent: [],
+      moduleCodes: [],
+      sawStored: false,
+      sawPending: false,
+      sawPermanent: false
+    };
+  }
+
+  function addUnique(list, codes) {
+    for (var i = 0; i < codes.length; i++) {
+      if (list.indexOf(codes[i]) === -1) list.push(codes[i]);
+    }
+  }
+
+  function word16(data) {
+    if (!data || data.length < 2) return null;
+    return (data[0] << 8) | data[1];
+  }
+
+  function applyInterpreted(module, interpreted) {
+    if (!interpreted) return;
+    if (interpreted.type === "dtc") {
+      if (interpreted.kind === "stored") module.sawStored = true;
+      if (interpreted.kind === "pending") module.sawPending = true;
+      if (interpreted.kind === "permanent") module.sawPermanent = true;
+      addUnique(module[interpreted.kind], interpreted.codes);
+      return;
+    }
+    if (interpreted.type === "uds") {
+      interpreted.records.forEach(function (record) {
+        if (!module.moduleCodes.some(function (item) { return item.code === record.code && item.status === record.status; })) {
+          module.moduleCodes.push(record);
+        }
+      });
+      return;
+    }
+    if (interpreted.type === "pid") {
+      var data = interpreted.data;
+      if (interpreted.pid === 0x01 && data.length >= 1) {
+        module.mil = (data[0] & 0x80) !== 0;
+        module.dtcCount = data[0] & 0x7f;
+      } else if (interpreted.pid === 0x03) {
+        data.forEach(function (value) {
+          if (!value) return;
+          var label = FUEL_SYSTEM[value] || ("Status " + value);
+          if (module.loop.indexOf(label) === -1) module.loop.push(label);
+        });
+      } else if (interpreted.pid === 0x21) {
+        module.distanceMilKm = word16(data);
+      } else if (interpreted.pid === 0x30 && data.length >= 1) {
+        module.warmups = data[0];
+      } else if (interpreted.pid === 0x31) {
+        module.distanceClearKm = word16(data);
+      }
+      return;
+    }
+    if (interpreted.type === "info") {
+      var text = textAfterCount(interpreted.data);
+      if (interpreted.pid === 0x02) {
+        var vin = asVin(text);
+        if (vin) module.vin = vin;
+        else if (text.length >= 4) module.idText = text;
+      } else if (interpreted.pid === 0x0a && text) {
+        module.reportedName = text;
+      }
+    }
+  }
+
+  function defaultTitle(id, reportedName) {
+    if (reportedName) return reportedName + " (" + id + ")";
+    if (id === "7E8") return "Engine (7E8)";
+    if (!id || id === "OBD") return "On-board diagnostics";
+    return "Module " + id;
+  }
+
+  function formatDistance(km) {
+    if (typeof km !== "number" || !isFinite(km)) return null;
+    var miles = Math.round(km * 0.621371 * 10) / 10;
+    return km + " km (" + miles.toFixed(1) + " mi)";
+  }
+
+  function eachCode(module, visit) {
+    ["stored", "pending", "permanent"].forEach(function (kind) {
+      module[kind].forEach(function (code) { visit(code); });
+    });
+    module.moduleCodes.forEach(function (row) { visit(row.code); });
+  }
+
+  function buildReport(sections) {
+    var modules = new Map();
+    var notices = [];
+    var answered = false;
+    function ensure(id) {
+      var key = id || "OBD";
+      if (!modules.has(key)) modules.set(key, blank(key));
+      return modules.get(key);
+    }
+    (sections || []).forEach(function (section) {
+      parseElmReply(section && section.raw).forEach(function (message) {
+        if (message.kind === "notice") {
+          if (notices.indexOf(message.text) === -1) notices.push(message.text);
+          return;
+        }
+        var interpreted = interpretPayload(message.bytes);
+        if (!interpreted || interpreted.type === "negative") {
+          if (interpreted && interpreted.type === "negative") answered = true;
+          return;
+        }
+        answered = true;
+        applyInterpreted(ensure(message.ecu), interpreted);
+      });
+    });
+    var list = Array.from(modules.values()).map(function (module) {
+      var copy = Object.assign({}, module);
+      copy.title = defaultTitle(module.id, module.reportedName);
+      return copy;
+    });
+    var unique = [];
+    var chassis = [];
+    list.forEach(function (module) {
+      eachCode(module, function (code) {
+        if (unique.indexOf(code) === -1) unique.push(code);
+        if (code.charAt(0) === "C" && chassis.indexOf(code) === -1) chassis.push(code);
+      });
+    });
+    return {
+      modules: list,
+      uniqueCodes: unique,
+      chassisCodes: chassis,
+      answered: answered,
+      notices: notices,
+      distance: formatDistance
+    };
+  }
+
+  // Soft header for FIXD-class adapters that reject ATCRA / flow-control setup.
+  // Physical ATSH alone is enough for many single-frame ABS replies.
+  // J1850 uses 6-hex ATSH (e.g. ATSH6C29F1) with no CRA.
+  function adapterHeaderSoft(node) {
+    var request = String((node && node.request) || "");
+    var commands = [];
+    if (request.length === 8) commands.push("ATCP18");
+    commands.push("ATSH" + request);
+    return commands;
+  }
+
+  function adapterHeader(node) {
+    var request = String((node && node.request) || "");
+    if (isJ1850Node(node) || !node.response) return adapterHeaderSoft(node);
+    var commands = [];
+    if (request.length === 8) commands.push("ATCP18");
+    commands.push("ATSH" + request, "ATCRA" + node.response, "ATFCSH" + request, "ATFCSD300000", "ATFCSM1");
+    return commands;
+  }
+
+  // Header attempts for one ABS/EBCM node.
+  // J1850: ATSH only. CAN: CRA first — live FIXD↔2008 Sierra log accepted every
+  // ATSH/ATCRA with OK (never ?); ABS still NO DATA on the bus, so soft-first
+  // only wasted time. Soft remains a fallback if CRA setup fails.
+  function ebcmHeaderAttempts(node, profile) {
+    if (isJ1850Node(node)) {
+      return [{ label: "J1850 ATSH", commands: adapterHeaderSoft(node) }];
+    }
+    var soft = { label: "soft ATSH", commands: adapterHeaderSoft(node) };
+    var cra = { label: "CRA + flow-control", commands: adapterHeader(node) };
+    return [cra, soft];
+  }
+
+  function clearAccepted(reply) {
+    var text = String(reply || "").toUpperCase();
+    if (!text.trim()) return false;
+    if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\b\?\b/.test(text)) return false;
+    if (/\bOK\b/.test(text)) return true;
+    var compact = text.replace(/[^0-9A-F]/g, "");
+    // 44 = Mode 04 positive; 54 = service 14 positive (CAN ISO-TP or J1850 6CF1xx54).
+    return /44|54|7F14/.test(compact);
+  }
+
+  function replyLooksLikeAbs(raw) {
+    if (replyHasVehicleData(raw)) return true;
+    var text = String(raw || "").toUpperCase();
+    if (!text.trim()) return false;
+    if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\b\?\b/.test(text)) return false;
+    var compact = text.replace(/[^0-9A-F]/g, "");
+    // J1850 59 DTC reply or 54 clear, or CAN positive with headers still present.
+    return /59|54|43|47|7F19/.test(compact);
+  }
+
+  function absCodeBadge(code) {
+    var normalized = String(code || "").trim().toUpperCase();
+    if (normalized.charAt(0) === "C") return "ABS";
+    if (normalized === "U0121") return "ABS link";
+    return "";
+  }
+
+  function chassisAbsCandidates() {
+    var seen = {};
+    var out = [];
+    function add(node) {
+      var key = String(node.request || "").toUpperCase();
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      out.push(node);
+    }
+    GM_J1850_NODES.forEach(add);
+    SIERRA_ABS_PROBE_NODES.forEach(add);
+    GM_CANDIDATE_NODES.forEach(add);
+    EXTRA_NODES.filter(function (node) {
+      return node.request === "740" || node.request === "7B0" || /^18DA[1234]0F1$/i.test(node.request) || /^18DA28F1$/i.test(node.request);
+    }).forEach(add);
+    return out;
+  }
+
+  function needsExtendedSession(raw) {
+    var compact = String(raw || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+    return compact.indexOf("7F197E") !== -1 || compact.indexOf("7F1922") !== -1 || compact.indexOf("7F1911") !== -1;
+  }
+
+  function replyHasVehicleData(raw) {
+    return parseElmReply(raw).some(function (message) {
+      return message.kind === "data" && interpretPayload(message.bytes);
+    });
+  }
+
+  root.ATDDVehicleScan = {
+    FUNCTIONAL_READS: FUNCTIONAL_READS,
+    PHYSICAL_NODES: PHYSICAL_NODES,
+    EXTRA_NODES: EXTRA_NODES,
+    PRIMARY_VEHICLE: PRIMARY_VEHICLE,
+    GM_CANDIDATE_NODES: GM_CANDIDATE_NODES,
+    SIERRA_ABS_PROBE_NODES: SIERRA_ABS_PROBE_NODES,
+    GM_J1850_NODES: GM_J1850_NODES,
+    GM_ECM_NODES: GM_ECM_NODES,
+    GM_BCM_NODES: GM_BCM_NODES,
+    CASE_LEARN_ENABLE: CASE_LEARN_ENABLE,
+    CASE_LEARN_KEEPALIVE_MS: CASE_LEARN_KEEPALIVE_MS,
+    CASE_LEARN_KEEPALIVE_COUNT: CASE_LEARN_KEEPALIVE_COUNT,
+    J1850_MODULE_READS: J1850_MODULE_READS,
+    J1850_CLEAR_COMMANDS: J1850_CLEAR_COMMANDS,
+    CAN_CLEAR_COMMANDS: CAN_CLEAR_COMMANDS,
+    FIXD_EBCM_PROTOCOLS: FIXD_EBCM_PROTOCOLS,
+    CHASSIS_EBCM_PROTOCOLS: CHASSIS_EBCM_PROTOCOLS,
+    CHASSIS_EBCM_SETUP: CHASSIS_EBCM_SETUP,
+    FIXD_EBCM_SETUP: FIXD_EBCM_SETUP,
+    classifyAdapter: classifyAdapter,
+    ebcmProtocolsFor: ebcmProtocolsFor,
+    ebcmSetupFor: ebcmSetupFor,
+    isJ1850Node: isJ1850Node,
+    protocolBus: protocolBus,
+    ebcmNodesFor: ebcmNodesFor,
+    ebcmReadsFor: ebcmReadsFor,
+    ebcmClearCommandsFor: ebcmClearCommandsFor,
+    allAbsClearTargets: allAbsClearTargets,
+    allBcmClearTargets: allBcmClearTargets,
+    allEcmClearTargets: allEcmClearTargets,
+    isBcmNode: isBcmNode,
+    isEcmNode: isEcmNode,
+    caseLearnProtocols: caseLearnProtocols,
+    caseLearnSetup: caseLearnSetup,
+    postClearBrakeLampHint: postClearBrakeLampHint,
+    postCamCrankRelearnHint: postCamCrankRelearnHint,
+    absNoAnswerMessage: absNoAnswerMessage,
+    MODULE_READS: MODULE_READS,
+    MODULE_READS_SAFE: MODULE_READS_SAFE,
+    RESTORE_HEADER: RESTORE_HEADER,
+    CLEAR_EMISSIONS: CLEAR_EMISSIONS,
+    CLEAR_MODULE: CLEAR_MODULE,
+    EXTENDED_SESSION: EXTENDED_SESSION,
+    DEFAULT_SESSION: DEFAULT_SESSION,
+    decodeDtcPair: decodeDtcPair,
+    parseElmReply: parseElmReply,
+    interpretPayload: interpretPayload,
+    buildReport: buildReport,
+    formatDistance: formatDistance,
+    adapterHeader: adapterHeader,
+    adapterHeaderSoft: adapterHeaderSoft,
+    ebcmHeaderAttempts: ebcmHeaderAttempts,
+    clearAccepted: clearAccepted,
+    replyLooksLikeAbs: replyLooksLikeAbs,
+    absCodeBadge: absCodeBadge,
+    chassisAbsCandidates: chassisAbsCandidates,
+    needsExtendedSession: needsExtendedSession,
+    replyHasVehicleData: replyHasVehicleData,
+    allProbeNodes: allProbeNodes
+  };
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,6 +1,6 @@
 {
   "appId": "com.netgene.atdd.ble",
-  "appName": "Auto/Truck Diagnostics for Dummies",
+  "appName": "DUMMY DIAGNOSTICS",
   "webDir": "www",
   "server": {
     "androidScheme": "https"
@@ -8,10 +8,10 @@
   "plugins": {
     "BluetoothLe": {
       "displayStrings": {
-        "scanning": "Scanning for FIXD / OBD…",
+        "scanning": "Scanning for BLE OBD-II adapters…",
         "cancel": "Cancel",
         "availableDevices": "Available devices",
-        "noDeviceFound": "No FIXD/OBD device found"
+        "noDeviceFound": "No compatible OBD-II adapter found"
       }
     }
   }
