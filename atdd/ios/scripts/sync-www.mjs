@@ -40,7 +40,12 @@ if (platform === "android") {
   let html = fs.readFileSync(entry, "utf8").replace(/\r\n/g, "\n");
   html = replaceOnce(html, '<script src="./bluetooth.js"></script>', '<script type="module" src="./scanner/iphone-scanner.js"></script>');
   if (!html.includes('tools/index.html#cdi')) {
-    html = replaceOnce(html, '<details class="extra card" id="privacyCard">\n          <summary>Privacy', '<p><a href="./tools/index.html#cdi">Ignition &amp; Electrical Diagnostics</a></p>\n        <details class="extra card" id="privacyCard">\n          <summary>Privacy');
+    const privacyAnchor = '<details class="extra card" id="privacyCard">';
+    html = replaceOnce(
+      html,
+      privacyAnchor,
+      '<p><a href="./tools/index.html#cdi">Ignition &amp; Electrical Diagnostics</a></p>\n        ' + privacyAnchor
+    );
   }
   fs.writeFileSync(entry, html);
   const cdi = path.join(tools, "index.html");

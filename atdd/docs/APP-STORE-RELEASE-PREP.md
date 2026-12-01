@@ -80,3 +80,10 @@ Not allowed until verified per brand/protocol:
 ## Status board note
 
 mike-ai-platform MCP authentication was **declined**. Progress for this directive is tracked in git (`atdd/docs/*`) and PR description until the board is available.
+
+
+## Submission package (this prep)
+
+See `atdd/app-store-submission/` for the 15-part App Store Submission Package and `ASC-COPY-READY.md`.
+Website drafts (not live): `atdd/website-ready/`.
+App Store candidate gates writes via `atdd/classic/data/release-gates.js`.

@@ -65,9 +65,11 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Look uses your camera to capture inspection photos and video.</string>
+	<string>Look uses your camera to capture inspection photos and video for on-device diagnostic clues. Media stay on this device unless you export them.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Listen uses your microphone to record vehicle sounds.</string>
+	<string>Listen uses your microphone to record vehicle sounds for on-device diagnostic clues. Recordings stay on this device unless you export them.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Look can import inspection photos or videos you already saved so the app can summarize them on this device.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>DUMMY DIAGNOSTICS uses Bluetooth to talk to compatible ELM327-style OBD-II adapters for vehicle diagnostics. Manufacturer-specific features are labeled until field-verified.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
