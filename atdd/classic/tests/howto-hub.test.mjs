@@ -50,6 +50,10 @@ assert.ok(
   scanners.articles.some((a) => a.id === "stabilitrak-traction-lamps"),
   "scanners hub includes Stabilitrak / Traction lamp guide"
 );
+assert.ok(
+  scanners.articles.some((a) => a.id === "clear-dic-dash-before-repair"),
+  "scanners hub includes Clear DIC / dash before repair guide"
+);
 
 console.log("howto-hub tests passed", {
   categories: pack.categories.length,

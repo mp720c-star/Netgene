@@ -116,6 +116,20 @@
             ]
           ),
           article(
+            "clear-dic-dash-before-repair",
+            "Clear DIC / dash + ABS before the DIY repair is finished",
+            "You can clear Driver Information Center messages, ABS / brake codes, and Stabilitrak / Traction Off lamps even when the DIY repair steps are not complete — then turn Stabilitrak / traction back on.",
+            [
+              "Connect the scanner. Tap Clear DIC / dash + ABS (one confirm).",
+              "That clears BCM message-center / body codes, then ABS / EBCM. Repair complete is not required.",
+              "When EBCM returns clear-accept (54), the StabiliTrak panel opens — tap Turn ON / re-enable and finish key off → door → 60s → drive above ~10 mph.",
+              "Codes and lamps can return until the fault is fixed. Clearing restores aids for the next drive; it is not the repair. TPMS stays separate."
+            ],
+            [
+              { kind: "scroll", target: "bluetoothCard", label: "Clear DIC / dash + ABS" }
+            ]
+          ),
+          article(
             "fixd-abs-capture",
             "Capture FIXD app ABS traffic",
             "FIXD ABS clear for DUMMY DIAGNOSTICS needs a BLE capture of the official FIXD app talking ABS on your Sierra. Drop the export in atdd/fixd-capture/inbox/ and run the analyzer.",

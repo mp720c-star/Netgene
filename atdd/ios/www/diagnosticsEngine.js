@@ -127,7 +127,7 @@ const DiagEngine = (() => {
         'Find the ABS hydraulic unit (usually in the left-front engine bay). Unplug the big connector and look for green corrosion or water.',
         'If the connector is wet, dry it with electrical cleaner, dielectric grease lightly, and reseat. Do not spray water into the module.',
         'A yaw/lateral sensor sealed inside the module is not a driveway swap on most trucks. If power and grounds are good and the code returns immediately, that is a shop module/sensor job.',
-        'Clear codes only after the repair. Clearing alone will not fix a wet connector.'
+        'You may Clear DIC / dash + ABS before the DIY repair is finished to drop Stabilitrak / Traction Off lamps, then finish the lamp reset. Clearing alone will not fix a wet connector — codes can return.'
       ]
     },
     C0065: {

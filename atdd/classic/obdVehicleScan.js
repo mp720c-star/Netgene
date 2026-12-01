@@ -332,6 +332,15 @@
     );
   }
 
+  // Explicit TestFlight path: clear DIC / dash messages + ABS without waiting for DIY repair complete.
+  function dicDashClearHint() {
+    return (
+      "Clear DIC / dash + ABS is allowed even when the DIY repair is not finished. " +
+      "It clears BCM message-center / body codes, then ABS / EBCM so Stabilitrak and Traction Control can turn back on after the lamp reset. " +
+      "Codes and lamps can return on the next drive until the fault is fixed — clearing is not the repair."
+    );
+  }
+
   function isSilentBusReply(reply) {
     var text = String(reply || "").toUpperCase().trim();
     if (!text) return true;
@@ -869,6 +878,7 @@
     stabilitrakLampResetSteps: stabilitrakLampResetSteps,
     stabilitrakOffHint: stabilitrakOffHint,
     stabilitrakOnHint: stabilitrakOnHint,
+    dicDashClearHint: dicDashClearHint,
     postCamCrankRelearnHint: postCamCrankRelearnHint,
     absNoAnswerMessage: absNoAnswerMessage,
     MODULE_READS: MODULE_READS,

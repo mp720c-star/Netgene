@@ -85,6 +85,7 @@
     const clear = byId("btnBtClearVehicle");
     const clearEcm = byId("btnBtClearEcm");
     const clearBcm = byId("btnBtClearBcm");
+    const clearDic = byId("btnBtClearDicDash");
     const relearn = byId("btnBtCamCrankRelearn");
     const disc = byId("btnBtDisconnect");
     const webOk = webBluetoothAvailable();
@@ -95,6 +96,7 @@
     if (clear) clear.disabled = busy || !writeChar;
     if (clearEcm) clearEcm.disabled = busy || !writeChar;
     if (clearBcm) clearBcm.disabled = busy || !writeChar;
+    if (clearDic) clearDic.disabled = busy || !writeChar;
     if (relearn) relearn.disabled = busy || !writeChar;
     if (disc) disc.disabled = busy || !device;
   }
@@ -199,6 +201,18 @@
           ". Warm engine, clear area, block wheels, hold the brake, then a smooth pull to about 4000 rpm until fuel cut. Keep people clear of the front of the vehicle.",
         note: "DUMMY DIAGNOSTICS keeps GM Mode AE CASE enable alive while you do the pull, then you Clear ECM and re-read. Abort if the engine is cold or the battery is weak.",
         confirmLabel: "Cam / crank relearn",
+      });
+    }
+    if (kind === "dic") {
+      return confirmScannerAction({
+        title: "Clear DIC / dash messages + ABS?",
+        body:
+          "Clears BCM (Driver Information Center / body messages) then ABS / EBCM on " +
+          vehicle +
+          " so Service Stabilitrak, Traction Control Off, and ABS / brake lamps can drop. You do not need to finish the DIY repair first — codes may return until the fault is fixed. Park, key on, engine off.",
+        note:
+          "After clear-accept, use StabiliTrak / Traction → Turn ON (key off → door → 60s → drive >10 mph). TPMS is not cleared. Red BRAKE alone can be fluid or parking brake.",
+        confirmLabel: "Clear DIC / dash + ABS",
       });
     }
     return confirmScannerAction({
@@ -992,6 +1006,96 @@
     await readCodesLive();
   }
 
+  async function runBcmClearCore(scan, profile) {
+    const targets =
+      (scan && typeof scan.allBcmClearTargets === "function" && scan.allBcmClearTargets()) ||
+      (scan && scan.GM_BCM_NODES) ||
+      [];
+    return clearModuleTargetsLive({
+      targets,
+      seedNodes: (answeredNodes || []).filter((node) => scan && scan.isBcmNode && scan.isBcmNode(node)),
+      banner: "Clearing BCM (DIC / body messages) via " + profile.label + " — J1850 6C40F1 and CAN 244.",
+      successLabel: "Clear BCM",
+      alsoPhysical04: false,
+      useProtocolFilter: false,
+    });
+  }
+
+  async function runAbsClearCore(scan, profile) {
+    const nodes = [];
+    const seen = new Set();
+    function addNode(node) {
+      const key = String(node?.request || "").toUpperCase();
+      if (!key || seen.has(key)) return;
+      if (scan && scan.isBcmNode && scan.isBcmNode(node)) return;
+      seen.add(key);
+      nodes.push(node);
+    }
+    (answeredNodes || []).forEach(addNode);
+    if (scan && typeof scan.allAbsClearTargets === "function") {
+      scan.allAbsClearTargets().forEach(addNode);
+    } else if (scan && typeof scan.chassisAbsCandidates === "function") {
+      scan.chassisAbsCandidates().forEach(addNode);
+    } else if (scan && scan.SIERRA_ABS_PROBE_NODES) {
+      scan.SIERRA_ABS_PROBE_NODES.forEach(addNode);
+    } else if (!nodes.length) {
+      (await probeClearNodes()).forEach(addNode);
+    }
+    answeredNodes = nodes;
+    return clearModuleTargetsLive({
+      targets: nodes,
+      banner:
+        "Clearing ABS / EBCM via " +
+        profile.label +
+        " — J1850 + CAN, read-before-clear. Targets brake, ABS, Stabilitrak, Traction Control Off, and related DIC messages. Not TPMS.",
+      successLabel: "Clear ABS / EBCM",
+      alsoPhysical04: false,
+    });
+  }
+
+  async function clearDicDashLive() {
+    if (!writeChar) throw new Error("Connect a scanner first.");
+    const accepted = await confirmClear("dic");
+    if (!accepted) {
+      log("Clear DIC / dash + ABS cancelled. Nothing was sent to the vehicle.");
+      return;
+    }
+    const scan = global.ATDDVehicleScan;
+    const profile = adapterProfile || refreshAdapterProfile();
+    if (scan && typeof scan.dicDashClearHint === "function") log(scan.dicDashClearHint());
+    log(
+      "Clear DIC / dash + ABS for " +
+        primaryVehicleLabel() +
+        " via " +
+        profile.label +
+        " — repair does not need to be finished first."
+    );
+    await resetFunctionalAddressing(scan);
+    const bcmCleared = await runBcmClearCore(scan, profile);
+    if (!bcmCleared) log("Clear BCM (DIC): no BCM accept on this adapter pass.");
+    else log("Clear BCM (DIC / body messages) path accepted.");
+    const absCleared = await runAbsClearCore(scan, profile);
+    if (!absCleared) {
+      log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
+      showStabilitrakPanel({
+        reason: "clear-miss",
+        body:
+          "DIC / ABS clear did not get EBCM clear-accept (54). Message-center and Stabilitrak lamps usually stay on until EBCM accepts. Probe ABS / EBCM and try again, or use StabiliTrak / Traction → Lamps still on.",
+      });
+    } else {
+      log("Clear ABS / EBCM path accepted after DIC clear.");
+      if (scan && typeof scan.postClearBrakeLampHint === "function") log(scan.postClearBrakeLampHint());
+      showStabilitrakPanel({
+        reason: "clear-ok",
+        body:
+          "DIC / dash + ABS clear accepted. Tap Turn ON / re-enable to finish Stabilitrak / Traction (key off → door → 60s → drive >10 mph). Codes may return if the DIY repair is still open — that is expected.",
+        autoStartReset: true,
+      });
+    }
+    log("Rescanning emissions after Clear DIC / dash + ABS.");
+    await readCodesLive();
+  }
+
   async function camCrankRelearnLive() {
     if (!writeChar) throw new Error("Connect a scanner first.");
     const accepted = await confirmClear("relearn");
@@ -1334,6 +1438,7 @@
     bindClear("btnBtClearEcm", clearEcmLive, "Clear ECM");
     bindClear("btnBtClearBcm", clearBcmLive, "Clear BCM");
     bindClear("btnBtClearVehicle", clearVehicleLive, "Clear ABS / EBCM");
+    bindClear("btnBtClearDicDash", clearDicDashLive, "Clear DIC / dash + ABS");
     bindClear("btnBtCamCrankRelearn", camCrankRelearnLive, "Cam / crank relearn");
     bindStabilitrakUi();
 

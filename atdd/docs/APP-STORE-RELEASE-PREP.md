@@ -64,6 +64,13 @@ Not allowed until verified per brand/protocol:
 - ABS / BRAKE staying lit after Clear is expected until that lamp reset finishes; TPMS is still not cleared here
 - Apple: `APPLE_PROCESSING_STATE=VALID`, marketing `1.2.0`, build number **49** (uploaded ~8:02 AM America/Chicago, 1 Dec 2026)
 
+## Clear DIC / dash + ABS (before DIY repair complete)
+
+- Scanner card button **Clear DIC / dash + ABS** (TestFlight path)
+- Clears BCM message-center / body codes, then ABS / EBCM, even when DIY repair steps are not finished
+- Opens **StabiliTrak / Traction → Turn ON** (lamp reset) after EBCM clear-accept (54)
+- Honest: codes/lamps can return until the fault is fixed; TPMS still not cleared
+
 ## Status board note
 
 mike-ai-platform MCP authentication was **declined**. Progress for this directive is tracked in git (`atdd/docs/*`) and PR description until the board is available.
