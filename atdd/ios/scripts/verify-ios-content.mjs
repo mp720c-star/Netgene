@@ -9,7 +9,11 @@ const ios = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(process.argv[2] || path.join(ios, "www"));
 const classic = path.resolve(ios, "../classic");
 const entry = fs.readFileSync(path.join(root, "index.html"), "utf8");
-assert.match(entry, /<title>Auto\/Truck Diagnostics for Dummies<\/title>/);
+assert.match(entry, /<title>DUMMY DIAGNOSTICS — Auto &amp; Truck Repair Made Easy<\/title>/);
+assert.match(entry, /<h1>DUMMY DIAGNOSTICS /);
+assert.match(entry, /dummydiagnostics\.com/);
+assert.doesNotMatch(entry, /Auto\/Truck Diagnostics for Dummies/);
+assert.doesNotMatch(entry, />ATDD</);
 for (const label of ["Diagnose", "Listen", "Look", "Code"]) assert.ok(entry.includes(">" + label + "</button>"), label);
 assert.ok(!entry.includes('id="btnBluetoothTop"'));
 assert.ok(entry.includes('id="btnBtConnect"'));
@@ -163,6 +167,6 @@ assert.equal(manifest.source_app_js_sha256, "b01eee6cd36be89a57eec5888a0aead3793
 assert.equal(manifest.profile_count, 69);
 assert.ok(Array.isArray(manifest.excluded_from_ship));
 
-console.log("Original ATDD launch page, 4783 baseline DTCs plus 7395 SAE generic additions, symptom repair database, repair jobs, diagnostic engine and native scanner verified.");
+console.log("DUMMY DIAGNOSTICS launch page, 4783 baseline DTCs plus 7395 SAE generic additions, symptom repair database, repair jobs, diagnostic engine and native scanner verified.");
 console.log("Packaged DTC database SHA-256 " + createHash("sha256").update(data).digest("hex"));
 console.log("Packaged CDI pinoutDB " + pinout.profile_count + " profiles, vehicle index " + index.counts.entries + " entries.");

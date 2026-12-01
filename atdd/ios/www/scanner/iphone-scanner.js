@@ -825,7 +825,7 @@ function wireScannerUi() {
   // Keep launch text simple — do not call scanApi() during cold start.
   setText(
     lead,
-    "Pair an ELM327-style BLE reader. On FIXD, Probe/Clear use ATDD's J1850 + CAN ABS path (beyond the FIXD app). Tuned for " +
+    "Pair an ELM327-style BLE reader. On FIXD, Probe/Clear use DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app). Tuned for " +
       primaryVehicleLabel() +
       ". FIXD claim is " +
       FIXD_COMPATIBILITY +
@@ -929,7 +929,7 @@ async function choose() {
         fixdName +
         ". Adapter profile: " +
         profile.label +
-        ". Tap Read codes (emissions). Probe ABS / Clear run ATDD's J1850 + CAN ABS path (beyond the FIXD app on FIXD hardware)."
+        ". Tap Read codes (emissions). Probe ABS / Clear run DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app on FIXD hardware)."
     );
   });
 }
