@@ -10,7 +10,7 @@
 | --- | --- |
 | Bundle ID | `com.netgene.atdd.ble` |
 | Marketing version | `1.2.0` |
-| Latest TestFlight inspected | Build **49** (Apple **VALID**, 1 Dec 2026) |
+| Latest TestFlight inspected | Build **53** Apple **VALID** (duplicate docs-push of same ASC candidate). Run [46762517236](https://github.com/mp720c-star/Netgene/actions/runs/46762517236) @ `5821279`; uploaded ~4:48 PM America/Chicago, 1 Dec 2026. Primary candidate also VALID as build **52** (run 46761845872 @ `f3cba20`). |
 | Display name (user-facing) | DUMMY DIAGNOSTICS |
 
 ## Release gates (blockers)
@@ -19,7 +19,7 @@
 2. **Physical vehicle + scanner testing** — FIXD and at least one generic ELM327 BLE adapter; record results; no fabricated data.
 3. **Unverified write / clear** — keep Mode 04 / module clear / CASE relearn **disabled** on the App Store candidate until field-verified. TestFlight may keep them for controlled testing.
 4. **Screenshots + listing** — official copy only (see `APP-STORE-LISTING-DRAFT.md`).
-5. **Privacy policy + support** — live on dummydiagnostics.com and mirrored in-app docs.
+5. **Privacy policy + support** — interim live on https://dummy-diagnostics-legal.vercel.app/privacy/ (+ support/terms/disclaimer); Netlify `dummydiagnostics.com/privacy` still 404 until cutover.
 6. **Hardware demo recording** for App Review (BLE adapter path).
 7. **Michael approval** before “Submit to App Review.”
 8. **AI Project Platform status board** — reporting blocked this run (mike-ai-platform MCP declined); update manually or re-enable MCP later.
@@ -64,6 +64,19 @@ Not allowed until verified per brand/protocol:
 - ABS / BRAKE staying lit after Clear is expected until that lamp reset finishes; TPMS is still not cleared here
 - Apple: `APPLE_PROCESSING_STATE=VALID`, marketing `1.2.0`, build number **49** (uploaded ~8:02 AM America/Chicago, 1 Dec 2026)
 
+## App Store candidate (TestFlight builds 52 + 53)
+
+- Primary: `cursor/atdd-testflight-upload-asc-389e` @ `f3cba20` → build **52** VALID (~4:43 PM America/Chicago) — https://github.com/mp720c-star/Netgene/actions/runs/46761845872
+- Duplicate docs push @ `5821279` → build **53** VALID (~4:48 PM America/Chicago) — https://github.com/mp720c-star/Netgene/actions/runs/46762517236
+- Marketing `1.2.0`; includes release-prep gates + legal pack + Ignition pinout recovery
+- One-shot push trigger removed (`e8b7ea6`); later docs pushes did not start new uploads
+
+## Ignition pinout recovery (TestFlight build 51)
+
+- Uploaded from `cursor/atdd-testflight-upload-389e` @ 2fda285 (includes recovered 71-profile / 448-slot pinout DB + interactive workbench)
+- Vehicle + Tools → **Ignition & Electrical Diagnostics**
+- Apple: `APPLE_PROCESSING_STATE=VALID`, marketing `1.2.0`, build number **51** (uploaded ~4:20 PM America/Chicago, 1 Dec 2026)
+
 ## Clear DIC / dash + ABS (before DIY repair complete)
 
 - Scanner card button **Clear DIC / dash + ABS** (TestFlight path)
@@ -73,4 +86,17 @@ Not allowed until verified per brand/protocol:
 
 ## Status board note
 
-mike-ai-platform MCP authentication was **declined**. Progress for this directive is tracked in git (`atdd/docs/*`) and PR description until the board is available.
+mike-ai-platform MCP unavailable this run. Progress appended to Google Status Board Doc `1KkCQdfBMGUe4QPG_zFT_GpN66DjFJjdTpPpeZiAIQf4` and mirrored in git.
+
+## Approved publish actions (1 Dec 2026, America/Chicago)
+
+- Legal pack deployed to Vercel project `dummy-diagnostics-legal` (`prj_9mG3mZwq00MrAr1gECMhjh6D7SnI`), production alias `https://dummy-diagnostics-legal.vercel.app/` (all routes HTTP 200).
+- Privacy Doc note: https://docs.google.com/document/d/1neGLT6nLNdjkB5p8EjfNDB-h7TZJh0sP7GGaMLLMBoI/edit
+- TestFlight ASC-candidate builds **52** and **53** both Apple `VALID` (runs 46761845872 @ `f3cba20`, 46762517236 @ `5821279`). One-shot push trigger removed (`e8b7ea6`); later docs pushes did not re-upload.
+- Netlify cutover **not** performed (no Netlify auth).
+
+## Submission package (this prep)
+
+See `atdd/app-store-submission/` for the 15-part App Store Submission Package and `ASC-COPY-READY.md`.
+Website drafts (source): `atdd/website-ready/`; interim live legal: Vercel alias above.
+App Store candidate gates writes via `atdd/classic/data/release-gates.js`.

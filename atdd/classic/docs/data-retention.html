@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Data Retention &amp; Deletion — Dummy Diagnostics</title>
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <div class="wrap">
+    <p class="doc-nav"><a class="button ghost" href="../index.html">Back to app</a></p>
+    <div class="hero">
+      <h1>Data Retention and Deletion</h1>
+      <div class="sub">DUMMY DIAGNOSTICS</div>
+    </div>
+    <div class="card">
+      <p>Dummy Diagnostics stores diagnostic case summaries and related preferences in on-device storage (WebView <code>localStorage</code>).</p>
+      <ul>
+        <li><strong>Latest case</strong> key: cleared via Clear Saved Case or new-scan delete options.</li>
+        <li><strong>Saved vehicle list</strong> keys: cleared when you remove them or choose delete-on-new-scan options that target those keys.</li>
+        <li><strong>Legal acceptance</strong> flag: cleared if you uncheck acceptance or clear site data / uninstall.</li>
+        <li><strong>Exports</strong> you save to Files/Mail/etc. are outside the app; delete them yourself.</li>
+      </ul>
+      <p>There is no cloud account deletion flow because this build has no user accounts. Uninstall removes the app’s local WebView data for that installation.</p>
+      <p>See <a href="./privacy.html">Privacy Policy</a>.</p>
+    </div>
+  </div>
+</body>
+</html>

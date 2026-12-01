@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hardware Compatibility — Dummy Diagnostics</title>
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <div class="wrap">
+    <p class="doc-nav"><a class="button ghost" href="../index.html">Back to app</a></p>
+    <div class="hero">
+      <h1>Bluetooth &amp; OBD-II Compatibility</h1>
+      <div class="sub">DUMMY DIAGNOSTICS</div>
+      <div class="sub">Honest limits — not universal claims</div>
+    </div>
+    <div class="card">
+      <p>Dummy Diagnostics is intended to work with a <strong>range of Bluetooth Low Energy OBD-II adapters</strong> that speak documented ELM327-compatible (and, where applicable, STN-style) AT-command protocols. It is <strong>not</strong> exclusive to FIXD and does <strong>not</strong> claim affiliation with FIXD or other manufacturers.</p>
+
+      <h2>Transports</h2>
+      <ul>
+        <li><strong>Bluetooth Low Energy (BLE)</strong> — primary path on iPhone via Capacitor Bluetooth LE.</li>
+        <li><strong>Bluetooth Classic</strong> — not equivalently available to third-party iPhone apps the way it can be on some Android/Windows stacks. Classic-only adapters may not work on iPhone.</li>
+        <li><strong>Wi-Fi OBD adapters</strong> — not the primary iPhone path in this build.</li>
+        <li><strong>Proprietary OEM security / licensed dealer tools</strong> — not supported; never bypassed.</li>
+      </ul>
+
+      <h2>Brand targets (claim only after field proof)</h2>
+      <p>FIXD, Veepeak, Vgate, OBDLink, and generic ELM327-style BLE readers may appear in discovery when the OS exposes them. Manufacturer-specific ABS, write, and learn paths remain labeled until verified on physical vehicles.</p>
+      <p><strong>Physical vehicle + adapter verification status for this release package:</strong> UNVERIFIED in this Cloud Agent environment. See the App Store Submission Package compatibility matrix.</p>
+
+      <h2>Important distinctions</h2>
+      <ul>
+        <li>Bluetooth connected ≠ ECU answered.</li>
+        <li>Reading codes ≠ repairing the fault.</li>
+        <li>Clearing codes may erase freeze frame and readiness data.</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>
