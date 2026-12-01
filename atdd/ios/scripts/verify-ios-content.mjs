@@ -72,7 +72,7 @@ assert.ok(entry.includes('id="bonusAppsCard"'));
 assert.ok(entry.includes('id="btnBonusDummyDiagnostics"'));
 assert.match(entry, /data-external-url="https:\/\/www\.dummydiagnostics\.com\/"/);
 assert.ok(entry.includes('src="./scanner/iphone-scanner.js"'));
-for (const file of ["app.js", "icon.png", "styles.css", "diagnosticsEngine.js", "scanReadout.js", "vehicleCatalog.js", "sessionReset.js", "dtcGuidance.js", "symptomRepair.js", "data/dtc-db.js", "data/common-jobs.js", "data/howto-hub.js", "data/cdi-pinout-db.js", "data/cdi-pinout-db.json", "data/cdi-pinout-db.manifest.json", "data/vehicle-index.js", "data/vehicle-index.json", "data/dtc-sae-generic-additions.js", "data/dtc-guidance-overlay.js", "data/dtc-guidance.manifest.json", "data/symptom-repair-db.js", "data/symptom-repair.manifest.json"]) {
+for (const file of ["app.js", "icon.png", "styles.css", "fonts.css", "fonts/NunitoSans.woff2", "fonts/Outfit.woff2", "diagnosticsEngine.js", "scanReadout.js", "vehicleCatalog.js", "sessionReset.js", "dtcGuidance.js", "symptomRepair.js", "data/dtc-db.js", "data/common-jobs.js", "data/howto-hub.js", "data/cdi-pinout-db.js", "data/cdi-pinout-db.json", "data/cdi-pinout-db.manifest.json", "data/vehicle-index.js", "data/vehicle-index.json", "data/dtc-sae-generic-additions.js", "data/dtc-guidance-overlay.js", "data/dtc-guidance.manifest.json", "data/symptom-repair-db.js", "data/symptom-repair.manifest.json"]) {
   const packed = fs.readFileSync(path.join(root, file));
   assert.ok(packed.equals(fs.readFileSync(path.join(classic, file))), "Changed original " + file);
 }
@@ -84,7 +84,9 @@ assert.match(entry, /src="\.\/sessionReset\.js"/);
 assert.match(entry, /id="btnNewScanTop"/);
 assert.match(entry, /class="tabbar"/);
 assert.match(entry, /data-tab="scan"/);
-assert.match(fs.readFileSync(path.join(root, "styles.css"), "utf8"), /-apple-system, system-ui/);
+assert.match(fs.readFileSync(path.join(root, "styles.css"), "utf8"), /--font:\s*"Nunito Sans"/);
+assert.match(fs.readFileSync(path.join(root, "styles.css"), "utf8"), /--font-display:\s*"Outfit"/);
+assert.match(entry, /href="\.\/fonts\.css"/);
 assert.match(entry, /id="newScanDialog"/);
 assert.match(entry, /New scan \/ New vehicle/);
 assert.match(entry, /src="\.\/data\/dtc-sae-generic-additions\.js"/);
