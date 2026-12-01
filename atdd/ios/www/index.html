@@ -61,6 +61,7 @@
             <button class="warn" id="btnBtClearEcm" disabled>Clear ECM</button>
             <button class="warn" id="btnBtClearBcm" disabled>Clear BCM</button>
             <button class="warn" id="btnBtClearVehicle" disabled>Clear ABS / EBCM</button>
+            <button class="warn" id="btnBtClearDicDash" disabled>Clear DIC / dash + ABS</button>
             <button class="secondary" id="btnBtStabilitrak">StabiliTrak / Traction</button>
             <button class="secondary" id="btnBtCamCrankRelearn" disabled>Cam / crank relearn</button>
             <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
@@ -78,7 +79,7 @@
             </div>
           </div>
           <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
-          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase (capped so silent nodes cannot scan forever). ABS / Stabilitrak / Traction Control Off need EBCM clear-accept + key-off/door/60s/&gt;10 mph; use <strong>StabiliTrak / Traction</strong> when lamps stay on. <strong>TPMS is not cleared here</strong>. <strong>Cam / crank relearn</strong> runs CASE / CKP after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
+          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase (capped so silent nodes cannot scan forever). <strong>Clear DIC / dash + ABS</strong> clears body/DIC messages and ABS/brake codes even if the DIY repair is not finished, then opens Stabilitrak / Traction ON. ABS / Stabilitrak / Traction Control Off still need EBCM clear-accept + key-off/door/60s/&gt;10 mph. <strong>TPMS is not cleared here</strong>. <strong>Cam / crank relearn</strong> runs CASE / CKP after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
         </section>
 
         <section class="card primary-card" id="lookupCard">

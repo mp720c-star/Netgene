@@ -3466,7 +3466,7 @@ add(dict(
               "Every corner reports a similar rising speed",
               "One corner stays at zero or drops out over bumps"),
             wiggle_harness("the suspect wheel-speed sensor and along the frame clip points"),
-        ], "Repair the sensor, wiring, or ring. Clear codes only after the repair, then recheck the lamp on a short drive."),
+        ], "Repair the sensor, wiring, or ring. You may tap Clear DIC / dash + ABS (or Clear ABS / EBCM) before the DIY repair is finished to try restoring Stabilitrak / traction — codes can return until the fault is fixed. Then recheck the lamp on a short drive."),
         C("Missing ABS fuse, poor EBCM ground, or low system voltage", "medium", [
             multimeter_power("the EBCM power and ground pins the service manual shows"),
             T("Fuse box diagram for the ABS / EBCM fuse and relay, key on",
@@ -3530,7 +3530,7 @@ add(dict(
               "A corner that disagrees with the others will disable traction / stability even if base brakes feel fine.",
               "All four speeds track together",
               "One corner is dead, noisy, or drops out over bumps"),
-        ], "Repair the sensor, ring, or harness. Clear codes only after the repair, then drive above a low speed so the EBCM can finish its self-test."),
+        ], "Repair the sensor, ring, or harness. You may Clear DIC / dash + ABS even if DIY steps are still open so message-center and Stabilitrak lamps can drop — finish the lamp reset (key off / door / 60s / >10 mph). Codes can return until the fault is fixed."),
         C("Lost communication with the EBCM (U0121) or low voltage during the self-test", "medium", [
             multimeter_power("EBCM power and ground as the service manual shows"),
             T("Battery state and main ground eyesight check",
@@ -3553,7 +3553,7 @@ add(dict(
     system="brakes",
     title="Traction Control Off warning on the dash",
     symptom="The cluster or DIC shows Traction Control Off, Traction Off, or a traction lamp that stays on after the bulb check. You did not press a Traction Control Off button, or the message returns after you turn traction back on.",
-    means="On many GM light trucks the EBCM turns traction off when it cannot trust a wheel-speed signal, yaw/steering input, or its own power. That is different from you pressing the Traction Off switch. Clear and power-down only help after the fault is gone - otherwise the warning returns on the next drive.",
+    means="On many GM light trucks the EBCM turns traction off when it cannot trust a wheel-speed signal, yaw/steering input, or its own power. That is different from you pressing the Traction Off switch. You may Clear DIC / dash + ABS before the DIY repair is finished to turn traction aids back on for a drive; if the fault remains, the warning returns on the next key cycle.",
     keywords=[
         "traction control off",
         "traction off",
