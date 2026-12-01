@@ -1613,7 +1613,8 @@ function renderCdiPinout(){
     return;
   }
   box.hidden = false;
-  box.innerHTML = pinouts.map((profile) => {
+  const initialKey = pinouts[0] && (pinouts[0].source_key || cat.cdiSourceKeys(entry)[0]);
+  const cards = pinouts.map((profile) => {
     const badge = cat.badge(profile);
     const unverified = badge && (badge.tone === 'unverified' || badge.tone === 'simulated' || badge.tone === 'reference');
     const slots = (profile.slots || []).map((slot) => `
@@ -1631,7 +1632,7 @@ function renderCdiPinout(){
       : '<div class="small mt-8">Possible checks from a cited source, not a definite repair. Confirm against a primary service manual before you work on the machine.</div>';
     return `
       <div class="code-card">
-        <h3>CDI ignition pinout — ${esc(profile.name)}</h3>
+        <h3>Ignition pinout — ${esc(profile.name)}</h3>
         ${badge ? `<span class="badge ${esc(badge.tone)}">${esc(badge.label)}</span>` : ''}
         <span class="badge">${esc(profile.system || '')}</span>
         <span class="badge">${esc(profile.category || '')}</span>
@@ -1646,6 +1647,17 @@ function renderCdiPinout(){
       </div>
     `;
   }).join('');
+  box.innerHTML = `
+    <div class="code-card">
+      <h3>Ignition &amp; Electrical Diagnostics</h3>
+      <p class="small">Interactive connector diagram and rewiring map recovered from the original pinout workbench. Simulated / unverified profiles stay labeled.</p>
+      <div id="ignitionWorkbenchMount"></div>
+    </div>
+    ${cards}
+  `;
+  if(window.IgnitionWorkbench && typeof window.IgnitionWorkbench.mount === 'function'){
+    window.IgnitionWorkbench.mount(byId('ignitionWorkbenchMount'), { initialKey: initialKey });
+  }
 }
 
 function initVehicleSearch(){

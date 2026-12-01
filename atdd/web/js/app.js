@@ -129,18 +129,41 @@ function resetCdiSession() {
   state.diagnosis = null;
 }
 
+function renderCdiWorkbench() {
+  const mount = el('cdiWorkbenchMount');
+  if (!mount) return;
+  const db = window.CDI_PINOUT_DB || {};
+  const count = db.profile_count || Object.keys(db.profiles || {}).length || 0;
+  if (!count) {
+    mount.innerHTML = `<p class="warn">Ignition pinout database failed to load.</p>`;
+    return;
+  }
+  if (window.IgnitionWorkbench && typeof window.IgnitionWorkbench.mount === 'function') {
+    window.IgnitionWorkbench.mount(mount, {});
+  } else {
+    mount.innerHTML = `<p class="note">Interactive workbench unavailable. Use the main Vehicle tab pinout view.</p>`;
+  }
+  if (el('profileBadge')) {
+    el('profileBadge').textContent = `${count} ignition profiles loaded`;
+  }
+  if (el('integrityBadge')) {
+    el('integrityBadge').textContent = 'Pinout DB loaded';
+    el('integrityBadge').classList.add('ok');
+  }
+}
+
 function renderCdi() {
+  renderCdiWorkbench();
   const root = el('cdiBody');
   if (!state.integrityOk) {
-    root.innerHTML = `<p class="warn">CDI database integrity check failed. Refusing to run diagnostics.</p>`;
+    root.innerHTML = `<p class="warn">Legacy continuity engine inventory check failed. Interactive pinouts above still use the recovered database when loaded.</p>`;
     return;
   }
 
   if (state.phase === 'model_select') {
     if (!state.models.length) {
       root.innerHTML = `
-        <p class="note">Sample and demo CDI models are not shipped or shown here.</p>
-        <p>Cited ignition pinouts live in the main DUMMY DIAGNOSTICS vehicle search. Unverified and reference profiles stay labeled. This screen will not invent a pinout, reading, or diagnosis from sample data.</p>
+        <p class="note">Legacy sample continuity models are not shipped. Use the interactive Identification / Rewiring workbench above, or the main Vehicle search for motorcycle, ATV, dirt bike, and sled profiles.</p>
       `;
       return;
     }

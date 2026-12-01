@@ -31,17 +31,27 @@ if (platform === "android") {
   copySite(classic, out);
   const tools = path.join(out, "tools");
   copySite(web, tools);
+  // Ignition workbench lives under classic; ship a copy inside tools for the Cap panel.
+  if (fs.existsSync(path.join(out, "ignition"))) {
+    fs.cpSync(path.join(out, "ignition"), path.join(tools, "ignition"), { recursive: true });
+  }
   fs.cpSync(path.join(root, "scanner"), path.join(out, "scanner"), { recursive: true });
   const entry = path.join(out, "index.html");
   let html = fs.readFileSync(entry, "utf8").replace(/\r\n/g, "\n");
   html = replaceOnce(html, '<script src="./bluetooth.js"></script>', '<script type="module" src="./scanner/iphone-scanner.js"></script>');
-  html = replaceOnce(html, '<details class="extra card" id="privacyCard">\n          <summary>Privacy', '<p><a href="./tools/index.html#cdi">Ignition & electrical diagnostics</a></p>\n        <details class="extra card" id="privacyCard">\n          <summary>Privacy');
+  if (!html.includes('tools/index.html#cdi')) {
+    html = replaceOnce(html, '<details class="extra card" id="privacyCard">\n          <summary>Privacy', '<p><a href="./tools/index.html#cdi">Ignition &amp; Electrical Diagnostics</a></p>\n        <details class="extra card" id="privacyCard">\n          <summary>Privacy');
+  }
   fs.writeFileSync(entry, html);
   const cdi = path.join(tools, "index.html");
   let cdiHtml = fs.readFileSync(cdi, "utf8");
-  cdiHtml = replaceOnce(cdiHtml, '<nav class="nav" aria-label="Primary">', '<nav class="nav" aria-label="Primary">\n    <a href="../index.html">Back to DUMMY DIAGNOSTICS</a>');
+  if (!cdiHtml.includes('Back to DUMMY DIAGNOSTICS')) {
+    cdiHtml = replaceOnce(cdiHtml, '<nav class="nav" aria-label="Primary">', '<nav class="nav" aria-label="Primary">\n    <a href="../index.html">Back to DUMMY DIAGNOSTICS</a>');
+  }
   cdiHtml = cdiHtml.replace(/^.*<link [^>]*https:\/\/fonts\.(googleapis|gstatic)\.com[^>]*>\r?\n/gm, "");
-  cdiHtml = replaceOnce(cdiHtml, "if ('serviceWorker' in navigator)", "if (!window.Capacitor?.isNativePlatform?.() && 'serviceWorker' in navigator)");
+  if (cdiHtml.includes("if ('serviceWorker' in navigator)") && !cdiHtml.includes("Capacitor?.isNativePlatform")) {
+    cdiHtml = replaceOnce(cdiHtml, "if ('serviceWorker' in navigator)", "if (!window.Capacitor?.isNativePlatform?.() && 'serviceWorker' in navigator)");
+  }
   fs.writeFileSync(cdi, cdiHtml);
 }
 console.log("Packaged " + platform + " launch page from " + (platform === "ios" ? "atdd/classic" : "atdd/web"));

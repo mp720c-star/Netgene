@@ -85,18 +85,6 @@ function provenanceCounts(profiles) {
   return counts;
 }
 
-function isSimulatedProfile(key, profile) {
-  const category = (profile && profile.category) || "";
-  const name = (profile && profile.name) || "";
-  return (
-    key === "SIM_DC_01" ||
-    key === "SIM_AC_01" ||
-    category === "Simulated Generic Profiles" ||
-    /^SIMULATED:/i.test(name) ||
-    /^SIM_/.test(key)
-  );
-}
-
 function canonicalJson(value) {
   return JSON.stringify(value, null, 2) + "\n";
 }
@@ -157,19 +145,15 @@ for (const label of Object.keys(SOURCE_PROVENANCE)) {
   }
 }
 
+// Ship the complete original pinoutDB, including SIM_DC_01 / SIM_AC_01.
+// Those stay labeled simulated / reference in the UI; electrical values are not invented.
 const excluded = [];
-for (const key of Object.keys(profiles)) {
-  if (isSimulatedProfile(key, profiles[key])) {
-    excluded.push({ key, name: profiles[key].name, category: profiles[key].category, source: profiles[key].source || "" });
-    delete profiles[key];
-  }
-}
 const shippedKeys = Object.keys(profiles);
 const shippedSlots = slotCount(profiles);
 const shippedProvenance = provenanceCounts(profiles);
 
 const payload = {
-  source: "CDI_Genius_Runtime_Source.zip:web/app.js",
+  source: "OneDrive/CDI_Genius_App/web/app.js",
   source_app_js_sha256: sourceSha,
   profile_count: shippedKeys.length,
   slot_count: shippedSlots,
@@ -181,7 +165,7 @@ const jsonText = canonicalJson(payload);
 const jsText = wrapJs(
   "CDI_PINOUT_DB",
   payload,
-  "CDI Genius pinoutDB extracted from runtime web/app.js. Simulated generic profiles are not shipped. Labels preserved. No values invented."
+  "Complete pinoutDB extracted from original web/app.js (71 profiles / 448 slots). Simulated profiles labeled. No values invented."
 );
 
 fs.mkdirSync(outDir, { recursive: true });
@@ -208,7 +192,7 @@ const manifest = {
     "cdi-pinout-db.js": sha256Bytes(fs.readFileSync(jsPath)),
   },
   note:
-    "Extracted from pinoutDB in the hashed runtime app.js. Simulated generic profiles (SIM_DC_01, SIM_AC_01) are present in the source extract but are not shipped in ATDD. GENERIC_DC and GENERIC_AC remain as labeled reference core profiles. Unverified and reference citations stay labeled. provenance and category labels are otherwise unchanged. source_key is the original pinoutDB key. No pin colors, voltages, or ohm values were invented. The three sample CDI demo models in cdi-genius are not packaged or shown in ATDD.",
+    "Extracted complete pinoutDB from hashed original web/app.js. All 71 profiles (including SIM_DC_01 and SIM_AC_01) ship with provenance labels preserved. GENERIC_DC / GENERIC_AC remain reference. Unverified citations stay labeled. source_key is the original pinoutDB key. No pin colors, voltages, or ohm values were invented. Manufacturer PDF manuals from _source_scratch are cited only and not redistributed. The three sample CDI demo models in cdi-genius are not packaged or shown in ATDD.",
 };
 const manifestPath = path.join(outDir, "cdi-pinout-db.manifest.json");
 fs.writeFileSync(manifestPath, canonicalJson(manifest));
