@@ -5,9 +5,9 @@
 **Promotional text:** Diagnose. Troubleshoot. Repair. Maintain. Pair a compatible Bluetooth Low Energy OBD-II adapter and follow driveway-ready guidance.  
 **Primary category:** Utilities  
 **Secondary category:** Reference  
-**Support URL:** https://www.dummydiagnostics.com/support *(publish draft first)*  
+**Support URL:** https://dummy-diagnostics-legal.vercel.app/support/ *(interim App Store pack; Netlify cutover still pending)*  
 **Marketing URL:** https://www.dummydiagnostics.com/  
-**Privacy Policy URL:** https://www.dummydiagnostics.com/privacy *(publish draft first; was 404 at audit)*  
+**Privacy Policy URL:** https://dummy-diagnostics-legal.vercel.app/privacy/ *(interim App Store pack; Netlify `/privacy` still 404)*  
 **Copyright:** © 2026 Michael Paine  
 **Version:** 1.2.0  
 **What’s New:** App Store candidate: unverified vehicle clears/relearn disabled; expanded legal disclosures and privacy manifest; Ignition & Electrical interactive pinouts (71 cited profiles).  

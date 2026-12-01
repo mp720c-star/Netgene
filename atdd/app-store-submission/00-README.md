@@ -43,5 +43,8 @@
 ## Related trees
 
 - In-app legal HTML: `atdd/classic/docs/`  
-- Website drafts (NOT live-deployed): `atdd/website-ready/`  
-- Live site today still serves Car Care Kids content; `/privacy` returns **404** as of this audit — publish only with Michael approval.
+- Website drafts (source tree): `atdd/website-ready/`  
+- **Interim live legal pack (Michael approved 1 Dec 2026):** https://dummy-diagnostics-legal.vercel.app/  
+  - Privacy: https://dummy-diagnostics-legal.vercel.app/privacy/  
+  - Support: https://dummy-diagnostics-legal.vercel.app/support/  
+- Netlify consumer site still serves Car Care Kids; `dummydiagnostics.com/privacy` remains **404** until Netlify cutover (not done this run).

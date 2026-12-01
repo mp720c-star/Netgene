@@ -10,7 +10,7 @@
 | --- | --- |
 | Bundle ID | `com.netgene.atdd.ble` |
 | Marketing version | `1.2.0` |
-| Latest TestFlight inspected | Build **51** (Apple **VALID**, 1 Dec 2026 — Ignition pinout recovery) |
+| Latest TestFlight inspected | Build **51** VALID (Ignition pinout). ASC-candidate upload in flight: run 46761845872 from `cursor/atdd-testflight-upload-asc-389e` @ `f3cba20` (gated writes + legal pack; Michael approved 1 Dec 2026) |
 | Display name (user-facing) | DUMMY DIAGNOSTICS |
 
 ## Release gates (blockers)
@@ -19,7 +19,7 @@
 2. **Physical vehicle + scanner testing** — FIXD and at least one generic ELM327 BLE adapter; record results; no fabricated data.
 3. **Unverified write / clear** — keep Mode 04 / module clear / CASE relearn **disabled** on the App Store candidate until field-verified. TestFlight may keep them for controlled testing.
 4. **Screenshots + listing** — official copy only (see `APP-STORE-LISTING-DRAFT.md`).
-5. **Privacy policy + support** — live on dummydiagnostics.com and mirrored in-app docs.
+5. **Privacy policy + support** — interim live on https://dummy-diagnostics-legal.vercel.app/privacy/ (+ support/terms/disclaimer); Netlify `dummydiagnostics.com/privacy` still 404 until cutover.
 6. **Hardware demo recording** for App Review (BLE adapter path).
 7. **Michael approval** before “Submit to App Review.”
 8. **AI Project Platform status board** — reporting blocked this run (mike-ai-platform MCP declined); update manually or re-enable MCP later.
@@ -79,11 +79,17 @@ Not allowed until verified per brand/protocol:
 
 ## Status board note
 
-mike-ai-platform MCP authentication was **declined**. Progress for this directive is tracked in git (`atdd/docs/*`) and PR description until the board is available.
+mike-ai-platform MCP unavailable this run. Progress appended to Google Status Board Doc `1KkCQdfBMGUe4QPG_zFT_GpN66DjFJjdTpPpeZiAIQf4` and mirrored in git.
 
+## Approved publish actions (1 Dec 2026, America/Chicago)
+
+- Legal pack deployed to Vercel project `dummy-diagnostics-legal` (`prj_9mG3mZwq00MrAr1gECMhjh6D7SnI`), production alias `https://dummy-diagnostics-legal.vercel.app/` (all routes HTTP 200).
+- Privacy Doc note: https://docs.google.com/document/d/1neGLT6nLNdjkB5p8EjfNDB-h7TZJh0sP7GGaMLLMBoI/edit
+- TestFlight ASC-candidate upload triggered (run 46761845872); remove one-shot push trigger after Apple VALID.
+- Netlify cutover **not** performed (no Netlify auth).
 
 ## Submission package (this prep)
 
 See `atdd/app-store-submission/` for the 15-part App Store Submission Package and `ASC-COPY-READY.md`.
-Website drafts (not live): `atdd/website-ready/`.
+Website drafts (source): `atdd/website-ready/`; interim live legal: Vercel alias above.
 App Store candidate gates writes via `atdd/classic/data/release-gates.js`.
