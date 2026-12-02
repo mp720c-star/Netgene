@@ -1,8 +1,11 @@
 name: atdd-ios-testflight
 
 on:
-  # Push one-shot removed after restore-writes upload run 46802441393 (build 54 VALID).
-  # Further docs pushes must not re-upload. Re-enable only for an intentional upload.
+  # One-shot: CDI Genius removed from active app (legal pack kept) after build 54.
+  # Remove this push trigger after the run starts / completes.
+  push:
+    branches:
+      - cursor/atdd-remove-cdi-genius-d119
   workflow_dispatch:
     inputs:
       upload:
