@@ -1,35 +1,20 @@
-/* Shared vehicle index + CDI pinout lookup. Browser script and Node-testable. */
+/* Shared vehicle index lookup. Automotive/truck only after CDI Genius separation. */
 (function (root) {
   const TYPE_LABELS = {
-    car_truck: "Cars / trucks",
-    motorcycle: "Motorcycles / bikes",
-    dirt_bike: "Dirt bikes / dual-sport",
-    atv: "ATVs / 4-wheelers",
-    atc: "3-wheelers / ATCs",
-    snowmobile: "Snowmobiles / sleds",
-    generic_reference: "Generic CDI reference",
-    simulated: "Simulated CDI demo"
+    car_truck: "Cars / trucks"
   };
 
   const TYPE_ORDER = [
-    "car_truck",
-    "dirt_bike",
-    "motorcycle",
-    "atv",
-    "atc",
-    "snowmobile",
-    "generic_reference",
-    "simulated"
+    "car_truck"
   ];
 
   function data() {
     const index = (root.VEHICLE_INDEX_DATA || {});
-    const pinout = (root.CDI_PINOUT_DB || {});
     return {
       entries: Array.isArray(index.entries) ? index.entries : [],
       near_matches: Array.isArray(index.near_matches) ? index.near_matches : [],
       counts: index.counts || {},
-      profiles: pinout.profiles || {}
+      profiles: {}
     };
   }
 
@@ -98,7 +83,6 @@
       typeLabel(entry.type),
       entry.year,
       entry.year_text,
-      entry.cdi_system,
       entry.category,
       sources
     ]
@@ -129,39 +113,19 @@
     });
   }
 
-  function cdiSourceKeys(entry) {
-    return (entry && entry.sources ? entry.sources : [])
-      .filter((s) => s.kind === "cdi")
-      .map((s) => String(s.id).replace(/^cdi:profile:/, ""));
+  function cdiSourceKeys() {
+    return [];
   }
 
-  function pinoutsFor(entry) {
-    if (!entry) return [];
-    const profiles = data().profiles;
-    return cdiSourceKeys(entry)
-      .map((key) => profiles[key] ? { source_key: key, ...profiles[key] } : null)
-      .filter(Boolean);
+  function pinoutsFor() {
+    return [];
   }
 
-  function badge(profile) {
-    if (!profile) return null;
-    const provenance = profile.provenance;
-    const category = profile.category || "";
-    const name = profile.name || "";
-    if (category === "Simulated Generic Profiles" || /^SIMULATED:/i.test(name) || /^SIM_/.test(profile.source_key || "")) {
-      return { tone: "simulated", label: "SIMULATED / DEMO" };
-    }
-    if (provenance === "unverified") return { tone: "unverified", label: "UNVERIFIED" };
-    if (provenance === "reference" || category === "Core / Generic Reference") {
-      return { tone: "reference", label: "REFERENCE" };
-    }
-    if (provenance === "verified") {
-      return { tone: "cited", label: "Cited source (not independently OEM-verified)" };
-    }
-    return { tone: "unverified", label: "UNVERIFIED" };
+  function badge() {
+    return null;
   }
 
-  // Hard rule: a CDI profile never yields an OBD code, and an OBD code never selects a pinout.
+  // CDI Genius pinouts are archived; active Dummy Diagnostics never attaches pinouts to OBD codes.
   function pinoutsForObdCode() {
     return [];
   }

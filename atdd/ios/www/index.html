@@ -170,7 +170,7 @@
       <div class="tab-panel" id="tab-vehicle" data-tab="vehicle" role="tabpanel" aria-labelledby="tabBtnVehicle" hidden>
         <section class="card" id="vehicleSearchCard">
           <h2>Vehicle</h2>
-          <p class="lead">Search cars, trucks, bikes, ATVs, and sleds. CDI pinouts open separately and are not OBD codes.</p>
+          <p class="lead">Search cars and light trucks for OBD-II diagnostics, repair guidance, and maintenance workflows.</p>
           <div class="grid g3">
             <div>
               <label for="vehicleTypeFilter">Type</label>
@@ -190,7 +190,6 @@
           <div class="small mt-8" id="vehicleSearchStats"></div>
           <div id="vehicleSearchResults" class="vehicle-results mt-10" role="listbox" aria-label="Matching vehicles"></div>
           <div id="selectedVehiclePanel" class="mt-10" hidden></div>
-          <div id="cdiPinoutView" class="mt-10" hidden></div>
         </section>
       </div>
 
@@ -199,7 +198,7 @@
           <h2>Symptoms</h2>
           <p class="lead">Search or pick a system. Cited entries use a public source; general guidance must be checked against the service manual.</p>
           <label for="symptomQuery">Describe the symptom</label>
-          <input id="symptomQuery" placeholder="won't crank, blue smoke, click on turns, no spark CDI" autocomplete="off">
+          <input id="symptomQuery" placeholder="won't crank, blue smoke, click on turns, misfire" autocomplete="off">
           <div class="row mt-8">
             <div>
               <label for="symptomSystemFilter">System</label>
@@ -332,7 +331,7 @@
           <div class="out mt-10" id="fluidOut">Fluid guidance will show here.</div>
         </details>
 
-        <p><a href="./tools/index.html#cdi">Ignition & electrical diagnostics</a></p>
+        <p><a href="./tools/index.html#obd2">Connect Scanner</a></p>
         <details class="extra card" id="privacyCard">
           <summary>Privacy / disclaimer / fees</summary>
           <div class="row">
@@ -391,7 +390,6 @@
   <script src="./symptomRepair.js"></script>
   <script src="./data/common-jobs.js"></script>
   <script src="./data/howto-hub.js"></script>
-  <script src="./data/cdi-pinout-db.js"></script>
   <script src="./data/vehicle-index.js"></script>
   <script src="./vehicleCatalog.js"></script>
   <script src="./diagnosticsEngine.js"></script>

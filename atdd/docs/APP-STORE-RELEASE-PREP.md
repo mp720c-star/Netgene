@@ -42,12 +42,14 @@ Not allowed until verified per brand/protocol:
 
 - Vehicle Diagnostics
 - Auto & Truck Repair Assistant
-- Ignition & Electrical Diagnostics
+- Automotive ignition / electrical troubleshooting (cars & light trucks)
 - Vehicle Center
 - Maintenance Center
 - Car Care for Kids
 - AI Troubleshooting Assistant
 - Vehicle Service History
+
+**Out of scope for this release (archived, not deleted):** CDI Genius motorcycle/ATV connector pinouts, CDI conversion/rewiring tools, and CDI Genius branding. Archive: `atdd/archive/cdi-genius/`. Do not reactivate without Michael’s approval.
 
 ## Build 46 inspection (code / CI — not a substitute for vehicle test)
 
