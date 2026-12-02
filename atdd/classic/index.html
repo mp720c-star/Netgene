@@ -12,7 +12,6 @@
   <link rel="icon" href="./icon.png">
   <link rel="apple-touch-icon" href="./icon.png">
   <link rel="stylesheet" href="./styles.css">
-  <link rel="stylesheet" href="./ignition/ignitionWorkbench.css">
 </head>
 <body data-active-tab="scan">
   <header class="topbar" role="banner">
@@ -36,7 +35,7 @@
           </ol>
           <div class="acceptance">
             <input type="checkbox" id="acceptLegal">
-            <div>I understand Dummy Diagnostics is informational and may be wrong; DTCs do not prove a failed part; I will not use the app while driving; clearing codes does not fix the fault and can erase freeze-frame/readiness data; Bluetooth link-up does not guarantee ECU communication; safety-critical repairs need qualified service. <a href="./docs/disclaimer.html">Full disclaimer</a>. <span class="small">(Saved on this device after one check.)</span></div>
+            <div>I know this is an assistant, not a guaranteed repair. <span class="small">(Saved on this device after one check.)</span></div>
           </div>
           <div class="stats" id="dbStats"></div>
         </section>
@@ -171,7 +170,7 @@
       <div class="tab-panel" id="tab-vehicle" data-tab="vehicle" role="tabpanel" aria-labelledby="tabBtnVehicle" hidden>
         <section class="card" id="vehicleSearchCard">
           <h2>Vehicle</h2>
-          <p class="lead">Search cars, trucks, bikes, ATVs, and sleds. Ignition pinouts and rewiring open separately and are not OBD codes.</p>
+          <p class="lead">Search cars and light trucks for OBD-II diagnostics, repair guidance, and maintenance workflows.</p>
           <div class="grid g3">
             <div>
               <label for="vehicleTypeFilter">Type</label>
@@ -191,7 +190,6 @@
           <div class="small mt-8" id="vehicleSearchStats"></div>
           <div id="vehicleSearchResults" class="vehicle-results mt-10" role="listbox" aria-label="Matching vehicles"></div>
           <div id="selectedVehiclePanel" class="mt-10" hidden></div>
-          <div id="cdiPinoutView" class="mt-10" hidden></div>
         </section>
       </div>
 
@@ -200,7 +198,7 @@
           <h2>Symptoms</h2>
           <p class="lead">Search or pick a system. Cited entries use a public source; general guidance must be checked against the service manual.</p>
           <label for="symptomQuery">Describe the symptom</label>
-          <input id="symptomQuery" placeholder="won't crank, blue smoke, click on turns, no spark CDI" autocomplete="off">
+          <input id="symptomQuery" placeholder="won't crank, blue smoke, click on turns, misfire" autocomplete="off">
           <div class="row mt-8">
             <div>
               <label for="symptomSystemFilter">System</label>
@@ -398,11 +396,8 @@
   <script src="./symptomRepair.js"></script>
   <script src="./data/common-jobs.js"></script>
   <script src="./data/howto-hub.js"></script>
-  <script src="./data/cdi-pinout-db.js"></script>
   <script src="./data/vehicle-index.js"></script>
-  <script src="./data/release-gates.js"></script>
   <script src="./vehicleCatalog.js"></script>
-  <script src="./ignition/ignitionWorkbench.js"></script>
   <script src="./diagnosticsEngine.js"></script>
   <script src="./sessionReset.js"></script>
   <script src="./scanReadout.js"></script>
