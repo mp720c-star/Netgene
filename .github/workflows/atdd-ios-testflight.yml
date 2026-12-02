@@ -1,11 +1,8 @@
 name: atdd-ios-testflight
 
 on:
-  # One-shot: restore TestFlight vehicle writes (build 53 was ASC-gated).
-  # Remove this push trigger after the run starts / completes.
-  push:
-    branches:
-      - cursor/atdd-restore-tf-writes-d119
+  # Push one-shot removed after restore-writes upload run 46802441393 (build 54 VALID).
+  # Further docs pushes must not re-upload. Re-enable only for an intentional upload.
   workflow_dispatch:
     inputs:
       upload:

@@ -13,13 +13,14 @@
 
 | Field | Value | Evidence |
 | --- | --- | --- |
-| Latest TestFlight build | **53** (ASC candidate; same gated package as 52) | GitHub Actions run 46762517236 |
-| Apple processing | **VALID** (also build **52** VALID) | Workflow logs `APPLE_PROCESSING_STATE=VALID` |
-| Marketing version | `1.2.0` | Same runs |
-| Upload branch | `cursor/atdd-testflight-upload-asc-389e` | Run head |
-| Primary upload commit | `f3cba20` (build 52) / docs dup `5821279` (build 53) | Run headSha |
-| Feature / prep lineage | Ignition pinout + App Store release-prep package | Netgene |
-| Prior builds still on ASC | 52, 51, 50, 49, 48, 46, … | Workflow history |
+| Latest TestFlight build | **54** (field: vehicle writes restored; legal pack kept) | GitHub Actions run 46802441393 |
+| Apple processing | **VALID** | Workflow logs `APPLE_PROCESSING_STATE=VALID` |
+| Marketing version | `1.2.0` | Same run |
+| Upload branch | `cursor/atdd-restore-tf-writes-d119` | Run head |
+| Primary upload commit | `46d0756` (build 54) | Run headSha |
+| Feature / prep lineage | ASC legal pack + gates fix (writes on for TestFlight) | Netgene PR #60 |
+| Prior builds still on ASC | 53, 52, 51, 50, 49, 48, 46, … | Workflow history |
+| Note | Builds **52–53** remain ASC-gated (writes off). Build **50** was not re-cut. | — |
 
 ## Contents
 
