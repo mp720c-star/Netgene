@@ -61,11 +61,15 @@ function releaseGates() {
 
 function vehicleWritesAllowed() {
   const gates = releaseGates();
-  // Default fail-closed for App Store candidate when gates file is present.
+  // Explicit App Store candidate: fail closed unless writes are flipped on.
+  if (gates.channel === "app-store-candidate") {
+    return gates.allow_unverified_vehicle_writes === true;
+  }
+  // TestFlight / missing gates: keep clears available (build 50 behavior).
   if (Object.prototype.hasOwnProperty.call(gates, "allow_unverified_vehicle_writes")) {
     return gates.allow_unverified_vehicle_writes === true;
   }
-  return false;
+  return true;
 }
 
 function buttons() {
