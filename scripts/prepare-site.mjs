@@ -28,9 +28,7 @@ fs.mkdirSync(site, { recursive: true });
 fs.copyFileSync(path.join(root, "index.html"), path.join(site, "index.html"));
 copyDir(path.join(root, "forma"), path.join(site, "forma"));
 copyDir(path.join(root, "vehicle-genius"), path.join(site, "vehicle-genius"));
-fs.mkdirSync(path.join(site, "cdi-genius"), { recursive: true });
-fs.copyFileSync(path.join(root, "cdi-genius", "index.html"), path.join(site, "cdi-genius", "index.html"));
-fs.copyFileSync(path.join(root, "cdi-genius", "README.md"), path.join(site, "cdi-genius", "README.md"));
+// CDI Genius is archived under atdd/archive/cdi-genius/ and is not published as an active site app.
 
 // Installers stay on GitHub (too large for Workers / Cursor publish). Ship the page + checksums only.
 const downloadsSrc = path.join(root, "downloads");

@@ -130,14 +130,10 @@ function catalogWorkflowNotice(analysis){
   const bits = [];
   if(selected && selected.workflow === 'generic_automotive'){
     bits.push('<div class="notice mt-8">DTC lookup, how-to jobs, and repair guides are generic automotive. They are not written for this exact year, make, and model.</div>');
-  } else if(selected && selected.has_cdi_pinout){
-    bits.push('<div class="notice mt-8">OBD diagnostic trouble codes are a separate workflow from CDI ignition pinouts. This diagnosis does not include a CDI pinout, and a pinout never emits a P, B, C, or U code.</div>');
-  } else if(selected && selected.workflow === 'index_only'){
-    bits.push('<div class="notice mt-8">This vehicle is in the index, but no CDI pinout is filed for it. DTC lookup and how-to jobs here are generic automotive and may not apply to this machine.</div>');
   } else {
     bits.push('<div class="notice mt-8">DTC lookup, how-to jobs, and repair guides are generic automotive. They are not written for one exact vehicle.</div>');
   }
-  // Never attach pinout HTML to an OBD diagnosis result.
+  // CDI Genius pinouts are archived outside the active Dummy Diagnostics app.
   return bits.join('');
 }
 
@@ -189,7 +185,7 @@ function requireLegalAcceptance(){
 const ATDD_TABS = ['scan','vehicle','symptoms','results','more'];
 const ATDD_TAB_FOR = {
   lookupCard:'scan', listenPanel:'scan', lookPanel:'scan', bluetoothCard:'scan', scanIntro:'scan',
-  vehicleSearchCard:'vehicle', selectedVehiclePanel:'vehicle', cdiPinoutView:'vehicle',
+  vehicleSearchCard:'vehicle', selectedVehiclePanel:'vehicle',
   symptomRepairCard:'symptoms', symptomEntryView:'symptoms', symptomSearchResults:'symptoms',
   resultsCard:'results', results:'results',
   jobsCard:'more', howtoHubCard:'more', bonusAppsCard:'more', rebuildCard:'more', solutionsCardWrap:'more', computerCard:'more',
@@ -336,7 +332,6 @@ function renderSymptomEntryHtml(entry){
     return `<div class="cause-block"><h4>Cause ${i + 1}: ${esc(cause.title)}${like}</h4>${tests}${fix ? `<div class="small mt-8"><strong>Fix</strong></div><ol class="checks diy-list">${fix}</ol>` : ''}</div>`;
   }).join('');
   const dtcs = (entry.related_dtcs || []).map((c) => `<button type="button" class="chip" data-use-dtc="${esc(c)}">${esc(c)}</button>`).join('');
-  const cdi = entry.cdi_workflow ? '<div class="notice mt-8">This entry can use the CDI pinout workflow. Select the machine in Vehicle search to open a pinout if one is filed. A pinout is not an OBD code.</div>' : '';
   return `
     <div class="code-card" id="symptom-entry-${esc(entry.id)}">
       <div><span class="badge ${entry.tier === 'generated-general' ? 'generic' : 'cited'}">${esc(entry.tier)}</span><span class="badge">${esc(entry.systemLabel || entry.system)}</span><span class="badge">${esc(entry.difficulty || '')}</span></div>
@@ -351,7 +346,6 @@ function renderSymptomEntryHtml(entry){
       <div class="mt-10"><strong>How to test each listed cause</strong></div>
       ${causes}
       ${dtcs ? `<div class="mt-8"><strong>Related codes</strong><div class="chip-row mt-6">${dtcs}</div></div>` : ''}
-      ${cdi}
       <div class="small mt-8"><strong>Sources and licenses</strong></div>
       <ul class="source-list">${sources}</ul>
     </div>
@@ -1498,7 +1492,7 @@ function renderVehicleSearch(){
   const matches = cat.search(filters);
   const counts = cat.data().counts || {};
   if(stats){
-    stats.textContent = matches.length + ' shown · ' + (counts.entries || matches.length) + ' index entries · ' + (counts.cdi_profiles_represented || 0) + ' CDI pinout profiles · near-matches flagged, not merged';
+    stats.textContent = matches.length + ' shown · ' + (counts.entries || matches.length) + ' car/truck index entries';
   }
   const limit = 40;
   const shown = matches.slice(0, limit);
@@ -1509,22 +1503,13 @@ function renderVehicleSearch(){
   box.innerHTML = shown.map((entry) => {
     const selected = state.selectedVehicle && state.selectedVehicle.id === entry.id;
     const badges = [];
-    if(entry.workflow === 'generic_automotive') badges.push('<span class="badge generic">Generic automotive</span>');
-    if(entry.has_cdi_pinout){
-      const pinouts = cat.pinoutsFor(entry);
-      pinouts.forEach((profile) => {
-        const b = cat.badge(profile);
-        if(b) badges.push(`<span class="badge ${esc(b.tone)}">${esc(b.label)}</span>`);
-      });
-    } else if(entry.workflow === 'index_only'){
-      badges.push('<span class="badge reference">In index · no CDI pinout filed</span>');
-    }
+    badges.push('<span class="badge generic">Car / truck</span>');
     if(entry.near_matches && entry.near_matches.length){
       badges.push('<span class="badge">Near-match flagged</span>');
     }
     return `<button type="button" class="vehicle-result${selected ? ' is-selected' : ''}" data-vehicle-id="${esc(entry.id)}" role="option" aria-selected="${selected ? 'true' : 'false'}">
       ${esc(cat.entryLabel(entry) || entry.display_name)}
-      <span class="meta">${esc(cat.typeLabel(entry.type))}${entry.cdi_system ? ' · ' + esc(entry.cdi_system) : ''}</span>
+      <span class="meta">${esc(cat.typeLabel(entry.type))}</span>
       <span class="meta">${badges.join(' ')}</span>
     </button>`;
   }).join('') + (matches.length > limit ? `<div class="small">Showing ${limit} of ${matches.length}. Narrow the search to see the rest.</div>` : '');
@@ -1544,7 +1529,6 @@ function selectVehicle(id){
   if(byId('make')) byId('make').value = entry.make || '';
   if(byId('model')) byId('model').value = entry.model || '';
   renderSelectedVehicle();
-  renderCdiPinout();
   renderVehicleSearch();
   if(typeof renderSymptomSearch === 'function') renderSymptomSearch();
 }
@@ -1552,9 +1536,7 @@ function selectVehicle(id){
 function clearSelectedVehicle(){
   state.selectedVehicle = null;
   const panel = byId('selectedVehiclePanel');
-  const pin = byId('cdiPinoutView');
   if(panel){ panel.hidden = true; panel.innerHTML = ''; }
-  if(pin){ pin.hidden = true; pin.innerHTML = ''; }
   if(byId('vehicleSearchResults')) renderVehicleSearch();
   if(typeof renderSymptomSearch === 'function') renderSymptomSearch();
 }
@@ -1569,18 +1551,11 @@ function renderSelectedVehicle(){
   }
   panel.hidden = false;
   const near = (entry.near_matches || []).map((n) => `<div class="near-match">Not merged: ${esc(n.label)} — ${esc(n.reason)}</div>`).join('');
-  let workflow = '';
-  if(entry.workflow === 'generic_automotive'){
-    workflow = '<p class="small">Use Diagnose, Listen, Look, and Code as usual. Guides and jobs stay generic automotive. <button type="button" class="chip" id="btnBrowseAutoSymptoms">Browse automotive symptoms</button></p>';
-  } else if(entry.has_cdi_pinout){
-    workflow = '<p class="small">CDI ignition pinout is shown below. It is not an OBD code and is not mixed into a DTC diagnosis. <button type="button" class="chip" id="btnBrowsePowerSymptoms">Browse powersports symptoms (including CDI / stator)</button></p>';
-  } else {
-    workflow = '<p class="small">No CDI pinout is filed for this vehicle. Generic automotive DTC and job content may not apply. <button type="button" class="chip" id="btnBrowsePowerSymptoms">Browse powersports symptoms</button></p>';
-  }
+  const workflow = '<p class="small">Use Diagnose, Listen, Look, and Code as usual. Guides and jobs stay generic automotive. <button type="button" class="chip" id="btnBrowseAutoSymptoms">Browse automotive symptoms</button></p>';
   panel.innerHTML = `
     <div class="notice">
       <strong>Selected:</strong> ${esc(cat.entryLabel(entry) || entry.display_name)}
-      <div class="small mt-6">${esc(cat.typeLabel(entry.type))}${entry.cdi_system ? ' · ' + esc(entry.cdi_system) : ''}</div>
+      <div class="small mt-6">${esc(cat.typeLabel(entry.type))}</div>
       ${workflow}
       <div class="row mt-8"><button type="button" class="secondary" id="btnClearSelectedVehicle">Clear selected vehicle</button></div>
       ${near}
@@ -1589,7 +1564,6 @@ function renderSelectedVehicle(){
   const clearBtn = byId('btnClearSelectedVehicle');
   if(clearBtn) clearBtn.onclick = clearSelectedVehicle;
   const browseAuto = byId('btnBrowseAutoSymptoms');
-  const browsePower = byId('btnBrowsePowerSymptoms');
   const openBrowse = () => {
     renderSymptomSearch();
     const card = byId('symptomRepairCard');
@@ -1597,67 +1571,6 @@ function renderSelectedVehicle(){
     if(card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   if(browseAuto) browseAuto.onclick = openBrowse;
-  if(browsePower) browsePower.onclick = openBrowse;
-}
-
-function renderCdiPinout(){
-  const box = byId('cdiPinoutView');
-  const cat = catalog();
-  const entry = state.selectedVehicle;
-  if(!box || !cat) return;
-  // Only show pinouts from a selected CDI-backed vehicle. Never from an OBD code.
-  const pinouts = entry && entry.has_cdi_pinout ? cat.pinoutsFor(entry) : [];
-  if(!pinouts.length){
-    box.hidden = true;
-    box.innerHTML = '';
-    return;
-  }
-  box.hidden = false;
-  const initialKey = pinouts[0] && (pinouts[0].source_key || cat.cdiSourceKeys(entry)[0]);
-  const cards = pinouts.map((profile) => {
-    const badge = cat.badge(profile);
-    const unverified = badge && (badge.tone === 'unverified' || badge.tone === 'simulated' || badge.tone === 'reference');
-    const slots = (profile.slots || []).map((slot) => `
-      <tr>
-        <td>${esc(slot.pin)}</td>
-        <td>${esc(slot.label)}</td>
-        <td>${esc(slot.role)}</td>
-        <td>${esc((slot.colors || []).join(', '))}</td>
-        <td>${esc(slot.volt)}</td>
-        <td>${esc(slot.desc)}</td>
-      </tr>
-    `).join('');
-    const caution = unverified
-      ? '<div class="notice mt-8">These electrical values are <strong>not verified / not available for action</strong>. Do not copy them as an approved repair specification.</div>'
-      : '<div class="small mt-8">Possible checks from a cited source, not a definite repair. Confirm against a primary service manual before you work on the machine.</div>';
-    return `
-      <div class="code-card">
-        <h3>Ignition pinout — ${esc(profile.name)}</h3>
-        ${badge ? `<span class="badge ${esc(badge.tone)}">${esc(badge.label)}</span>` : ''}
-        <span class="badge">${esc(profile.system || '')}</span>
-        <span class="badge">${esc(profile.category || '')}</span>
-        <div class="pinout-source mt-8"><strong>Source:</strong> ${esc(profile.source || 'not available')}</div>
-        ${caution}
-        <div class="mt-10" style="overflow:auto">
-          <table class="pinout-table">
-            <thead><tr><th>Pin</th><th>Label</th><th>Role</th><th>Colors</th><th>Volt</th><th>Description</th></tr></thead>
-            <tbody>${slots}</tbody>
-          </table>
-        </div>
-      </div>
-    `;
-  }).join('');
-  box.innerHTML = `
-    <div class="code-card">
-      <h3>Ignition &amp; Electrical Diagnostics</h3>
-      <p class="small">Interactive connector diagram and rewiring map recovered from the original pinout workbench. Simulated / unverified profiles stay labeled.</p>
-      <div id="ignitionWorkbenchMount"></div>
-    </div>
-    ${cards}
-  `;
-  if(window.IgnitionWorkbench && typeof window.IgnitionWorkbench.mount === 'function'){
-    window.IgnitionWorkbench.mount(byId('ignitionWorkbenchMount'), { initialKey: initialKey });
-  }
 }
 
 function initVehicleSearch(){

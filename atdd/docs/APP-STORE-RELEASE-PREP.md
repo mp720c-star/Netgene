@@ -42,12 +42,14 @@ Not allowed until verified per brand/protocol:
 
 - Vehicle Diagnostics
 - Auto & Truck Repair Assistant
-- Ignition & Electrical Diagnostics
+- Automotive ignition / electrical troubleshooting (cars & light trucks)
 - Vehicle Center
 - Maintenance Center
 - Car Care for Kids
 - AI Troubleshooting Assistant
 - Vehicle Service History
+
+**Out of scope for this release (archived, not deleted):** CDI Genius motorcycle/ATV connector pinouts, CDI conversion/rewiring tools, and CDI Genius branding. Archive: `atdd/archive/cdi-genius/`. Do not reactivate without Michael’s approval.
 
 ## Build 46 inspection (code / CI — not a substitute for vehicle test)
 
@@ -72,6 +74,12 @@ Not allowed until verified per brand/protocol:
 - Build **50** was not re-cut; install **54** to replace broken gated **53**
 - PR #55 (friendly UI) still **open** and **not** in builds 51–54
 - One-shot push trigger removed after this upload
+
+## CDI Genius removal (post–build 54; legal pack kept)
+
+- Branch `cursor/atdd-remove-cdi-genius-d119`: CDI pinout DB, ignition workbench, and powersports CDI surfaces removed from the **active** Cap/classic app and archived under `atdd/archive/cdi-genius/` (71/448 preserved)
+- In-app Legal / privacy / support / fees links and `docs/*` legal HTML **retained**
+- Next TestFlight cut should be from this branch after `npm test` PASS
 
 ## App Store candidate (TestFlight builds 52 + 53)
 

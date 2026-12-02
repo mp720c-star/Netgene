@@ -63,7 +63,7 @@ function fakeDom() {
     "flagRodKnock", "flagLowCompression", "flagBurnsOil", "flagMetalInOil", "flagNeedRebuild",
     "sym_0", "sym_1",
     "codeResults", "results", "fluidOut", "audioSummary", "imageSummary",
-    "selectedVehiclePanel", "cdiPinoutView", "symptomEntryView", "btLog",
+    "selectedVehiclePanel", "symptomEntryView", "btLog",
     "btnAudioRecord", "photoPreview", "frameImage", "audioPreview", "videoPreview",
     "audioFile", "photoFile", "videoFile"
   ].forEach((id) => make(id));
