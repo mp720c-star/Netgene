@@ -3,9 +3,12 @@
 1. **Trademark clearance** for Dummy Diagnostics — UNVERIFIED; do not claim clearance.  
 2. **Physical vehicle + BLE adapter testing** — UNVERIFIED this run.  
 3. **Netlify cutover** — consumer site still Car Care Kids; `/privacy` on dummydiagnostics.com still 404. Interim App Store legal pack is live on Vercel: https://dummy-diagnostics-legal.vercel.app/ (privacy `/privacy/`, support `/support/`, terms, disclaimer, compatibility, licenses). Do not claim Netlify routes are live.  
-4. **App Store candidate TestFlight upload** — DONE: builds **52** and **53** Apple **VALID** (runs 46761845872 / 46762517236). One-shot push trigger removed; no further auto-uploads.  
-5. **Hardware demo recording** — not filmed.  
-6. **Screenshots / ASC listing paste** — metadata drafted; ASC UI entry by Michael (paste interim Vercel privacy/support URLs from `ASC-COPY-READY.md`).  
-7. **mike-ai-platform MCP** unavailable this run — Status Board Google Doc updated instead.  
-8. **Unverified write re-enable** — only after physical proof + Michael explicit approval.  
-9. **Submit for Review** — still requires Michael’s explicit final approval in ASC (agent will not click Submit).
+4. **App Store candidate TestFlight upload** — DONE: builds **52** and **53** Apple **VALID** (runs 46761845872 / 46762517236).  
+5. **Field TestFlight restore (writes on)** — DONE: build **54** Apple **VALID** (run 46802441393). One-shot push trigger removed; no further auto-uploads. Build **50** was not re-cut.  
+6. **Hardware demo recording** — not filmed.  
+7. **Screenshots / ASC listing paste** — metadata drafted; ASC UI entry by Michael (paste interim Vercel privacy/support URLs from `ASC-COPY-READY.md`).  
+8. **mike-ai-platform MCP** unavailable this run — Status Board Google Doc updated instead.  
+9. **ASC unverified-write re-enable** — keep writes **off** on true App Store candidates until physical proof + Michael explicit approval. Field TestFlight may keep writes on (build 54).  
+10. **CDI Genius removal** — separate follow-up; must preserve legal/disclosure pack.  
+11. **PR #55 friendly UI** — still open; not in TestFlight builds 51–54.  
+12. **Submit for Review** — still requires Michael’s explicit final approval in ASC (agent will not click Submit).

@@ -1,7 +1,7 @@
 name: atdd-ios-testflight
 
 on:
-  # Push one-shot removed after ASC-candidate upload run 46761845872 started.
+  # Push one-shot removed after restore-writes upload run 46802441393 (build 54 VALID).
   # Further docs pushes must not re-upload. Re-enable only for an intentional upload.
   workflow_dispatch:
     inputs:
