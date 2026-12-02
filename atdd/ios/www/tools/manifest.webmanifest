@@ -1,5 +1,5 @@
 {
-  "name": "DUMMY DIAGNOSTICS — Ignition & Scanner",
+  "name": "DUMMY DIAGNOSTICS — Connect Scanner",
   "short_name": "DUMMY DIAGNOSTICS",
   "description": "DUMMY DIAGNOSTICS — Connect Scanner / FIXD on reopen.",
   "start_url": "./index.html#obd2-connect",

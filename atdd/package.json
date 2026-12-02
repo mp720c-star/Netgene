@@ -1,9 +1,9 @@
 {
   "name": "atdd-unified",
-  "version": "1.2.0-dev+cdi-import",
+  "version": "1.2.0-dev+cdi-separated",
   "private": true,
   "type": "module",
-  "description": "DUMMY DIAGNOSTICS — Auto & Truck Repair Made Easy (unified development build)",
+  "description": "DUMMY DIAGNOSTICS — Auto & Truck Repair Made Easy (CDI Genius archived; automotive scope)",
   "scripts": {
     "test": "node tests/verify-import.mjs && node tests/ddt-engine.test.mjs && node obd/tests/obd-protocol-v3.test.mjs && node tests/scanner-session.test.mjs && node tests/capacitor-ble-available.test.mjs && node tests/capacitor-ble-payload.test.mjs && node ios/tests/stored-codes.test.mjs && node classic/tests/scan-readout.test.mjs && node classic/tests/bluetooth-parse.test.mjs && node classic/tests/vehicle-index.test.mjs && node classic/tests/vehicle-scan.test.mjs && node classic/tests/abs-repair-guidance.test.mjs && node classic/tests/no-fabricated-outputs.test.mjs && node tests/obd-command-guard.test.mjs && node classic/tests/dtc-guidance.test.mjs && node classic/tests/howto-hub.test.mjs && node classic/tests/symptom-repair.test.mjs && node classic/tests/session-reset.test.mjs && node classic/tests/classic-ui.test.mjs && node tests/acceptance-matrix.test.mjs && node fixd-capture/tests/analyze-capture.test.mjs && node ios/scripts/verify-ios-content.mjs",
     "fixd:analyze": "node fixd-capture/analyze-capture.mjs",
