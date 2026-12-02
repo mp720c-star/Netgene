@@ -10,7 +10,7 @@
 | --- | --- |
 | Bundle ID | `com.netgene.atdd.ble` |
 | Marketing version | `1.2.0` |
-| Latest TestFlight inspected | Build **54** Apple **VALID** (vehicle writes restored for field TestFlight; legal pack kept). Run [46802441393](https://github.com/mp720c-star/Netgene/actions/runs/46802441393) @ `46d0756`; uploaded ~9:29 PM America/Chicago, 1 Dec 2026. Build **50** was not re-verified/re-cut. ASC-gated builds **52–53** remain on ASC. |
+| Latest TestFlight inspected | Build **56** Apple **VALID** (CDI Genius removed from active app; legal pack kept; writes on). Run [46812902871](https://github.com/mp720c-star/Netgene/actions/runs/46812902871) @ `8072cbc`; uploaded ~10:55 PM America/Chicago, 1 Dec 2026. Prior field restore was build **54**. ASC-gated builds **52–53** remain on ASC. |
 | Display name (user-facing) | DUMMY DIAGNOSTICS |
 
 ## Release gates (blockers)
@@ -75,11 +75,12 @@ Not allowed until verified per brand/protocol:
 - PR #55 (friendly UI) still **open** and **not** in builds 51–54
 - One-shot push trigger removed after this upload
 
-## CDI Genius removal (post–build 54; legal pack kept)
+## CDI Genius removal (TestFlight build 56)
 
-- Branch `cursor/atdd-remove-cdi-genius-d119`: CDI pinout DB, ignition workbench, and powersports CDI surfaces removed from the **active** Cap/classic app and archived under `atdd/archive/cdi-genius/` (71/448 preserved)
+- Branch `cursor/atdd-remove-cdi-genius-d119` @ `8072cbc` → build **56** VALID (~10:55 PM America/Chicago, 1 Dec 2026) — https://github.com/mp720c-star/Netgene/actions/runs/46812902871
+- CDI pinout DB, ignition workbench, and powersports CDI surfaces removed from the **active** Cap/classic app and archived under `atdd/archive/cdi-genius/` (71/448 preserved)
 - In-app Legal / privacy / support / fees links and `docs/*` legal HTML **retained**
-- Next TestFlight cut should be from this branch after `npm test` PASS
+- One-shot push trigger removed after this upload
 
 ## App Store candidate (TestFlight builds 52 + 53)
 
