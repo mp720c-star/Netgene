@@ -10,7 +10,7 @@
 | --- | --- |
 | Bundle ID | `com.netgene.atdd.ble` |
 | Marketing version | `1.2.0` |
-| Latest TestFlight inspected | Build **56** Apple **VALID** (CDI Genius removed from active app; legal pack kept; writes on). Run [46812902871](https://github.com/mp720c-star/Netgene/actions/runs/46812902871) @ `8072cbc`; uploaded ~10:55 PM America/Chicago, 1 Dec 2026. Prior field restore was build **54**. ASC-gated builds **52–53** remain on ASC. |
+| Latest TestFlight inspected | Build **57** Apple **VALID** (friendly Outfit/Nunito UI on testflight-field tip; writes on; CDI archived). Run [47197353736](https://github.com/mp720c-star/Netgene/actions/runs/47197353736) @ `9fbd1c1`; uploaded ~2:43 PM America/Chicago, 3 Dec 2026. Prior tip was build **56**. |
 | Display name (user-facing) | DUMMY DIAGNOSTICS |
 
 ## Release gates (blockers)
@@ -73,6 +73,15 @@ Not allowed until verified per brand/protocol:
 - Legal/disclosure pack from builds 52–53 **kept**
 - Build **50** was not re-cut; install **54** to replace broken gated **53**
 - PR #55 (friendly UI) still **open** and **not** in builds 51–54
+- One-shot push trigger removed after this upload
+
+## Friendly UI field stack (TestFlight build 57)
+
+- Branch `cursor/atdd-friendly-ui-tf-field-8667` @ `9fbd1c1` stacks PR #55 Outfit/Nunito + charcoal palette onto PR #61 tip.
+- Keeps `channel: testflight-field` and `allow_unverified_vehicle_writes: true` from PR #60.
+- Does **not** reintroduce CDI Genius into the active Cap package; legal pack retained.
+- Stacking on #61/#60/#58 is required: ASC/legal/write-restore tip is not on `main` (Clear DIC lineage ~`cf058ba` / build 50). Do not merge ASC write-gate packages onto `main` without a distinct field channel.
+- Apple: `APPLE_PROCESSING_STATE=VALID`, marketing `1.2.0`, build **57** — https://github.com/mp720c-star/Netgene/actions/runs/47197353736
 - One-shot push trigger removed after this upload
 
 ## CDI Genius removal (TestFlight build 56)
