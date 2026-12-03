@@ -9,6 +9,6 @@
 7. **Screenshots / ASC listing paste** — metadata drafted; ASC UI entry by Michael (paste interim Vercel privacy/support URLs from `ASC-COPY-READY.md`).  
 8. **mike-ai-platform MCP** unavailable this run — Status Board Google Doc updated instead.  
 9. **ASC unverified-write re-enable** — keep writes **off** on true App Store candidates until physical proof + Michael explicit approval. Field TestFlight may keep writes on (build 54).  
-10. **CDI Genius removal** — DONE: TestFlight build **56** Apple **VALID** (run 46812902871). Archive under `atdd/archive/cdi-genius/`; legal/disclosure pack kept.  
+10. **CDI Genius removal** — DONE: TestFlight build **57** (friendly UI; prior tip **56**) Apple **VALID** (run 46812902871). Archive under `atdd/archive/cdi-genius/`; legal/disclosure pack kept.  
 11. **PR #55 friendly UI** — still open; not in TestFlight builds 51–54.  
 12. **Submit for Review** — still requires Michael’s explicit final approval in ASC (agent will not click Submit).

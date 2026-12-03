@@ -1,11 +1,8 @@
 name: atdd-ios-testflight
 
 on:
-  # One-shot: friendly Outfit/Nunito UI on testflight-field tip (writes on, CDI archived).
-  # Remove this push trigger after the run starts / completes.
-  push:
-    branches:
-      - cursor/atdd-friendly-ui-tf-field-8667
+  # Push one-shot removed after friendly-UI field upload run 47197353736 (build 57 VALID).
+  # Further docs pushes must not re-upload. Re-enable only for an intentional upload.
   workflow_dispatch:
     inputs:
       upload:
