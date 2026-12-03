@@ -75,6 +75,13 @@ Not allowed until verified per brand/protocol:
 - PR #55 (friendly UI) still **open** and **not** in builds 51–54
 - One-shot push trigger removed after this upload
 
+## Friendly UI field stack (pending upload)
+
+- Branch `cursor/atdd-friendly-ui-tf-field-8667` stacks PR #55 Outfit/Nunito + charcoal palette onto PR #61 tip (build 56 lineage).
+- Keeps `channel: testflight-field` and `allow_unverified_vehicle_writes: true` from PR #60.
+- Does **not** reintroduce CDI Genius into the active Cap package; legal pack retained.
+- Stacking on #61/#60/#58 is required: ASC/legal/write-restore tip is not on `main` (Clear DIC lineage ~`cf058ba` / build 50). Do not merge ASC write-gate packages onto `main` without a distinct field channel.
+
 ## CDI Genius removal (TestFlight build 56)
 
 - Branch `cursor/atdd-remove-cdi-genius-d119` @ `8072cbc` → build **56** VALID (~10:55 PM America/Chicago, 1 Dec 2026) — https://github.com/mp720c-star/Netgene/actions/runs/46812902871
