@@ -13,13 +13,13 @@
 
 | Field | Value | Evidence |
 | --- | --- | --- |
-| Latest TestFlight build | **56** (CDI Genius removed from active app; legal pack kept; writes on) | GitHub Actions run 46812902871 |
+| Latest TestFlight build | **57** (friendly Outfit/Nunito UI on field tip; writes on; CDI archived) | GitHub Actions run 47197353736 |
 | Apple processing | **VALID** | Workflow logs `APPLE_PROCESSING_STATE=VALID` |
 | Marketing version | `1.2.0` | Same run |
-| Upload branch | `cursor/atdd-remove-cdi-genius-d119` | Run head |
-| Primary upload commit | `8072cbc` (build 56) | Run headSha |
-| Feature / prep lineage | Build 54 write restore + CDI archive (PR #61) | Netgene |
-| Prior builds still on ASC | 54, 53, 52, 51, 50, 49, 48, 46, … | Workflow history |
+| Upload branch | `cursor/atdd-friendly-ui-tf-field-8667` | Run head |
+| Primary upload commit | `9fbd1c1` (build 57) | Run headSha |
+| Feature / prep lineage | #61 CDI archive + #60 write restore + #55 UI | Netgene |
+| Prior builds still on ASC | 56, 54, 53, 52, 51, 50, 49, 48, 46, … | Workflow history |
 | Note | Builds **52–53** remain ASC-gated (writes off). CDI archived under `atdd/archive/cdi-genius/`. | — |
 
 ## Contents
