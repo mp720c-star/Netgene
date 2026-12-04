@@ -1805,6 +1805,174 @@
     if (hideBtn) hideBtn.onclick = () => hideAdapterReachPanel();
   }
 
+  let stereoDiscoveries = [];
+
+  function stereoApi() {
+    return global.ATDDStereoDiagFeasibility || null;
+  }
+
+  function renderStereoFeasibilityPanel(report) {
+    const api = stereoApi();
+    const panel = byId("stereoFeasibilityPanel");
+    const body = byId("stereoFeasibilityBody");
+    const steps = byId("stereoFeasibilitySteps");
+    const preview = byId("stereoFeasibilityPreview");
+    if (!panel || !api) return;
+    const r = report || api.buildFeasibilityReport({ discoveries: stereoDiscoveries });
+    panel.hidden = false;
+    if (body) {
+      body.textContent =
+        "stereoToPhoneDtcStream=" +
+        String(r.verdict.stereoToPhoneDtcStream) +
+        ". " +
+        r.verdict.reason;
+    }
+    if (steps) {
+      const items = [];
+      (r.transports || []).forEach(function (t) {
+        items.push(
+          "<li><strong>" +
+            String(t.status).replace(/</g, "&lt;") +
+            " — " +
+            String(t.id).replace(/</g, "&lt;") +
+            ":</strong> readOnly=" +
+            t.readOnlyFeasible +
+            ". " +
+            String(t.notes || "").replace(/</g, "&lt;") +
+            "</li>"
+        );
+      });
+      (r.discoveries || []).forEach(function (d) {
+        items.push(
+          "<li><strong>BLE " +
+            String(d.name || "").replace(/</g, "&lt;") +
+            ":</strong> " +
+            String(d.classification.label || "").replace(/</g, "&lt;") +
+            " — claim=" +
+            String(d.diagnosticClaim || "").replace(/</g, "&lt;") +
+            "</li>"
+        );
+      });
+      items.push(
+        "<li><strong>Stereo-sourced DTCs claimed:</strong> " +
+          r.stereoSourcedDtcsClaimed +
+          " (must stay 0 without a documented phone API)</li>"
+      );
+      steps.innerHTML = items.join("");
+    }
+    if (preview) {
+      preview.hidden = false;
+      preview.textContent = api.reportToText(r);
+    }
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function showStereoFeasibilityPanel() {
+    const api = stereoApi();
+    if (!api) {
+      log("Stereo feasibility module missing.");
+      return;
+    }
+    const report = api.buildFeasibilityReport({ discoveries: stereoDiscoveries });
+    renderStereoFeasibilityPanel(report);
+    log("Stereo / Maestro feasibility (READ ONLY). stereoToPhoneDtcStream=" + report.verdict.stereoToPhoneDtcStream);
+    log(report.verdict.reason);
+    (report.verdict.nextLegitimatePaths || []).forEach(function (p, i) {
+      log("ALT " + (i + 1) + ": " + p);
+    });
+    const session = diagSession();
+    if (session) {
+      session.logEvent(
+        "stereo-feasibility",
+        "stereoToPhoneDtcStream=" + report.verdict.stereoToPhoneDtcStream
+      );
+      session.addUnsupported(
+        "Pioneer AVH-2550NEX / Maestro phone Bluetooth as DTC source (not a documented diagnostic API)"
+      );
+    }
+  }
+
+  function hideStereoFeasibilityPanel() {
+    const panel = byId("stereoFeasibilityPanel");
+    if (panel) panel.hidden = true;
+  }
+
+  async function classifyOneBleDevice() {
+    const api = stereoApi();
+    if (!api) {
+      log("Stereo feasibility module missing.");
+      return;
+    }
+    if (!webBluetoothAvailable()) {
+      log(
+        "BLE classify unavailable here. Documented assessment still stands: stereo Bluetooth is not a phone DTC API. Use native TestFlight / Chrome desktop when classifying live devices."
+      );
+      showStereoFeasibilityPanel();
+      return;
+    }
+    try {
+      const picked = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: ["battery_service", "device_information", "generic_access"]
+      });
+      const entry = {
+        name: (picked && picked.name) || "(unnamed)",
+        id: (picked && picked.id) || "",
+        services: []
+      };
+      stereoDiscoveries = stereoDiscoveries.concat([entry]);
+      const classified = api.classifyDeviceName(entry.name);
+      log(
+        "BLE classified (read-only): " +
+          entry.name +
+          " => " +
+          classified.label +
+          " / classId=" +
+          classified.classId
+      );
+      if (classified.classId !== "ble-obd") {
+        log(
+          "No stereo-sourced DTCs claimed from this device. Compare any vehicle codes only via a BLE OBD adapter (e.g. FIXD)."
+        );
+      }
+      showStereoFeasibilityPanel();
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      log("BLE classify cancelled or failed (no fabricated devices): " + msg);
+      showStereoFeasibilityPanel();
+    }
+  }
+
+  async function copyStereoFeasibilityReport() {
+    const api = stereoApi();
+    if (!api) return;
+    const text = api.reportToText(api.buildFeasibilityReport({ discoveries: stereoDiscoveries }));
+    renderStereoFeasibilityPanel(api.buildFeasibilityReport({ discoveries: stereoDiscoveries }));
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        log("Stereo feasibility report copied.");
+      } else {
+        log("Clipboard unavailable — report is shown in the panel.");
+      }
+    } catch (err) {
+      log("Copy failed: " + (err && err.message ? err.message : err));
+    }
+  }
+
+  function bindStereoFeasibilityUi() {
+    const openBtn = byId("btnBtStereoFeasibility");
+    const docBtn = byId("btnStereoDocAssessment");
+    const bleBtn = byId("btnStereoClassifyBle");
+    const copyBtn = byId("btnStereoCopyReport");
+    const hideBtn = byId("btnStereoHide");
+    if (openBtn) openBtn.onclick = () => showStereoFeasibilityPanel();
+    if (docBtn) docBtn.onclick = () => showStereoFeasibilityPanel();
+    if (bleBtn) bleBtn.onclick = () => void classifyOneBleDevice();
+    if (copyBtn) copyBtn.onclick = () => void copyStereoFeasibilityReport();
+    if (hideBtn) hideBtn.onclick = () => hideStereoFeasibilityPanel();
+  }
+
   function bindTpmsUi() {
     const openBtn = byId("btnBtTpmsRelearn");
     const keyFob = byId("btnTpmsKeyFob");
@@ -1954,6 +2122,7 @@
     bindStabilitrakUi();
     bindTpmsUi();
     bindAdapterReachUi();
+    bindStereoFeasibilityUi();
     const copyReport = byId("btnBtDiagReport");
     const exportReport = byId("btnBtExportDiagReport");
     if (copyReport) copyReport.onclick = () => void copyDiagnosticReport();
