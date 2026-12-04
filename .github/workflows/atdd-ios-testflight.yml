@@ -1,11 +1,8 @@
 name: atdd-ios-testflight
 
 on:
-  # One-shot: Probe-only Build 58 upload on PR #64 tip (bfb2e9e lineage).
-  # Owner-authorized 2026-12-04. Remove this push trigger after the run starts.
-  push:
-    branches:
-      - cursor/atdd-abs-tpms-diag-8be5
+  # Push one-shot removed after Probe-only build 58 upload run 47447731978 started.
+  # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
   workflow_dispatch:
     inputs:
       upload:
