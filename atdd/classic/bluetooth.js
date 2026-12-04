@@ -61,6 +61,10 @@
   let answeredNodes = [];
   let adapterProfile = null;
   let adapterIdentity = "";
+  /** Roles confirmed this session by GMLAN discovery (RESPONDED_ON_EXPECTED_ID). */
+  let gmlanConfirmedRoles = Object.create(null);
+  let commandChain = Promise.resolve();
+  let pendingCommand = null;
 
   function byId(id) {
     return document.getElementById(id);
@@ -154,6 +158,21 @@
       "2008 GMC Sierra 1500 SLT flex-fuel (GMT900)";
   }
 
+  function releaseGates() {
+    return global.ATDD_RELEASE_GATES || {};
+  }
+
+  function vehicleWritesAllowed() {
+    const gates = releaseGates();
+    if (gates.channel === "app-store-candidate" || gates.channel === "testflight-probe-only") {
+      return gates.allow_unverified_vehicle_writes === true;
+    }
+    if (Object.prototype.hasOwnProperty.call(gates, "allow_unverified_vehicle_writes")) {
+      return gates.allow_unverified_vehicle_writes === true;
+    }
+    return true;
+  }
+
   function confirmScannerAction(options) {
     const opts = options || {};
     const title = opts.title || "Confirm scanner action?";
@@ -201,6 +220,12 @@
   }
 
   function confirmClear(kind) {
+    if (!vehicleWritesAllowed()) {
+      log(
+        "Vehicle-changing commands are disabled on this Probe-only / gated candidate (ATDD_RELEASE_GATES.allow_unverified_vehicle_writes=false). Run Probe ABS / EBCM for read-only discovery and export the probe report. No clear/relearn was sent."
+      );
+      return Promise.resolve(false);
+    }
     const vehicle = primaryVehicleLabel();
     if (kind === "ecm") {
       return confirmScannerAction({
@@ -217,7 +242,7 @@
       return confirmScannerAction({
         title: "Clear BCM codes?",
         body:
-          "Sends a module clear to BCM targets (J1850 6C40F1 / CAN 244) on " +
+          "Sends a module clear to BCM targets (CAN 241 candidate / J1850 6C40F1) on " +
           vehicle +
           ". Body codes clear only if the BCM answers. Park, key on, engine off.",
         note: "This is Clear BCM only — it does not clear ECM or ABS / EBCM.",
@@ -358,6 +383,14 @@
     try {
       const value = ev.target.value;
       replyBuffer += decoder().decode(value.buffer ? value.buffer : value);
+      if (pendingCommand && replyBuffer.includes(">")) {
+        const finish = pendingCommand;
+        pendingCommand = null;
+        clearTimeout(finish.timer);
+        const out = replyBuffer;
+        replyBuffer = "";
+        finish.resolve(out);
+      }
     } catch (err) {
       log("Notify decode error: " + (err && err.message ? err.message : err));
     }
@@ -369,22 +402,76 @@
 
   async function sendCommand(cmd, waitMs) {
     if (!writeChar) throw new Error("Not connected");
-    replyBuffer = "";
-    const payload = encoder().encode(cmd + "\r");
-    if (writeChar.properties.writeWithoutResponse) {
-      await writeChar.writeValueWithoutResponse(payload);
-    } else {
-      await writeChar.writeValue(payload);
-    }
-    await sleep(waitMs || 600);
+    const timeoutMs = Math.max(Number(waitMs) || 600, 400);
+    const run = () =>
+      new Promise(async (resolve, reject) => {
+        try {
+          // Discard late bytes from a prior command so they cannot contaminate this reply.
+          replyBuffer = "";
+          const payload = encoder().encode(cmd + "\r");
+          const command = { resolve, reject, timer: null };
+          pendingCommand = command;
+          command.timer = setTimeout(() => {
+            if (pendingCommand !== command) return;
+            pendingCommand = null;
+            const partial = replyBuffer;
+            replyBuffer = "";
+            resolve(partial);
+          }, timeoutMs);
+          if (writeChar.properties.writeWithoutResponse) {
+            await writeChar.writeValueWithoutResponse(payload);
+          } else {
+            await writeChar.writeValue(payload);
+          }
+        } catch (err) {
+          if (pendingCommand) {
+            clearTimeout(pendingCommand.timer);
+            pendingCommand = null;
+          }
+          reject(err);
+        }
+      }).then((reply) => {
+        const session = diagSession();
+        if (session && typeof session.logCommand === "function") {
+          session.logCommand(cmd, reply || "");
+        }
+        return reply || "";
+      });
+    commandChain = commandChain.then(run, run);
+    return commandChain;
+  }
+
+  function moduleConfirmedThisSession(role) {
+    return !!gmlanConfirmedRoles[String(role || "").toLowerCase()];
+  }
+
+  function refuseUnverifiedModuleAction(actionLabel, role) {
+    const need = String(role || "module").toUpperCase();
+    log(
+      actionLabel +
+        " blocked: " +
+        need +
+        " was not confirmed on its own response ID this session. Run Probe ABS / EBCM (GMLAN read-only discovery) first. No clear/relearn was sent."
+    );
     const session = diagSession();
-    if (session && typeof session.logCommand === "function") {
-      session.logCommand(cmd, replyBuffer || "");
+    if (session && typeof session.recordOutcome === "function") {
+      session.recordOutcome(
+        actionLabel,
+        false,
+        need + " unverified this session — clear/relearn disabled until RESPONDED_ON_EXPECTED_ID"
+      );
     }
-    return replyBuffer;
+    return false;
   }
 
   async function disconnect() {
+    gmlanConfirmedRoles = Object.create(null);
+    if (pendingCommand) {
+      clearTimeout(pendingCommand.timer);
+      pendingCommand.resolve(replyBuffer || "");
+      pendingCommand = null;
+    }
+    replyBuffer = "";
     try {
       if (notifyChar) {
         try {
@@ -922,8 +1009,12 @@
     // Candidates only; a module is confirmed per session when it answers on its own ID.
     const gmlan = global.ATDDGmlan;
     if (gmlan && typeof gmlan.discoverModules === "function") {
+      gmlanConfirmedRoles = Object.create(null);
       const g = await gmlan.discoverModules((cmd, waitMs) => sendOptional(cmd, waitMs));
       g.results.forEach((r) => {
+        if (r.confirmedThisSession || r.state === "RESPONDED_ON_EXPECTED_ID") {
+          gmlanConfirmedRoles[String(r.role || "").toLowerCase()] = true;
+        }
         logFieldExchange({
           mode: "probe",
           protocol: "GMLAN",
@@ -931,10 +1022,19 @@
           requestId: r.request,
           responseId: r.expectedResponse,
           phase: r.state,
-          raw: "",
+          raw: (r.negative && r.negative.meaning) || "",
           parsedCodes: r.codes
         });
         out.push({ role: r.role, protocol: "GMLAN", requestId: r.request, responseId: r.expectedResponse, state: r.state });
+        log(
+          "GMLAN " +
+            String(r.role || "?").toUpperCase() +
+            " req=" +
+            r.request +
+            " → " +
+            r.state +
+            (r.codes && r.codes.length ? " codes=" + r.codes.join(",") : "")
+        );
       });
       log("GMLAN raw log:\n" + g.rawLog.toText());
       if (!g.headersClean) {
@@ -1213,6 +1313,10 @@
 
   async function clearBcmLive() {
     if (!writeChar) throw new Error("Connect a scanner first.");
+    if (!moduleConfirmedThisSession("bcm")) {
+      refuseUnverifiedModuleAction("Clear BCM", "bcm");
+      return;
+    }
     const accepted = await confirmClear("bcm");
     if (!accepted) {
       log("Clear BCM cancelled. Nothing was sent to the vehicle.");
@@ -1229,7 +1333,7 @@
     const cleared = await clearModuleTargetsLive({
       targets,
       seedNodes: (answeredNodes || []).filter((node) => scan && scan.isBcmNode && scan.isBcmNode(node)),
-      banner: "Clearing BCM via " + profile.label + " — J1850 6C40F1 and CAN 244.",
+      banner: "Clearing BCM via " + profile.label + " — CAN 241 candidate and J1850 6C40F1.",
       successLabel: "Clear BCM",
       alsoPhysical04: false,
       useProtocolFilter: false,
@@ -1242,6 +1346,10 @@
 
   async function clearVehicleLive() {
     if (!writeChar) throw new Error("Connect a scanner first.");
+    if (!moduleConfirmedThisSession("ebcm")) {
+      refuseUnverifiedModuleAction("Clear ABS / EBCM", "ebcm");
+      return;
+    }
     const accepted = await confirmClear("abs");
     if (!accepted) {
       log("Clear ABS / EBCM cancelled. Nothing was sent to the vehicle.");
@@ -1311,7 +1419,7 @@
     return clearModuleTargetsLive({
       targets,
       seedNodes: (answeredNodes || []).filter((node) => scan && scan.isBcmNode && scan.isBcmNode(node)),
-      banner: "Clearing BCM (DIC / body messages) via " + profile.label + " — J1850 6C40F1 and CAN 244.",
+      banner: "Clearing BCM (DIC / body messages) via " + profile.label + " — CAN 241 candidate and J1850 6C40F1.",
       successLabel: "Clear BCM",
       alsoPhysical04: false,
       useProtocolFilter: false,
@@ -1352,6 +1460,10 @@
 
   async function clearDicDashLive() {
     if (!writeChar) throw new Error("Connect a scanner first.");
+    if (!moduleConfirmedThisSession("bcm") || !moduleConfirmedThisSession("ebcm")) {
+      refuseUnverifiedModuleAction("Clear DIC / dash + ABS", "bcm+ebcm");
+      return;
+    }
     const accepted = await confirmClear("dic");
     if (!accepted) {
       log("Clear DIC / dash + ABS cancelled. Nothing was sent to the vehicle.");
@@ -1395,6 +1507,15 @@
 
   async function camCrankRelearnLive() {
     if (!writeChar) throw new Error("Connect a scanner first.");
+    // GMT900 2008 Sierra DLC has no J1850 pin 2; CASE $AE J1850 relearn stays disabled until a verified CAN path exists.
+    log(
+      "Cam / crank relearn disabled on this Probe-only candidate: GMT900 CASE learn over J1850 is unverified for the 2008 Sierra DLC (no pin 2). No AE command was sent."
+    );
+    const session = diagSession();
+    if (session && typeof session.recordOutcome === "function") {
+      session.recordOutcome("Cam / crank relearn", false, "Disabled — unverified GMT900 CASE path");
+    }
+    return;
     const accepted = await confirmClear("relearn");
     if (!accepted) {
       log("Cam / crank relearn cancelled. Nothing was sent to the vehicle.");
@@ -1619,6 +1740,10 @@
 
   async function resetChassisAidLive(kind) {
     if (!writeChar) throw new Error("Connect a scanner first.");
+    if (!moduleConfirmedThisSession("ebcm")) {
+      refuseUnverifiedModuleAction("Reset " + String(kind || "chassis"), "ebcm");
+      return;
+    }
     const scan = global.ATDDVehicleScan;
     const session = diagSession();
     const label =

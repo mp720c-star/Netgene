@@ -441,6 +441,18 @@
         await exchange(node, "ATCAF0", 600, "raw frames: UUDT replies carry no ISO-TP PCI");
         var a9 = await exchange(node, A9_REQUEST_RAW, opts.a9TimeoutMs || 3000, "GMW3110 $A9 $81 mask $12");
         parsed = parseA9Reply(a9, node);
+        // UUDT filter (e.g. 543) hides USDT negatives (7F A9 on 643). One retry
+        // with the USDT receive filter surfaces NEGATIVE_RESPONSE instead of a false NO_RESPONSE.
+        if (!parsed.negative && !parsed.endMarker && !parsed.codes.length && !parsed.foreignIds.length && node.usdtResponse) {
+          var craUsdt = await exchange(node, "ATCRA" + node.usdtResponse, 800, "receive filter on USDT ID to catch 7F negatives");
+          if (headerAcknowledged(craUsdt, "ATCRA" + node.usdtResponse)) {
+            var a9b = await exchange(node, A9_REQUEST_RAW, opts.a9TimeoutMs || 3000, "GMW3110 $A9 $81 retry for USDT negative");
+            var parsedUsdt = parseA9Reply(a9b, node);
+            if (parsedUsdt.negative || parsedUsdt.endMarker || parsedUsdt.codes.length || parsedUsdt.foreignIds.length) {
+              parsed = parsedUsdt;
+            }
+          }
+        }
         result.codes = parsed.endMarker || parsed.codes.length ? parsed.codes.map(function (c) { return c.code; }) : [];
         result.complete = parsed.endMarker;
       } else {

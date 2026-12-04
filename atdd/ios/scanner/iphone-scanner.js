@@ -36,6 +36,7 @@ let lastMilOn = false;
 let adapterProfile = null;
 let adapterIdentity = "";
 let adapterDeviceName = "";
+let gmlanConfirmedRoles = Object.create(null);
 
 function scanApi() {
   const api = window.ATDDVehicleScan;
@@ -524,10 +525,14 @@ async function readVehicle() {
 async function runGmlanDiscovery(scanner) {
   const gmlan = typeof window !== "undefined" ? window.ATDDGmlan : null;
   if (!gmlan || typeof gmlan.discoverModules !== "function") return null;
+  gmlanConfirmedRoles = Object.create(null);
   log("GMLAN read-only discovery: ECM 7E0, TCM 7E2, BCM 241, EBCM 243 (candidates — not confirmed for this truck).");
   const outcome = await gmlan.discoverModules((cmd, timeoutMs) => sendOptional(scanner, cmd, timeoutMs));
   const session = diagSession();
   outcome.results.forEach((r) => {
+    if (r.confirmedThisSession || r.state === "RESPONDED_ON_EXPECTED_ID") {
+      gmlanConfirmedRoles[String(r.role || "").toLowerCase()] = true;
+    }
     log(
       "GMLAN " + r.role.toUpperCase() + " req=" + r.request + " expect=" + r.expectedResponse + " → " + r.state +
         (r.codes.length ? " codes=" + r.codes.join(",") : "") +
@@ -637,7 +642,7 @@ function confirmScannerAction(options) {
 function confirmClear(kind) {
   if (!vehicleWritesAllowed()) {
     log(
-      "Vehicle-changing commands are disabled on this App Store candidate until Michael records physical verification and re-enables ATDD_RELEASE_GATES.allow_unverified_vehicle_writes."
+      "Vehicle-changing commands are disabled on this Probe-only / gated candidate (ATDD_RELEASE_GATES.allow_unverified_vehicle_writes=false). Run Probe ABS / EBCM for read-only GMLAN discovery and export the probe report. No clear/relearn was sent."
     );
     return Promise.resolve(false);
   }
@@ -1068,6 +1073,15 @@ async function clearDicDash() {
 
 async function camCrankRelearn() {
   if (!ready) return;
+  // GMT900 2008 Sierra DLC has no J1850 pin 2; CASE $AE over J1850 stays disabled for Probe-only.
+  log(
+    "Cam / crank relearn disabled on this Probe-only candidate: GMT900 CASE learn over J1850 is unverified for the 2008 Sierra DLC (no pin 2). No AE command was sent."
+  );
+  const session = diagSession();
+  if (session && typeof session.recordOutcome === "function") {
+    session.recordOutcome("Cam / crank relearn", false, "Disabled — unverified GMT900 CASE path");
+  }
+  return;
   const accepted = await confirmClear("relearn");
   if (!accepted) {
     log("Cam / crank relearn cancelled. Nothing was sent to the vehicle.");

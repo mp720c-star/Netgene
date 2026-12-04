@@ -37,3 +37,19 @@ Status: synthetic tests pass; **hardware NOT_TESTED**.
 ## Field test (owner, engine off, key on, read-only)
 
 Run Probe ABS / EBCM once and export the diagnostic report. Expected evidence: replies on 7E8, 7EA, 541/641, 543/643. Any module answering on a different ID must be recorded and the candidate table updated from that capture.
+
+## Negative responses vs receive filters
+
+ELM `ATCRA` on the UUDT ID (e.g. `543`) correctly isolates DTC UUDTs, but it also
+hides USDT negatives (`7F A9 …` on `643`). Discovery therefore:
+
+1. Reads once with the UUDT filter.
+2. If that pass is empty (no codes / end marker / foreign IDs / negative), retries
+   once with `ATCRA` on the USDT response ID so a real `NEGATIVE_RESPONSE` is not
+   reported as `NO_RESPONSE`.
+
+## Probe-only field candidate
+
+Unverified module clears and CASE relearn are disabled via
+`ATDD_RELEASE_GATES.allow_unverified_vehicle_writes=false` on the Probe-only
+TestFlight channel until the owner confirms module response IDs on the truck.

@@ -173,4 +173,40 @@ const fixedNow = () => "2026-12-04T23:00:00.000Z";
   assert.match(broken.rawLog.toText(), /BLE write failed/);
 }
 
+
+// 7) UUDT filter hides USDT negatives — discovery must retry on USDT ID and report NEGATIVE_RESPONSE
+{
+  const a = fakeAdapter({});
+  const baseSend = a.send;
+  const a9ByHeader = Object.create(null);
+  a.send = async (cmd) => {
+    // Track current header via the same ATSH side-effect as fakeAdapter.
+    if (cmd.startsWith("ATSH") && !cmd.includes("7DF")) {
+      // let baseSend update header tracking
+    }
+    const reply = await baseSend(cmd);
+    if (cmd === "03A98112") {
+      // Infer active header from last ATSH in sent list.
+      const lastSh = [...a.sent].reverse().find((s) => s.cmd.startsWith("ATSH"));
+      const header = lastSh ? lastSh.cmd.slice(4) : "?";
+      a9ByHeader[header] = (a9ByHeader[header] || 0) + 1;
+      if (header === "243") {
+        // First A9 under ATCRA543 is filtered silence; second under ATCRA643 is USDT negative.
+        if (a9ByHeader[header] === 1) return "NO DATA\r\r>";
+        return "643 03 7F A9 31\r\r>";
+      }
+      // Other modules: empty end marker so discovery continues honestly.
+      const uudt = header === "241" ? "541" : "543";
+      return uudt + " 81 00 00 00 FF\r\r>";
+    }
+    return reply;
+  };
+  const out = await G.discoverModules(a.send, { now: fixedNow });
+  const ebcm = out.results.find((r) => r.role === "ebcm");
+  assert.equal(ebcm.state, G.STATES.NEGATIVE, "USDT negative after UUDT silence must surface");
+  assert.equal(ebcm.negative.meaning, "requestOutOfRange");
+  assert.ok(a.sent.some((s) => s.cmd === "ATCRA643"), "retry uses USDT receive filter");
+  assert.ok((a9ByHeader["243"] || 0) >= 2, "A9 retried after silent UUDT pass");
+}
+
 console.log("gmlan-discovery tests passed — synthetic fixtures; hardware NOT_TESTED");

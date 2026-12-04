@@ -41,3 +41,12 @@
 - GM PI: ABS/TCS/Stabilitrak lights on with no DTCs after clear — full EBCM power-down + >10 mph self-test  
 - 2008 Sierra owner’s manual style TPMS matching (LOCK+UNLOCK / DIC Tire Learning Active, LF→RF→RR→LR)  
 - Existing ATDD J1850/CAN EBCM path (`obdVehicleScan.js`, FIXD capture notes)
+
+## GMLAN module-ID patch integration (2026-12-04 evening)
+
+- Claude patch SHA-256 verified: `6132170350c44ac62bc3fe5f86a6681783e9f16ef14dd38fd5891ca444d3e64d`
+- Applied on PR #64 head `e322cdd` → commit `095dc3b` (mailbox apply)
+- Follow-up hardening commit on same branch (prompt-wait BLE timing, USDT negative-response retry, Probe-only release gates, Cap www sync)
+- `ATDD_RELEASE_GATES.channel=testflight-probe-only`, `allow_unverified_vehicle_writes=false`
+- Stacked PR #65: content auto-merges except `atdd/package.json` (needs rebase to include `gmlan-discovery.test.mjs` in the test script)
+- TestFlight: candidate prepared; upload **not** dispatched (no extra expense / owner authorization required for `workflow_dispatch` upload=true). Next Apple build number remains **58** (marketing `1.2.0`) when Michael authorizes.
