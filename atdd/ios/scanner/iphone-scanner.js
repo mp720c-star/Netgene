@@ -1253,11 +1253,11 @@ function wireScannerUi() {
   // Keep launch text simple — do not call scanApi() during cold start.
   setText(
     lead,
-    "Pair an ELM327-style BLE reader. On FIXD, Probe/Clear use DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app). Tuned for " +
+    "Pair any compatible Bluetooth OBD-II / ELM327-class BLE reader (FIXD, Veepeak, Vgate, OBDLink, generic ELM, and similar). Probe/Clear use DUMMY DIAGNOSTICS J1850 + CAN ABS path. Tuned for " +
       primaryVehicleLabel() +
       ". FIXD claim is " +
       FIXD_COMPATIBILITY +
-      "."
+      " (other brands: ELM AT + profile detection)."
   );
   setText(heading, "Bluetooth · OBD-II Scanner");
   const writes = vehicleWritesAllowed();
@@ -1381,11 +1381,15 @@ async function choose() {
       adapterIdentity = "";
     }
     const profile = refreshAdapterProfile();
-    const fixdName = device.isFixdName ? " (FIXD-named device)" : "";
+    const nameNote = device.isFixdName
+      ? " (FIXD-named device)"
+      : device.isKnownObdName
+        ? " (known OBD/ELM-class name)"
+        : "";
     log(
       "Connected to " +
         adapterDeviceName +
-        fixdName +
+        nameNote +
         ". Adapter profile: " +
         profile.label +
         ". Tap Read codes (emissions). Probe ABS / Clear run DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app on FIXD hardware)."

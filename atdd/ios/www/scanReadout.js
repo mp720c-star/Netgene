@@ -251,7 +251,7 @@
         return codeButton(item);
       }).join("") + "</section>";
     } else {
-      html += '<p class="scan-note">No ABS / chassis codes in this reply. Tap Probe ABS / EBCM so FIXD can try CAN SP6/SP7 headers before Clear.</p>';
+      html += '<p class="scan-note">No ABS / chassis codes in this reply. Tap Probe ABS / EBCM so the adapter can try CAN SP6/SP7 headers before Clear.</p>';
     }
     modules.forEach((module) => {
       const rows = [
