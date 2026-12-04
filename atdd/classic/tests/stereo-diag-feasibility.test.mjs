@@ -76,9 +76,13 @@ assert.ok(report.transports.some((t) => t.id === "wifi-obd"));
 
 const text = stereo.reportToText(report);
 assert.match(text, /stereoToPhoneDtcStream=false/);
+assert.match(text, /stereoSourcedDtcsClaimed=0/);
 assert.match(text, /Pioneer AVH-2550NEX/);
 assert.match(text, /FIXD/);
 assert.doesNotMatch(text, /FABRICATED DTC/);
+
+const bluetoothSrc = fs.readFileSync(path.join(classic, "bluetooth.js"), "utf8");
+assert.match(bluetoothSrc, /stereoSourcedDtcsClaimed=/);
 
 const sample = fs.readFileSync(
   path.join(classic, "tests/fixtures/stereo-feasibility-log.sample.txt"),

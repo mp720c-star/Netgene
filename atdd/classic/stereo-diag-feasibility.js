@@ -213,7 +213,11 @@
       );
     });
     lines.push("OBD adapter candidates seen: " + r.obdAdapterCandidates);
-    lines.push("Stereo-sourced DTCs claimed: " + r.stereoSourcedDtcsClaimed + " (must stay 0 without a documented API)");
+    lines.push(
+      "stereoSourcedDtcsClaimed=" +
+        r.stereoSourcedDtcsClaimed +
+        " (Stereo-sourced DTCs claimed; must stay 0 without a documented API)"
+    );
     lines.push("");
     lines.push("Verdict: stereoToPhoneDtcStream=" + r.verdict.stereoToPhoneDtcStream);
     lines.push(r.verdict.reason);

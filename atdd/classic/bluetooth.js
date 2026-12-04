@@ -1824,6 +1824,8 @@
       body.textContent =
         "stereoToPhoneDtcStream=" +
         String(r.verdict.stereoToPhoneDtcStream) +
+        ". stereoSourcedDtcsClaimed=" +
+        String(r.stereoSourcedDtcsClaimed) +
         ". " +
         r.verdict.reason;
     }
@@ -1854,9 +1856,9 @@
         );
       });
       items.push(
-        "<li><strong>Stereo-sourced DTCs claimed:</strong> " +
+        "<li><strong>stereoSourcedDtcsClaimed=" +
           r.stereoSourcedDtcsClaimed +
-          " (must stay 0 without a documented phone API)</li>"
+          "</strong> (Stereo-sourced DTCs claimed; must stay 0 without a documented phone API)</li>"
       );
       steps.innerHTML = items.join("");
     }
