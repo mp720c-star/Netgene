@@ -54,6 +54,14 @@ assert.ok(
   scanners.articles.some((a) => a.id === "clear-dic-dash-before-repair"),
   "scanners hub includes Clear DIC / dash before repair guide"
 );
+assert.ok(
+  scanners.articles.some((a) => a.id === "tpms-relearn-sierra"),
+  "scanners hub includes TPMS relearn guide"
+);
+assert.ok(
+  scanners.articles.some((a) => a.id === "chassis-aid-resets"),
+  "scanners hub includes verified ABS/Traction/StabiliTrak reset guide"
+);
 
 console.log("howto-hub tests passed", {
   categories: pack.categories.length,

@@ -66,6 +66,10 @@
     return document.getElementById(id);
   }
 
+  function diagSession() {
+    return global.ATDDDiagnosticSession || null;
+  }
+
   function log(msg) {
     const el = byId("btLog");
     if (!el) return;
@@ -74,6 +78,28 @@
       ? el.textContent + "\n" + line
       : line;
     el.scrollTop = el.scrollHeight;
+    const session = diagSession();
+    if (session && typeof session.logEvent === "function") {
+      session.logEvent("log", line.slice(0, 500));
+    }
+    refreshDiagReportSummary();
+  }
+
+  function refreshDiagReportSummary() {
+    const summary = byId("diagReportSummary");
+    const session = diagSession();
+    if (!summary || !session) return;
+    const snap = session.get();
+    summary.textContent =
+      "Session " +
+      snap.id +
+      " · commands " +
+      snap.commands.length +
+      " · outcomes " +
+      snap.outcomes.length +
+      " · failures " +
+      snap.failures.length +
+      ". Tap Copy / Export for the full report.";
   }
 
   function setBusy(next) {
@@ -86,6 +112,9 @@
     const clearEcm = byId("btnBtClearEcm");
     const clearBcm = byId("btnBtClearBcm");
     const clearDic = byId("btnBtClearDicDash");
+    const resetAbs = byId("btnBtResetAbs");
+    const resetTraction = byId("btnBtResetTraction");
+    const resetStabilitrak = byId("btnBtResetStabilitrak");
     const relearn = byId("btnBtCamCrankRelearn");
     const disc = byId("btnBtDisconnect");
     const webOk = webBluetoothAvailable();
@@ -97,6 +126,9 @@
     if (clearEcm) clearEcm.disabled = busy || !writeChar;
     if (clearBcm) clearBcm.disabled = busy || !writeChar;
     if (clearDic) clearDic.disabled = busy || !writeChar;
+    if (resetAbs) resetAbs.disabled = busy || !writeChar;
+    if (resetTraction) resetTraction.disabled = busy || !writeChar;
+    if (resetStabilitrak) resetStabilitrak.disabled = busy || !writeChar;
     if (relearn) relearn.disabled = busy || !writeChar;
     if (disc) disc.disabled = busy || !device;
   }
@@ -343,6 +375,10 @@
       await writeChar.writeValue(payload);
     }
     await sleep(waitMs || 600);
+    const session = diagSession();
+    if (session && typeof session.logCommand === "function") {
+      session.logCommand(cmd, replyBuffer || "");
+    }
     return replyBuffer;
   }
 
@@ -445,13 +481,49 @@
       }
     }
     const profile = refreshAdapterProfile();
+    const scan = global.ATDDVehicleScan;
+    const caps =
+      scan && typeof scan.scannerCapabilityMatrix === "function"
+        ? scan.scannerCapabilityMatrix(profile)
+        : null;
+    const session = diagSession();
+    if (session) {
+      session.setVehicle({ label: primaryVehicleLabel() });
+      session.setScanner({
+        name: (device && device.name) || "",
+        identity: String(adapterIdentity || "").trim(),
+        profileId: profile.id,
+        profileLabel: profile.label,
+        absCapable: !!profile.absCapable
+      });
+      if (caps && caps.unsupported) {
+        caps.unsupported.forEach(function (item) {
+          session.addUnsupported(item);
+        });
+      }
+      const sensors =
+        scan && typeof scan.chassisSensorCapability === "function"
+          ? scan.chassisSensorCapability(profile)
+          : null;
+      if (sensors && sensors.notes) {
+        sensors.notes.forEach(function (note) {
+          session.addUnsupported(note);
+        });
+      }
+      session.logEvent("connect", "Connected " + ((device && device.name) || "adapter") + " as " + profile.label);
+    }
     log(
       "Probe finished. Adapter profile: " +
         profile.label +
         ". FIXD brand claim: " +
         FIXD_CLAIM +
-        ". Tap Read codes for emissions; Probe ABS / Clear run ATDD's ABS path (J1850 + CAN) — beyond the FIXD app on FIXD hardware."
+        ". EBCM claim: " +
+        ((caps && caps.ebcmClaim) || "BEST EFFORT") +
+        ". Tap Read codes for emissions; Probe ABS / Clear / Reset use ATDD's ABS path (J1850 + CAN) — beyond the FIXD app on FIXD hardware."
     );
+    if (caps && caps.unsupported && caps.unsupported.length) {
+      log("Unsupported on this scanner class: " + caps.unsupported.join("; "));
+    }
     setBusy(false);
   }
 
@@ -684,6 +756,22 @@
     for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 350);
     await sendOptional("ATH0", 400);
     const report = scan.buildReport(sections);
+    const session = diagSession();
+    if (session) {
+      const chassis = report.chassisCodes || [];
+      answered.forEach(function (node) {
+        session.logModule({
+          node: node.label || node.request,
+          result: "answered",
+          detail: "ABS/EBCM probe"
+        });
+      });
+      if (!session.get().codesBefore.length && !session.get().chassisCodesBefore.length) {
+        session.setCodesBefore(report.uniqueCodes || [], chassis);
+      } else {
+        session.setCodesAfter(report.uniqueCodes || [], chassis);
+      }
+    }
     if (report.uniqueCodes.length) {
       const field = byId("codes");
       const existing = String(field && field.value || "")
@@ -697,7 +785,7 @@
       log(
         "ABS codes clear targets: " +
           report.chassisCodes.join(", ") +
-          ". Tap Clear ABS / EBCM (and Clear ECM / Clear BCM if those modules need it)."
+          ". Tap Clear ABS / EBCM or Reset ABS / Traction / StabiliTrak (and Clear ECM / Clear BCM if those modules need it)."
       );
       const api = global.ATDDScanReadout;
       if (api) {
@@ -1320,6 +1408,362 @@
     log("Traction Control OFF: " + hint);
   }
 
+  async function resetChassisAidLive(kind) {
+    if (!writeChar) throw new Error("Connect a scanner first.");
+    const scan = global.ATDDVehicleScan;
+    const session = diagSession();
+    const label =
+      (scan && typeof scan.chassisResetLabel === "function" && scan.chassisResetLabel(kind)) ||
+      "Chassis reset";
+    const explain =
+      (scan && typeof scan.chassisResetExplain === "function" && scan.chassisResetExplain(kind)) ||
+      "";
+    const accepted = await confirmScannerAction({
+      title: label + "?",
+      body:
+        explain +
+        " This probes chassis codes first, clears EBCM over J1850 + CAN, then re-checks codes. Success is shown only after clear-accept (54).",
+      note:
+        "Mode 04 engine clear is not used. Lamps can stay lit until key-off / door / 60s / >10 mph even after a real accept. Active wheel-speed faults block a lasting reset.",
+      confirmLabel: label
+    });
+    if (!accepted) {
+      log(label + " cancelled. Nothing was sent to the vehicle.");
+      return;
+    }
+
+    const profile = adapterProfile || refreshAdapterProfile();
+    if (session) {
+      session.logEvent("reset-start", label + " via " + profile.label);
+    }
+    log(label + " for " + primaryVehicleLabel() + " via " + profile.label + ".");
+    log(explain);
+
+    const sensors =
+      scan && typeof scan.chassisSensorCapability === "function"
+        ? scan.chassisSensorCapability(profile)
+        : null;
+    if (sensors && sensors.notes) {
+      sensors.notes.forEach(function (note) {
+        log("Sensor honesty: " + note);
+      });
+    }
+    // Vehicle speed PID only — never invent per-wheel PIDs.
+    await resetFunctionalAddressing(scan);
+    const speedReply = await sendOptional("010D", 1200);
+    log("Vehicle speed PID 010D (not per-wheel): " + (speedReply || "(no reply)"));
+    log(
+      "Steering angle calibration write: unsupported on this scanner class (OEM/Tech2). No unverified SAS command sent."
+    );
+
+    log("Step 1/4 — Probe ABS / EBCM for active faults (before clear).");
+    if (session) {
+      session.setCodesBefore([], []);
+    }
+    await probeAbsShortLive();
+    const beforeChassis =
+      (session && session.get().chassisCodesBefore) || [];
+    if (beforeChassis.length) {
+      log("Chassis codes before reset: " + beforeChassis.join(", "));
+    }
+
+    const nodes = [];
+    const seen = new Set();
+    function addNode(node) {
+      const key = String(node?.request || "").toUpperCase();
+      if (!key || seen.has(key)) return;
+      if (scan && scan.isBcmNode && scan.isBcmNode(node)) return;
+      seen.add(key);
+      nodes.push(node);
+    }
+    (answeredNodes || []).forEach(addNode);
+    if (scan && typeof scan.allAbsClearTargets === "function") {
+      scan.allAbsClearTargets().forEach(addNode);
+    } else if (scan && typeof scan.chassisAbsCandidates === "function") {
+      scan.chassisAbsCandidates().forEach(addNode);
+    }
+    answeredNodes = nodes;
+
+    log("Step 2/4 — Clear ABS / EBCM (manufacturer chassis path, not Mode 04).");
+    const absCleared = await clearModuleTargetsLive({
+      targets: nodes,
+      banner:
+        label +
+        " clearing EBCM via " +
+        profile.label +
+        " — J1850 + CAN, read-before-clear. Not TPMS. Not Mode 04.",
+      successLabel: label,
+      alsoPhysical04: false
+    });
+
+    log("Step 3/4 — Re-probe chassis after clear.");
+    await probeAbsShortLive();
+
+    let afterChassis = [];
+    // Prefer codes reported into the session by probe helpers when available.
+    if (session) {
+      const afterSnap = session.get();
+      afterChassis = (afterSnap.chassisCodesAfter || afterSnap.chassisCodesBefore || []).slice();
+    }
+    const blockers =
+      (scan && typeof scan.blockingChassisCodes === "function" && scan.blockingChassisCodes(afterChassis)) ||
+      [];
+
+    const failureActions =
+      (scan &&
+        typeof scan.chassisResetFailureActions === "function" &&
+        scan.chassisResetFailureActions(kind, {
+          noAccept: !absCleared,
+          activeChassis: blockers.length ? blockers : afterChassis
+        })) ||
+      [];
+
+    if (!absCleared) {
+      const explanation =
+        absNoAnswerMessage(profile) +
+        " " +
+        label +
+        " did not receive clear-accept (54). Reporting FAILURE — not a successful reset.";
+      log(explanation);
+      failureActions.forEach(function (step, i) {
+        log("Troubleshoot " + (i + 1) + ": " + step);
+      });
+      if (session) {
+        session.recordOutcome(label, false, explanation);
+        session.addCorrectiveActions(failureActions);
+        session.setCodesAfter([], afterChassis);
+      }
+      showStabilitrakPanel({
+        reason: "reset-miss",
+        body:
+          label +
+          " failed: no EBCM clear-accept (54). Follow the auto troubleshooting in the log. Probe ABS again or use a chassis-capable adapter, then retry."
+      });
+      return;
+    }
+
+    if (blockers.length) {
+      const explanation =
+        label +
+        " got clear-accept, but blocking chassis codes remain: " +
+        blockers.join(", ") +
+        ". Lamps will return until those faults are repaired. Not reporting a clean success.";
+      log(explanation);
+      failureActions.forEach(function (step, i) {
+        log("Troubleshoot " + (i + 1) + ": " + step);
+      });
+      if (session) {
+        session.recordOutcome(label, false, explanation);
+        session.addCorrectiveActions(failureActions);
+        session.setCodesAfter([], afterChassis);
+      }
+      showStabilitrakPanel({
+        reason: "reset-faults-remain",
+        body: explanation + " Tap Lamps still on after the repair, or finish the lamp self-test if codes are gone.",
+        autoStartReset: false
+      });
+      return;
+    }
+
+    const successExplain =
+      label +
+      " clear-accept verified. Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
+      "Reporting clear success only — not inventing a lamp-off result.";
+    log("Step 4/4 — " + successExplain);
+    if (scan && typeof scan.postClearBrakeLampHint === "function") {
+      log(scan.postClearBrakeLampHint());
+    }
+    if (session) {
+      session.recordOutcome(label, true, successExplain);
+      session.addCorrectiveActions([
+        "Finish the EBCM lamp self-test: key off, door cycle, wait 60s, drive above ~10 mph.",
+        "If lamps return with codes, Probe ABS and repair the active fault before clearing again."
+      ]);
+      session.setCodesAfter([], afterChassis);
+    }
+    showStabilitrakPanel({
+      reason: "reset-ok",
+      body:
+        label +
+        " accepted by EBCM. Complete the lamp reset now (key off → door → 60s → >10 mph). Tap Lamps still on if telltales remain.",
+      autoStartReset: true
+    });
+  }
+
+  function tpmsProcedure(mode) {
+    const pack = global.ATDDTpmsRelearn;
+    const proc =
+      (pack && typeof pack.procedureForVehicle === "function" && pack.procedureForVehicle(primaryVehicleLabel())) ||
+      (pack && pack.SIERRA_2008) ||
+      null;
+    if (!proc) return null;
+    return {
+      proc: proc,
+      steps: mode === "dic" ? proc.dicSteps : proc.keyFobSteps
+    };
+  }
+
+  function renderTpmsPanel(mode) {
+    const pack = global.ATDDTpmsRelearn;
+    const selected = tpmsProcedure(mode || "keyfob");
+    if (!selected) return;
+    const panel = byId("tpmsPanel");
+    const body = byId("tpmsPanelBody");
+    const distinction = byId("tpmsDistinction");
+    const stepsEl = byId("tpmsSteps");
+    const mapEl = byId("tpmsTireMap");
+    const scannerNote = byId("tpmsScannerNote");
+    const proc = selected.proc;
+    if (panel) panel.hidden = false;
+    if (body) {
+      body.textContent =
+        proc.label +
+        " · " +
+        proc.system +
+        ". Use key fob or DIC to enter learn mode, then activate sensors LF → RF → RR → LR.";
+    }
+    if (distinction) {
+      distinction.textContent =
+        "Relearn existing: " + proc.distinction.relearn + " Program new: " + proc.distinction.program;
+    }
+    if (mapEl && pack && typeof pack.tireMapSvg === "function") {
+      mapEl.innerHTML = pack.tireMapSvg();
+    }
+    if (stepsEl) {
+      stepsEl.innerHTML = selected.steps
+        .map(function (step) {
+          return "<li>" + String(step).replace(/</g, "&lt;") + "</li>";
+        })
+        .join("");
+    }
+    if (scannerNote) {
+      scannerNote.textContent =
+        (proc.scannerAssisted && proc.scannerAssisted.whatAppDoes) ||
+        "Manual relearn only on this adapter class.";
+      if (proc.scannerAssisted && !proc.scannerAssisted.supported) {
+        scannerNote.textContent += " Unsupported: " + proc.scannerAssisted.reason;
+      }
+    }
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function showTpmsPanel() {
+    renderTpmsPanel("keyfob");
+    const session = diagSession();
+    if (session) {
+      session.addUnsupported("TPMS new-sensor programming over ELM327/FIXD");
+      session.logEvent("tpms", "Opened TPMS relearn panel for " + primaryVehicleLabel());
+    }
+    log("Opened TPMS — Tire Pressure Sensor Relearn for " + primaryVehicleLabel() + ".");
+    log("Relearn = existing sensors. Program new sensors = TPMS tool required (not this scanner).");
+  }
+
+  function hideTpmsPanel() {
+    const panel = byId("tpmsPanel");
+    if (panel) panel.hidden = true;
+  }
+
+  function confirmTpmsSuccess() {
+    const pack = global.ATDDTpmsRelearn;
+    const proc =
+      (pack && typeof pack.procedureForVehicle === "function" && pack.procedureForVehicle(primaryVehicleLabel())) ||
+      null;
+    const criteria = (proc && proc.successCriteria) || [];
+    const session = diagSession();
+    const explanation =
+      "Owner confirmed TPMS relearn completion (horn chirps / TIRE LEARNING ACTIVE cleared). No scanner-programmed sensor IDs were written.";
+    log("TPMS relearn success confirmed by owner.");
+    criteria.forEach(function (c, i) {
+      log("TPMS check " + (i + 1) + ": " + c);
+    });
+    if (session) {
+      session.recordOutcome("TPMS relearn", true, explanation);
+      session.logEvent("tpms-success", explanation);
+    }
+    const panel = byId("tpmsPanel");
+    if (panel) {
+      const body = byId("tpmsPanelBody");
+      if (body) body.textContent = "Relearn marked complete. Set placard pressures and verify the TPMS lamp is off.";
+    }
+  }
+
+  async function copyDiagnosticReport() {
+    const session = diagSession();
+    const text = session && typeof session.toText === "function" ? session.toText() : "";
+    const panel = byId("diagReportPanel");
+    const preview = byId("diagReportPreview");
+    if (panel) panel.hidden = false;
+    if (preview) {
+      preview.hidden = false;
+      preview.textContent = text || "(empty report — connect and run a probe/reset first)";
+    }
+    if (!text) {
+      log("Diagnostic report is empty.");
+      return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        log("Diagnostic report copied to clipboard.");
+        return;
+      }
+    } catch (_) {
+      /* fall through */
+    }
+    log("Clipboard unavailable. Report is shown in the Diagnostic report panel — select and copy manually.");
+  }
+
+  function exportDiagnosticReport() {
+    const session = diagSession();
+    const text = session && typeof session.toText === "function" ? session.toText() : "";
+    const panel = byId("diagReportPanel");
+    const preview = byId("diagReportPreview");
+    if (panel) panel.hidden = false;
+    if (preview) {
+      preview.hidden = false;
+      preview.textContent = text || "(empty report)";
+    }
+    if (!text) {
+      log("Nothing to export yet.");
+      return;
+    }
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "dummy-diagnostics-report-" + Date.now() + ".txt";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1000);
+    log("Diagnostic report export started (" + a.download + ").");
+  }
+
+  function bindTpmsUi() {
+    const openBtn = byId("btnBtTpmsRelearn");
+    const keyFob = byId("btnTpmsKeyFob");
+    const dic = byId("btnTpmsDic");
+    const ok = byId("btnTpmsConfirmSuccess");
+    const hide = byId("btnTpmsHide");
+    if (openBtn) openBtn.onclick = () => showTpmsPanel();
+    if (keyFob) {
+      keyFob.onclick = () => {
+        renderTpmsPanel("keyfob");
+        log("Showing key-fob TPMS relearn steps.");
+      };
+    }
+    if (dic) {
+      dic.onclick = () => {
+        renderTpmsPanel("dic");
+        log("Showing DIC TPMS relearn steps.");
+      };
+    }
+    if (ok) ok.onclick = () => confirmTpmsSuccess();
+    if (hide) hide.onclick = () => hideTpmsPanel();
+  }
+
   function bindStabilitrakUi() {
     const openBtn = byId("btnBtStabilitrak");
     const onBtn = byId("btnStabilitrakOn");
@@ -1439,8 +1883,21 @@
     bindClear("btnBtClearBcm", clearBcmLive, "Clear BCM");
     bindClear("btnBtClearVehicle", clearVehicleLive, "Clear ABS / EBCM");
     bindClear("btnBtClearDicDash", clearDicDashLive, "Clear DIC / dash + ABS");
+    bindClear("btnBtResetAbs", () => resetChassisAidLive("abs"), "Reset ABS");
+    bindClear("btnBtResetTraction", () => resetChassisAidLive("traction"), "Reset Traction");
+    bindClear("btnBtResetStabilitrak", () => resetChassisAidLive("stabilitrak"), "Reset StabiliTrak");
     bindClear("btnBtCamCrankRelearn", camCrankRelearnLive, "Cam / crank relearn");
     bindStabilitrakUi();
+    bindTpmsUi();
+    const copyReport = byId("btnBtDiagReport");
+    const exportReport = byId("btnBtExportDiagReport");
+    if (copyReport) copyReport.onclick = () => void copyDiagnosticReport();
+    if (exportReport) exportReport.onclick = () => exportDiagnosticReport();
+    const session = diagSession();
+    if (session && typeof session.reset === "function") {
+      session.reset({ vehicleLabel: primaryVehicleLabel() });
+    }
+    refreshDiagReportSummary();
 
     if (disc) {
       disc.onclick = async () => {

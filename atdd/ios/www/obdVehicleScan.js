@@ -383,6 +383,139 @@
     return "No ABS answer under J1850 VPW + CAN EBCM protocols.";
   }
 
+  // Chassis aid families share EBCM memory. Success requires clear-accept (54),
+  // not Mode 04 emissions clear. Lamps still need the power-down self-test.
+  var CHASSIS_RESET_KINDS = Object.freeze(["abs", "traction", "stabilitrak"]);
+
+  function chassisResetLabel(kind) {
+    if (kind === "traction") return "Traction control reset";
+    if (kind === "stabilitrak") return "StabiliTrak reset";
+    return "ABS reset";
+  }
+
+  function chassisResetExplain(kind) {
+    var shared =
+      "On the 2008 Sierra, ABS, Traction Control, and StabiliTrak lamps are EBCM-driven. " +
+      "Clear must hit EBCM over J1850 (6C28/29 F1) or CAN (241/24C/UDS) and return service-14 accept (54). " +
+      "Generic Mode 04 engine-code clear does not reset these aids.";
+    if (kind === "traction") {
+      return (
+        shared +
+        " Intentional Traction Off (dash button) is separate from a stuck Traction Control Off lamp after a fault — the stuck lamp needs EBCM clear-accept plus the key-off / door / 60s / >10 mph self-test."
+      );
+    }
+    if (kind === "stabilitrak") {
+      return (
+        shared +
+        " Service Stabilitrak / Stabilitrak Off after ABS faults needs the same EBCM clear + lamp self-test. DUMMY DIAGNOSTICS does not send an unverified Mode AE force-enable."
+      );
+    }
+    return (
+      shared +
+      " Wheel-speed / pump / yaw codes that remain after clear will turn the lamps back on — fix the fault, then clear again."
+    );
+  }
+
+  function chassisResetFailureActions(kind, context) {
+    var ctx = context || {};
+    var actions = [
+      "Confirm the log shows clear-accept (54) on an EBCM node. NO DATA / ? means the clear did not succeed — do not treat lamps as reset.",
+      "Probe ABS / EBCM and note every C-code / U0121. Active wheel-speed, pump, yaw, or lost-communication faults prevent a lasting lamp reset.",
+      "Charge the battery above ~12.4 V key-off. Weak batteries drop EBCM and fake chassis codes.",
+      "Key OFF, remove key, open/close driver door, wait a full 60 seconds, then drive above ~10 mph to finish the EBCM self-test (GM PI for lights-on / no-DTC after clear).",
+      "If only red BRAKE stays on, check fluid level and parking-brake release — that is not an ABS clear miss.",
+      "TPMS is separate — use TPMS relearn, not ABS clear."
+    ];
+    if (ctx.noAccept) {
+      actions.unshift(
+        "This adapter got no EBCM accept. Retry Probe ABS / Clear, or use a chassis-capable adapter (OBDLink / Vgate / STN). FIXD is PARTIAL for EBCM — ATDD already tries beyond the FIXD app."
+      );
+    }
+    if (ctx.activeChassis && ctx.activeChassis.length) {
+      actions.unshift(
+        "Active chassis codes still present: " +
+          ctx.activeChassis.join(", ") +
+          ". Repair those first (often wheel-speed harness / tone ring / wet EBCM connector), then reset again."
+      );
+    }
+    if (kind === "traction" || kind === "stabilitrak") {
+      actions.push(
+        "If you only meant to cancel intentional Traction Off, press the dash Stabilitrak / Traction button once — do not keep clearing EBCM for that case."
+      );
+    }
+    return Object.freeze(actions);
+  }
+
+  // Honest sensor capability: do not invent manufacturer wheel-speed PIDs.
+  function chassisSensorCapability(profile) {
+    return Object.freeze({
+      vehicleSpeedPid010D: true,
+      individualWheelSpeedPids: false,
+      steeringAngleSensorLive: false,
+      steeringAngleCalibrationWrite: false,
+      notes: Object.freeze([
+        "Mode 01 PID 0D reports vehicle speed when the PCM answers — not per-corner wheel speed.",
+        "Per-corner wheel-speed and steering-angle live data need OEM EBCM/SAS PIDs. Not verified on FIXD / generic ELM for this truck — marked unsupported, not fabricated.",
+        "Steering angle sensor centering on GMT900 is a Tech2/OEM procedure after alignment or SAS replacement. DUMMY DIAGNOSTICS will not send unverified SAS calibrate writes.",
+        profile && profile.id === "fixd"
+          ? "FIXD: ABS/EBCM clear path is ATDD J1850+CAN beyond the FIXD app; TPMS program and SAS cal remain unsupported."
+          : "Use chassis-capable adapters for best EBCM reach; still no fabricated SAS/TPMS program claims."
+      ])
+    });
+  }
+
+  function scannerCapabilityMatrix(profile) {
+    var id = (profile && profile.id) || "generic";
+    return Object.freeze({
+      profileId: id,
+      emissionsReadClear: true,
+      ebcmProbeClear: true,
+      ebcmClaim:
+        id === "fixd"
+          ? "PARTIAL — ATDD J1850+CAN beyond FIXD app; field accept not guaranteed on every truck"
+          : id === "chassis"
+            ? "BEST EFFORT — STN/OBDLink-class preferred for chassis"
+            : "BEST EFFORT — generic ELM; verify 54 accept before trusting a reset",
+      tpmsRelearnGuide: true,
+      tpmsSensorProgramming: false,
+      steeringAngleCalibration: false,
+      unsupported: Object.freeze([
+        "TPMS new-sensor ID programming over ELM327/FIXD",
+        "Steering angle sensor calibration write (OEM tool)",
+        "Invented per-wheel speed PIDs without OEM documentation",
+        "Unverified Mode AE Stabilitrak force-enable"
+      ])
+    });
+  }
+
+  function blockingChassisCodes(codes) {
+    var list = (codes || []).map(function (c) {
+      return String(c || "").toUpperCase();
+    });
+    var blockers = [
+      "C0035",
+      "C0040",
+      "C0045",
+      "C0050",
+      "C0031",
+      "C0034",
+      "C0110",
+      "C0121",
+      "C0131",
+      "C0161",
+      "C0186",
+      "C0196",
+      "C0200",
+      "C0201",
+      "C0245",
+      "C0265",
+      "U0121"
+    ];
+    return blockers.filter(function (code) {
+      return list.indexOf(code) !== -1;
+    });
+  }
+
   // ABS/chassis candidates first so a slow FIXD-class adapter still reaches them
   // before a long silent powertrain/29-bit sweep.
   function allProbeNodes() {
@@ -881,6 +1014,13 @@
     dicDashClearHint: dicDashClearHint,
     postCamCrankRelearnHint: postCamCrankRelearnHint,
     absNoAnswerMessage: absNoAnswerMessage,
+    CHASSIS_RESET_KINDS: CHASSIS_RESET_KINDS,
+    chassisResetLabel: chassisResetLabel,
+    chassisResetExplain: chassisResetExplain,
+    chassisResetFailureActions: chassisResetFailureActions,
+    chassisSensorCapability: chassisSensorCapability,
+    scannerCapabilityMatrix: scannerCapabilityMatrix,
+    blockingChassisCodes: blockingChassisCodes,
     MODULE_READS: MODULE_READS,
     MODULE_READS_SAFE: MODULE_READS_SAFE,
     RESTORE_HEADER: RESTORE_HEADER,

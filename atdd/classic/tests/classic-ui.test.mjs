@@ -71,6 +71,15 @@ assert.match(html, /id="btnBtClearEcm"/);
 assert.match(html, /id="btnBtClearBcm"/);
 assert.match(html, /id="btnBtCamCrankRelearn"/);
 assert.match(html, /id="btnBtStabilitrak"/);
+assert.match(html, /id="btnBtResetAbs"/);
+assert.match(html, /id="btnBtResetTraction"/);
+assert.match(html, /id="btnBtResetStabilitrak"/);
+assert.match(html, /id="btnBtTpmsRelearn"/);
+assert.match(html, /id="tpmsPanel"/);
+assert.match(html, /id="btnBtDiagReport"/);
+assert.match(html, /id="btnBtExportDiagReport"/);
+assert.match(html, /src="\.\/diagnostic-session\.js"/);
+assert.match(html, /src="\.\/tpms-relearn\.js"/);
 assert.match(html, /id="stabilitrakPanel"/);
 assert.match(html, /id="bluetoothCard"/);
 assert.ok(
