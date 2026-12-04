@@ -1,0 +1,17 @@
+# Sample communication / classification log — Stereo feasibility PoC
+# Labels distinguish sources. FABRICATED lines must never appear in production exports.
+
+[2026-12-04T21:00:00Z] META vehicle=2008 GMC Sierra 1500 SLT stereo=Pioneer AVH-2550NEX maestro_install=UNCONFIRMED
+[2026-12-04T21:00:01Z] STEREO_BT profile=HFP note=phone_audio_handsfree — NOT vehicle DTC frames
+[2026-12-04T21:00:01Z] STEREO_BT profile=A2DP note=media_audio — NOT vehicle DTC frames
+[2026-12-04T21:00:01Z] STEREO_BT profile=AVRCP note=playback_control — NOT vehicle DTC frames
+[2026-12-04T21:00:01Z] STEREO_BT profile=SPP note=serial_phone_features — no documented OBD/UDS DTC API to iPhone apps
+[2026-12-04T21:00:02Z] MAESTRO_FLASH channel=BLE purpose=Weblink_Maestro_firmware_flash — NOT a third-party DTC API
+[2026-12-04T21:00:03Z] MAESTRO_HU path=OEM_Features/Vehicle_Information note=gauges_CEL_on_head_unit_only when_installed
+[2026-12-04T21:00:04Z] CLASSIFY name="Pioneer AVH" => stereo-audio claim=NOT_A_DOCUMENTED_VEHICLE_DTC_SOURCE
+[2026-12-04T21:00:05Z] CLASSIFY name="FIXD" => ble-obd claim=CANDIDATE_OBD_ADAPTER
+[2026-12-04T21:00:06Z] FIXD_OBD cmd=0100 rsp=<adapter-dependent> source=DLC_BLE comparison_path=YES
+[2026-12-04T21:00:07Z] FIXD_OBD cmd=03 rsp=<Mode 03 emissions codes only when vehicle returns them> source=DLC_BLE
+[2026-12-04T21:00:08Z] VERDICT stereoToPhoneDtcStream=false stereoSourcedDtcsClaimed=0 fabricated=false
+# Intentionally absent:
+# [FABRICATED] STEREO_DTC C0035  — never emit

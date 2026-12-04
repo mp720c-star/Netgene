@@ -68,6 +68,7 @@
             <button class="warn" id="btnBtResetStabilitrak" disabled>Reset StabiliTrak</button>
             <button class="warn" id="btnBtTpmsRelearn">TPMS — Tire Pressure Sensor Relearn</button>
             <button class="secondary" id="btnBtAdapterReach">Adapter reach (FIXD / chassis)</button>
+            <button class="secondary" id="btnBtStereoFeasibility">Stereo / Maestro feasibility</button>
             <button class="secondary" id="btnBtStabilitrak">StabiliTrak / Traction</button>
             <button class="secondary" id="btnBtCamCrankRelearn" disabled>Cam / crank relearn</button>
             <button class="secondary" id="btnBtDiagReport">Copy diagnostic report</button>
@@ -107,6 +108,18 @@
             <ol class="small" id="adapterReachSteps"></ol>
             <div class="row secondary-actions">
               <button type="button" class="secondary" id="btnAdapterReachHide">Hide</button>
+            </div>
+          </div>
+          <div class="status-banner warn" id="stereoFeasibilityPanel" hidden>
+            <p id="stereoFeasibilityTitle"><strong>Stereo / Maestro feasibility</strong> — READ ONLY</p>
+            <p class="small" id="stereoFeasibilityBody">Documents whether Pioneer AVH-2550NEX / iDatalink Maestro can feed DTCs to the phone. Never invents stereo-sourced codes.</p>
+            <ol class="small" id="stereoFeasibilitySteps"></ol>
+            <pre id="stereoFeasibilityPreview" class="bt-log diag-report-preview" hidden></pre>
+            <div class="row secondary-actions">
+              <button type="button" class="warn" id="btnStereoDocAssessment">Documented assessment</button>
+              <button type="button" class="secondary" id="btnStereoClassifyBle">Classify one BLE device</button>
+              <button type="button" class="secondary" id="btnStereoCopyReport">Copy feasibility report</button>
+              <button type="button" class="secondary" id="btnStereoHide">Hide</button>
             </div>
           </div>
           <div class="status-banner" id="diagReportPanel" hidden>
@@ -440,6 +453,8 @@
   <script src="./obdVehicleScan.js"></script>
   <script src="./diagnostic-session.js"></script>
   <script src="./tpms-relearn.js"></script>
+  <script src="./vehicle-transport-registry.js"></script>
+  <script src="./stereo-diag-feasibility.js"></script>
   <script src="./bluetooth.js"></script>
   <script src="./app.js"></script>
 </body>
