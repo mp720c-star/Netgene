@@ -338,6 +338,8 @@
 
     const codes = [];
     for (let i = start; i + 1 < bytes.length; i += 2) {
+      // 00 00 is end-of-list / padding — never invent P0000.
+      if (bytes[i] === 0 && bytes[i + 1] === 0) break;
       const code = decodeDtcPair(bytes[i], bytes[i + 1]);
       if (code) codes.push(code);
     }
@@ -702,24 +704,59 @@
               { command: "07", timeoutMs: 2500, label: "pending codes" },
             ];
           let attemptSilent = true;
+          const role =
+            (typeof scan.moduleRoleForNode === "function" && scan.moduleRoleForNode(node)) ||
+            node.role ||
+            "ebcm";
           for (const step of steps) {
             const reply = await sendOptional(step.command, Math.min(step.timeoutMs || 2500, 4500));
             if (reply) {
               sections.push({
                 label: protocol.command + " " + (node.label || node.request) + " " + step.label,
                 raw: reply,
+                role: role,
+                requestId: node.request,
+                responseId: node.response || null
               });
-              log((node.label || node.request) + " " + step.label + ": " + reply);
+              log((node.label || node.request) + " [" + role + "] " + step.label + ": " + reply);
+              const attr =
+                typeof scan.attributeReplyToModule === "function"
+                  ? scan.attributeReplyToModule(node, reply)
+                  : null;
+              logFieldExchange({
+                protocol: protocol.command,
+                role: role,
+                requestId: node.request,
+                responseId: node.response || null,
+                phase: (attr && attr.phase) || "UNVERIFIED_RESULT",
+                raw: reply,
+                parsedCodes:
+                  (typeof scan.parseMode03StyleCodes === "function" &&
+                    scan.parseMode03StyleCodes(reply).codes) ||
+                  []
+              });
+              // Never treat ECM/TCM/BCM replies as ABS just because headers were stale.
+              if (role !== "ebcm" && looksAbs(reply)) {
+                log(
+                  "Ignoring ABS-looking payload under role=" +
+                    role +
+                    " at " +
+                    (node.label || node.request) +
+                    " — attribution locked to module role."
+                );
+              }
             }
-            if (looksAbs(reply)) {
+            if (role === "ebcm" && looksAbs(reply)) {
               nodeAnswered = true;
               attemptSilent = false;
               nodeSilent = false;
             } else if (!silent(reply)) {
               attemptSilent = false;
               nodeSilent = false;
+              if (role === "ebcm") nodeAnswered = true;
             }
           }
+          await restoreHeadersBetweenNodes(scan);
           if (nodeAnswered) break;
           if (attemptSilent && a === 0 && attempts.length > 1) {
             log("Silent bus on " + attempt.label + " — skipping remaining header attempts for this node.");
@@ -814,12 +851,44 @@
       ? scan.clearAccepted
       : (reply) => {
           const text = String(reply || "").toUpperCase();
-          return (
-            !!text.trim() &&
-            !/\bNO DATA\b|\b\?\b/.test(text) &&
-            (/\bOK\b|44|54/.test(text) || /[0-9A-F]/.test(text))
-          );
+          if (!text.trim() || /\bNO DATA\b|\b\?\b/.test(text)) return false;
+          const compact = text.replace(/[^0-9A-F]/g, "");
+          // Adapter OK alone is not ECU clear-accept.
+          return /44|54/.test(compact) && !/7F14|7F04/.test(compact);
         };
+  }
+
+  async function restoreHeadersBetweenNodes(scan) {
+    const cmds =
+      (scan && typeof scan.restoreHeadersBetweenNodes === "function" && scan.restoreHeadersBetweenNodes()) ||
+      (scan && scan.RESTORE_BETWEEN_NODES) ||
+      (scan && scan.RESTORE_HEADER) ||
+      ["ATFCSM0", "ATAR", "ATSH7DF"];
+    for (const command of cmds) await sendOptional(command, 350);
+  }
+
+  function logFieldExchange(meta) {
+    const m = meta || {};
+    const session = diagSession();
+    const line =
+      "FIELD " +
+      (m.protocol || "?") +
+      " role=" +
+      (m.role || "?") +
+      " req=" +
+      (m.requestId || "?") +
+      " rspId=" +
+      (m.responseId || "-") +
+      " phase=" +
+      (m.phase || "?") +
+      " raw=" +
+      String(m.raw || "").replace(/\s+/g, " ").slice(0, 160);
+    log(line);
+    if (session && typeof session.logFieldExchange === "function") {
+      session.logFieldExchange(m);
+    } else if (session && typeof session.logEvent === "function") {
+      session.logEvent("field-exchange", line);
+    }
   }
 
   async function resetFunctionalAddressing(scan) {
@@ -914,18 +983,34 @@
             if (!silent(pre)) nodeSilent = false;
           }
           await sendOptional("3E00", 600);
+          const role =
+            (typeof scan.moduleRoleForNode === "function" && scan.moduleRoleForNode(node)) ||
+            node.role ||
+            "module";
           for (const clearCmd of clearCmds) {
             const cleared = await sendOptional(clearCmd, 2800);
             log(
               "Module clear " +
                 node.request +
-                " " +
+                " [" +
+                role +
+                "] " +
                 clearCmd +
                 " (" +
                 attempt.label +
                 "): " +
                 (cleared || "(no reply)")
             );
+            logFieldExchange({
+              protocol: protocol.command,
+              role: role,
+              requestId: node.request,
+              responseId: node.response || null,
+              phase: accept(cleared)
+                ? "TARGET_MODULE_RESPONDED_CLEAR_ACCEPT"
+                : "UNVERIFIED_RESULT",
+              raw: cleared || ""
+            });
             if (!silent(cleared)) nodeSilent = false;
             if (accept(cleared)) {
               nodeAccepted = true;
@@ -941,8 +1026,15 @@
                   "."
               );
               if (opts.stopOnFirstAccept !== false) break outer;
+            } else if (cleared && /\bOK\b/i.test(cleared) && !accept(cleared)) {
+              log(
+                "Adapter OK at " +
+                  (node.label || node.request) +
+                  " is COMMAND_TRANSMITTED only — not ECU clear-accept (54/44)."
+              );
             }
           }
+          await restoreHeadersBetweenNodes(scan);
           if (opts.alsoPhysical04) {
             const physical04 = await sendOptional(scan.CLEAR_EMISSIONS, 2000);
             log("Physical Mode 04 at " + node.request + ": " + (physical04 || "(no reply)"));
@@ -1518,37 +1610,65 @@
         })) ||
       [];
 
-    if (!absCleared) {
-      const explanation =
-        absNoAnswerMessage(profile) +
-        " " +
-        label +
-        " did not receive clear-accept (54). Reporting FAILURE — not a successful reset.";
-      log(explanation);
-      failureActions.forEach(function (step, i) {
-        log("Troubleshoot " + (i + 1) + ": " + step);
-      });
-      if (session) {
-        session.recordOutcome(label, false, explanation);
-        session.addCorrectiveActions(failureActions);
-        session.setCodesAfter([], afterChassis);
-      }
-      showStabilitrakPanel({
-        reason: "reset-miss",
-        body:
-          label +
-          " failed: no EBCM clear-accept (54). Follow the auto troubleshooting in the log. FIXD cannot be reflashed — open Adapter reach for capture-teach or chassis adapter options."
-      });
-      showAdapterReachPanel({ reason: "no-accept" });
-      return;
+    const classifiedRaw =
+      scan && typeof scan.classifyDiagnosticFailure === "function"
+        ? scan.classifyDiagnosticFailure({
+            profile: profile,
+            clearAccepted: !!absCleared,
+            chassisCodesAfter: afterChassis,
+            attemptedClear: true,
+            replies: []
+          })
+        : null;
+    const classified =
+      scan && typeof scan.assertNoFalseSuccess === "function"
+        ? scan.assertNoFalseSuccess(classifiedRaw)
+        : classifiedRaw;
+
+    if (classified) {
+      log("Classification: " + classified.classId + " — " + classified.summary);
     }
 
-    if (blockers.length) {
+    if (!absCleared || (classified && classified.success !== true && classified.classId !== "ACTIVE_VEHICLE_FAULT")) {
+      if (!absCleared) {
+        const explanation =
+          (classified && classified.summary) ||
+          absNoAnswerMessage(profile) +
+            " " +
+            label +
+            " did not receive clear-accept (54). Reporting FAILURE — not a successful reset.";
+        log(explanation);
+        if (classified && classified.classId === "ADAPTER_LIMITATION") {
+          log("ADAPTER_LIMITATION — do not confuse with a vehicle module pass.");
+        }
+        failureActions.forEach(function (step, i) {
+          log("Troubleshoot " + (i + 1) + ": " + step);
+        });
+        if (session) {
+          session.recordOutcome(label, false, explanation);
+          session.addCorrectiveActions(failureActions);
+          session.setCodesAfter([], afterChassis);
+        }
+        showStabilitrakPanel({
+          reason: "reset-miss",
+          body:
+            label +
+            " failed: " +
+            ((classified && classified.classId) || "CLEAR_NOT_ACCEPTED") +
+            ". No EBCM clear-accept (54). Follow the auto troubleshooting in the log."
+        });
+        showAdapterReachPanel({ reason: "no-accept" });
+        return;
+      }
+    }
+
+    if (blockers.length || (classified && classified.classId === "ACTIVE_VEHICLE_FAULT")) {
       const explanation =
+        (classified && classified.classId === "ACTIVE_VEHICLE_FAULT" && classified.summary) ||
         label +
-        " got clear-accept, but blocking chassis codes remain: " +
-        blockers.join(", ") +
-        ". Lamps will return until those faults are repaired. Not reporting a clean success.";
+          " got clear-accept, but blocking chassis codes remain: " +
+          blockers.join(", ") +
+          ". Lamps will return until those faults are repaired. Not reporting a clean success.";
       log(explanation);
       failureActions.forEach(function (step, i) {
         log("Troubleshoot " + (i + 1) + ": " + step);
@@ -1566,9 +1686,22 @@
       return;
     }
 
+    const okToReport =
+      classified && typeof scan.assertNoFalseSuccess === "function"
+        ? scan.assertNoFalseSuccess(classified).success === true
+        : !!absCleared;
+    if (!okToReport) {
+      const explanation =
+        (classified && classified.summary) ||
+        label + " blocked false success — clear-accept not verified.";
+      log(explanation);
+      if (session) session.recordOutcome(label, false, explanation);
+      return;
+    }
+
     const successExplain =
       label +
-      " clear-accept verified. Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
+      " clear-accept verified (CLEAR_ACCEPT_VERIFIED). Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
       "Reporting clear success only — not inventing a lamp-off result.";
     log("Step 4/4 — " + successExplain);
     if (scan && typeof scan.postClearBrakeLampHint === "function") {

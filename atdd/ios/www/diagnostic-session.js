@@ -41,7 +41,9 @@
       outcomes: [],
       failures: [],
       correctiveActions: [],
-      events: []
+      events: [],
+      protocol: "",
+      fieldExchanges: []
     };
   }
 
@@ -71,6 +73,24 @@
     },
     setScanner: function (info) {
       Object.assign(session.scanner, info || {});
+      touch();
+    },
+    setProtocol: function (protocol) {
+      session.protocol = String(protocol || "");
+      touch();
+    },
+    logFieldExchange: function (entry) {
+      const e = entry || {};
+      session.fieldExchanges.push({
+        at: nowIso(),
+        protocol: String(e.protocol || session.protocol || ""),
+        role: String(e.role || ""),
+        requestId: String(e.requestId || ""),
+        responseId: String(e.responseId || ""),
+        phase: String(e.phase || ""),
+        raw: String(e.raw || ""),
+        parsedCodes: Array.isArray(e.parsedCodes) ? e.parsedCodes.slice() : []
+      });
       touch();
     },
     addUnsupported: function (item) {
@@ -198,6 +218,8 @@
           (session.chassisCodesAfter.length ? session.chassisCodesAfter.join(", ") : "(none)")
       );
       lines.push("");
+      lines.push("Detected protocol: " + (session.protocol || "(not recorded)"));
+      lines.push("");
       lines.push("Module communication");
       if (!session.moduleCommunication.length) lines.push("- (none)");
       session.moduleCommunication.forEach(function (m) {
@@ -210,6 +232,29 @@
             (m.result || "") +
             (m.detail ? " — " + m.detail : "")
         );
+      });
+      lines.push("");
+      lines.push("Field exchanges (adapter / module / raw)");
+      if (!session.fieldExchanges.length) lines.push("- (none)");
+      session.fieldExchanges.forEach(function (f) {
+        lines.push(
+          "- [" +
+            f.at +
+            "] proto=" +
+            (f.protocol || "?") +
+            " role=" +
+            (f.role || "?") +
+            " req=" +
+            (f.requestId || "?") +
+            " rspId=" +
+            (f.responseId || "-") +
+            " phase=" +
+            (f.phase || "?")
+        );
+        lines.push("  raw: " + (f.raw || "(empty)"));
+        if (f.parsedCodes && f.parsedCodes.length) {
+          lines.push("  parsed: " + f.parsedCodes.join(", "));
+        }
       });
       lines.push("");
       lines.push("Commands and responses");

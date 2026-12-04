@@ -177,7 +177,8 @@ assert.equal(scan.clearAccepted("6C F1 29 54\r>"), true);
 assert.equal(scan.clearAccepted("NO DATA\r>"), false);
 assert.equal(scan.clearAccepted("7F 14 11\r>"), false);
 assert.equal(scan.clearAccepted("7F14\r>"), false);
-assert.equal(scan.clearAccepted("OK\r>"), true);
+// Bare adapter OK is COMMAND_TRANSMITTED only — never ECU clear success.
+assert.equal(scan.clearAccepted("OK\r>"), false);
 assert.equal(scan.ABS_PROBE_BUDGET_MS, 60000);
 assert.equal(scan.ABS_CLEAR_BUDGET_MS, 90000);
 assert.equal(scan.ABS_SILENT_NODE_LIMIT, 3);
@@ -209,6 +210,8 @@ assert.match(bluetooth, /SIERRA_ABS_PROBE_NODES|probeAbsShortLive/);
 assert.match(bluetooth, /FIXD_EBCM_PROTOCOLS|ATSP6|CHASSIS_EBCM|classifyAdapter|ebcmProtocolsFor/);
 assert.match(bluetooth, /MODULE_READS_SAFE|ebcmReadsFor/);
 assert.match(bluetooth, /absNoAnswerMessage|J1850|beyond FIXD/);
+assert.match(bluetooth, /restoreHeadersBetweenNodes|RESTORE_BETWEEN_NODES|ATAR/);
+assert.match(bluetooth, /COMMAND_TRANSMITTED|CLEAR_ACCEPT_VERIFIED|logFieldExchange/);
 assert.match(bluetooth, /ebcmClearCommandsFor|read-before-clear|3E00/);
 assert.match(bluetooth, /clearEcmLive|btnBtClearEcm|Clear ECM/);
 assert.match(bluetooth, /clearBcmLive|btnBtClearBcm|Clear BCM/);

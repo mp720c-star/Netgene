@@ -95,5 +95,77 @@ const accept = scan.clearAccepted("6CF12854");
 assert.equal(accept, true);
 assert.equal(scan.clearAccepted("NO DATA"), false);
 assert.equal(scan.clearAccepted("43 00"), false);
+assert.equal(scan.clearAccepted("OK"), false);
+
+const adapterOnly = scan.classifyCommPhase({
+  adapterConnected: true,
+  commandSent: false
+});
+assert.equal(adapterOnly.phase, "ADAPTER_CONNECTED");
+assert.equal(adapterOnly.success, false);
+
+const okPhase = scan.classifyCommPhase({
+  adapterConnected: true,
+  commandSent: true,
+  reply: "OK"
+});
+assert.equal(okPhase.phase, "COMMAND_TRANSMITTED");
+assert.equal(okPhase.success, false);
+
+const failClass = scan.assertNoFalseSuccess(
+  scan.classifyDiagnosticFailure({
+    profile: { id: "fixd" },
+    clearAccepted: false,
+    replies: ["NO DATA"],
+    attemptedClear: true
+  })
+);
+assert.equal(failClass.success, false);
+assert.equal(failClass.classId, "ADAPTER_LIMITATION");
+
+const activeClass = scan.assertNoFalseSuccess(
+  scan.classifyDiagnosticFailure({
+    profile: { id: "fixd" },
+    clearAccepted: true,
+    chassisCodesAfter: ["C0035"],
+    replies: ["54"]
+  })
+);
+assert.equal(activeClass.success, false);
+assert.equal(activeClass.classId, "ACTIVE_VEHICLE_FAULT");
+
+const okClass = scan.assertNoFalseSuccess(
+  scan.classifyDiagnosticFailure({
+    profile: { id: "chassis" },
+    clearAccepted: true,
+    chassisCodesAfter: [],
+    replies: ["54"]
+  })
+);
+assert.equal(okClass.success, true);
+assert.equal(okClass.classId, "CLEAR_ACCEPT_VERIFIED");
+
+const eol = scan.parseMode03StyleCodes("43 01 33 00 00");
+assert.ok(eol.codes.includes("P0133") || eol.codes.length >= 1);
+assert.ok(!eol.codes.includes("P0000"));
+
+assert.equal(scan.moduleRoleForNode({ request: "7E0", role: "ecm" }), "ecm");
+assert.equal(scan.moduleRoleForNode({ request: "241", role: "ebcm" }), "ebcm");
+assert.equal(scan.moduleRoleForNode(scan.GM_TCM_NODES[0]), "tcm");
+assert.equal(scan.GM_TCM_NODES[0].verifiedFor2008Sierra, false);
+
+session.logFieldExchange({
+  protocol: "ATSP6",
+  role: "ebcm",
+  requestId: "241",
+  responseId: "641",
+  phase: "UNSUPPORTED_OR_NO_DATA",
+  raw: "NO DATA",
+  parsedCodes: []
+});
+const fieldText = session.toText();
+assert.match(fieldText, /Field exchanges/);
+assert.match(fieldText, /role=ebcm/);
+assert.match(fieldText, /NO DATA/);
 
 console.log("chassis-tpms-session: helpers + honesty checks passed");
