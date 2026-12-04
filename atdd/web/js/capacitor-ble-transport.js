@@ -1,11 +1,12 @@
 /**
- * Capacitor BLE transport for native iPhone/Android DUMMY DIAGNOSTICS FIXD.
+ * Capacitor BLE transport for native iPhone/Android DUMMY DIAGNOSTICS.
  * Uses @capacitor-community/bluetooth-le when running inside the Capacitor shell.
- * FIXD application protocol remains UNVERIFIED.
+ * Targets all compatible BLE OBD / ELM327-class adapters (not FIXD-only).
+ * Brand protocol claims remain UNVERIFIED until field evidence exists.
  */
 
 import { CANDIDATE_GATT_PROFILES } from "./fixd-protocol-probe.js";
-import { pickCharacteristics } from "./web-bluetooth-transport.js";
+import { classifyAdapterName, pickCharacteristics } from "./web-bluetooth-transport.js";
 import { assertAllowedObdCommand } from "./obd-command-guard.js";
 
 function getCapacitor() {
@@ -192,7 +193,7 @@ export function buildRequestDeviceOptions() {
 }
 
 /**
- * Live FIXD/OBD transport via Capacitor Bluetooth LE (iOS/Android).
+ * Live multi-brand BLE OBD transport via Capacitor Bluetooth LE (iOS/Android).
  */
 export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requireKnownProfile = false } = {}) {
   let deviceId = null;
@@ -291,7 +292,7 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
       deviceId = device.deviceId || device.device?.deviceId || device.id;
       deviceName = device.name || device.device?.name || "BLE adapter";
       if (!deviceId) throw new Error("Capacitor BLE chooser returned no deviceId");
-      return [{ id: deviceId, name: deviceName, isFixdName: /fixd/i.test(deviceName) }];
+      return [{ id: deviceId, name: deviceName, ...classifyAdapterName(deviceName) }];
     },
     async connect(id) {
       const ble = plugin();

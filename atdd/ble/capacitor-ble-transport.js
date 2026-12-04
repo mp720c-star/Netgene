@@ -1,11 +1,15 @@
 /**
- * Capacitor BLE transport for native iPhone/Android ATDD Connect FIXD.
+ * Capacitor BLE transport for native iPhone/Android ATDD Connect Scanner.
  * Uses @capacitor-community/bluetooth-le when running inside the Capacitor shell.
- * FIXD application protocol remains UNVERIFIED.
+ * Multi-brand BLE OBD / ELM327-class adapters (not FIXD-only). Brand claims UNVERIFIED.
  */
 
 import { CANDIDATE_GATT_PROFILES } from "./fixd-protocol-probe.js";
-import { OPTIONAL_SERVICES, pickCharacteristics } from "./web-bluetooth-transport.js";
+import {
+  OPTIONAL_SERVICES,
+  classifyAdapterName,
+  pickCharacteristics,
+} from "./web-bluetooth-transport.js";
 
 function getCapacitor() {
   return typeof window !== "undefined" ? window.Capacitor : null;
@@ -175,12 +179,12 @@ export function createCapacitorBleTransport() {
       deviceId = device.deviceId || device.device?.deviceId || device.id;
       deviceName = device.name || device.device?.name || "BLE adapter";
       if (!deviceId) throw new Error("Capacitor BLE chooser returned no deviceId");
-      return [{ id: deviceId, name: deviceName, isFixdName: /fixd/i.test(deviceName) }];
+      return [{ id: deviceId, name: deviceName, ...classifyAdapterName(deviceName) }];
     },
     async connect(id) {
       const ble = plugin();
       deviceId = id || deviceId;
-      if (!deviceId) throw new Error("No device selected — tap Connect FIXD first.");
+      if (!deviceId) throw new Error("No device selected — tap Connect Scanner first.");
       await ble.connect({ deviceId });
       const found = await discover(ble);
       lastServices = found.inspected || [];

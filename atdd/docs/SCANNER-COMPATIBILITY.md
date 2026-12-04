@@ -26,3 +26,7 @@ FIXD, Veepeak, Vgate, OBDLink, and generic Bluetooth OBD-II scanners — discove
 ## Current honesty
 
 Manufacturer-specific ABS / write / learn paths remain labeled until verified on physical vehicles. No fabricated live data. App Store candidate must keep unverified writes disabled (see `APP-STORE-RELEASE-PREP.md`).
+
+## Discovery (code)
+
+Web Bluetooth chooser prefers a multi-brand OBD/ELM name list (FIXD, Veepeak, Vgate/iCar, OBDLink, Konnwei, Kiwi, Carista, STN, generic OBD/ELM prefixes), then falls back to “scan all BLE devices.” Native Capacitor BLE still uses the OS device picker (no brand lock). Adapter profile detection in `obdVehicleScan.js` distinguishes FIXD-class vs chassis-capable (OBDLink/Vgate/STN) vs generic ELM — without inventing ECU data.
