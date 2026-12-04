@@ -1294,8 +1294,9 @@ async function resetChassisAid(kind) {
         reason: "reset-miss",
         body:
           label +
-          " failed: no EBCM clear-accept (54). Follow the auto troubleshooting in the log. Probe ABS again or use a chassis-capable adapter, then retry.",
+          " failed: no EBCM clear-accept (54). Follow the auto troubleshooting in the log. FIXD cannot be reflashed — open Adapter reach for capture-teach or chassis adapter options.",
       });
+      showAdapterReachPanel({ reason: "no-accept" });
       return;
     }
 
@@ -1623,6 +1624,65 @@ function confirmTpmsSuccess() {
   if (body) body.textContent = "Relearn marked complete. Set placard pressures and verify the TPMS lamp is off.";
 }
 
+function showAdapterReachPanel(options) {
+  const opts = options || {};
+  const api = window.ATDDVehicleScan;
+  const profile = adapterProfile || refreshAdapterProfile();
+  const pack = api && typeof api.adapterReachPaths === "function" ? api.adapterReachPaths(profile) : null;
+  const reachPanel = el("adapterReachPanel");
+  const title = el("adapterReachTitle");
+  const body = el("adapterReachBody");
+  const steps = el("adapterReachSteps");
+  if (!reachPanel || !pack) return;
+  reachPanel.hidden = false;
+  if (title) {
+    title.innerHTML =
+      "<strong>" + pack.title + "</strong> — " + (profile.label || profile.id || "adapter");
+  }
+  if (body) {
+    body.textContent =
+      (opts.reason === "no-accept" ? "No EBCM clear-accept on this pass. " : "") + pack.summary;
+  }
+  if (steps) {
+    steps.innerHTML = (pack.paths || [])
+      .map(function (path) {
+        const mark = path.available ? "Available" : "Not available";
+        return (
+          "<li><strong>" +
+          mark +
+          " — " +
+          String(path.label || "").replace(/</g, "&lt;") +
+          ":</strong> " +
+          String(path.detail || "").replace(/</g, "&lt;") +
+          "</li>"
+        );
+      })
+      .join("");
+  }
+  log("Adapter reach for " + (profile.label || profile.id) + ": " + pack.summary);
+  (pack.paths || []).forEach(function (path) {
+    log((path.available ? "PATH OK" : "PATH NO") + " — " + path.label + ": " + path.detail);
+  });
+  const session = diagSession();
+  if (session) {
+    session.logEvent("adapter-reach", pack.summary);
+    session.addUnsupported("FIXD / app-locked dongle firmware reflash (no public bootloader)");
+  }
+  reachPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function hideAdapterReachPanel() {
+  const reachPanel = el("adapterReachPanel");
+  if (reachPanel) reachPanel.hidden = true;
+}
+
+function bindAdapterReachUi() {
+  const openBtn = el("btnBtAdapterReach");
+  const hideBtn = el("btnAdapterReachHide");
+  if (openBtn) openBtn.onclick = () => showAdapterReachPanel({});
+  if (hideBtn) hideBtn.onclick = () => hideAdapterReachPanel();
+}
+
 function bindTpmsUi() {
   const openBtn = tpmsRelearnBtn || el("btnBtTpmsRelearn");
   const keyFob = el("btnTpmsKeyFob");
@@ -1805,6 +1865,7 @@ function wireScannerUi() {
   if (exportDiagReportBtn) exportDiagReportBtn.onclick = () => exportDiagnosticReport();
   bindStabilitrakUi();
   bindTpmsUi();
+  bindAdapterReachUi();
   const session = diagSession();
   if (session && typeof session.reset === "function") {
     session.reset({ vehicleLabel: primaryVehicleLabel() });

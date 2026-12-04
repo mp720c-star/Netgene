@@ -35,7 +35,24 @@ assert.equal(
 const fixdCaps = scan.scannerCapabilityMatrix({ id: "fixd", label: "FIXD", absCapable: true });
 assert.equal(fixdCaps.tpmsSensorProgramming, false);
 assert.equal(fixdCaps.steeringAngleCalibration, false);
+assert.equal(fixdCaps.firmwareReflash, false);
 assert.ok(fixdCaps.unsupported.some((u) => /TPMS/i.test(u)));
+assert.ok(fixdCaps.unsupported.some((u) => /reflash/i.test(u)));
+
+const reach = scan.adapterReachPaths({ id: "fixd", label: "FIXD-class" });
+assert.match(reach.summary, /cannot be user-reflashed|cannot be reflashed/i);
+const reflash = reach.paths.find((p) => p.id === "fixd-firmware-reflash");
+assert.ok(reflash && reflash.available === false);
+const runtime = reach.paths.find((p) => p.id === "runtime-reconfig");
+assert.ok(runtime && runtime.available === true);
+const capture = reach.paths.find((p) => p.id === "fixd-capture-teach");
+assert.ok(capture && capture.available === true);
+const chassisPath = reach.paths.find((p) => p.id === "chassis-adapter");
+assert.ok(chassisPath && chassisPath.available === true);
+
+const stnReach = scan.adapterReachPaths({ id: "chassis", label: "OBDLink" });
+assert.ok(stnReach.paths.find((p) => p.id === "stn-firmware" && p.available === true));
+assert.ok(stnReach.paths.find((p) => p.id === "fixd-firmware-reflash" && p.available === false));
 
 const sensors = scan.chassisSensorCapability({ id: "fixd" });
 assert.equal(sensors.individualWheelSpeedPids, false);

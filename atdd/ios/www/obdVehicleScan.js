@@ -428,7 +428,7 @@
     ];
     if (ctx.noAccept) {
       actions.unshift(
-        "This adapter got no EBCM accept. Retry Probe ABS / Clear, or use a chassis-capable adapter (OBDLink / Vgate / STN). FIXD is PARTIAL for EBCM — ATDD already tries beyond the FIXD app."
+        "This adapter got no EBCM accept. Retry Probe ABS / Clear. FIXD cannot be reflashed — open Adapter reach for: (1) runtime AT reconfigure (already tried), (2) teach FIXD ABS dialect from an official-app capture, (3) switch to OBDLink / Vgate / STN."
       );
     }
     if (ctx.activeChassis && ctx.activeChassis.length) {
@@ -479,11 +479,67 @@
       tpmsRelearnGuide: true,
       tpmsSensorProgramming: false,
       steeringAngleCalibration: false,
+      firmwareReflash: false,
       unsupported: Object.freeze([
+        "FIXD / app-locked dongle firmware reflash (no public bootloader)",
         "TPMS new-sensor ID programming over ELM327/FIXD",
         "Steering angle sensor calibration write (OEM tool)",
         "Invented per-wheel speed PIDs without OEM documentation",
         "Unverified Mode AE Stabilitrak force-enable"
+      ])
+    });
+  }
+
+  /**
+   * Honest paths to improve EBCM reach. "Reprogram the adapter" is not available
+   * for FIXD; STN firmware updates apply only to OBDLink-class hardware.
+   */
+  function adapterReachPaths(profile) {
+    var id = (profile && profile.id) || "generic";
+    return Object.freeze({
+      title: "Make the adapter reach ABS / EBCM",
+      summary:
+        id === "fixd"
+          ? "FIXD cannot be user-reflashed. DUMMY DIAGNOSTICS already reconfigures it with ELM AT + J1850/CAN EBCM headers beyond the FIXD app. If EBCM still returns NO DATA, teach the app the official FIXD ABS dialect from a capture, or use a chassis-capable adapter."
+          : id === "chassis"
+            ? "This looks like an OBDLink / Vgate / STN-class adapter. Keep manufacturer firmware current with the vendor updater (STN bootloader). DUMMY DIAGNOSTICS reconfigures protocol at runtime — it does not flash firmware."
+            : "Generic ELM clones vary. DUMMY DIAGNOSTICS reconfigures protocol at runtime. Firmware reflash is vendor-specific and often unavailable on clones.",
+      paths: Object.freeze([
+        Object.freeze({
+          id: "runtime-reconfig",
+          available: true,
+          label: "Runtime reconfigure (already in Reset / Probe / Clear)",
+          detail:
+            "AT protocol force (ATSP2/6/7), headers (ATSH / ATCRA), J1850 6C28/29 F1 and CAN 241/24C. This is configuration, not a firmware rewrite."
+        }),
+        Object.freeze({
+          id: "fixd-capture-teach",
+          available: id === "fixd" || id === "generic",
+          label: "Teach FIXD proprietary ABS dialect from a capture",
+          detail:
+            "Record the official FIXD app clearing ABS on this Sierra (nRF Connect / HCI snoop). Drop the export in atdd/fixd-capture/inbox/ and run analyze-capture.mjs. When absWrites are decoded, DUMMY DIAGNOSTICS can replay that dialect — still not a dongle firmware flash."
+        }),
+        Object.freeze({
+          id: "chassis-adapter",
+          available: true,
+          label: "Use a chassis-capable adapter (OBDLink MX+/CX, Vgate/STN)",
+          detail:
+            "Best EBCM reach on GMT900 without OEM tools. Prefer this when FIXD keeps returning NO DATA after clear-accept is required."
+        }),
+        Object.freeze({
+          id: "stn-firmware",
+          available: id === "chassis",
+          label: "Vendor STN firmware update (OBDLink only)",
+          detail:
+            "OBD Solutions STN Firmware Updater can update OBDLink devices. It will not reflash FIXD or most ELM clones. Do this on a computer with the vendor tool — not inside DUMMY DIAGNOSTICS."
+        }),
+        Object.freeze({
+          id: "fixd-firmware-reflash",
+          available: false,
+          label: "Reflash FIXD firmware",
+          detail:
+            "Not supported. FIXD is an app-locked dongle without a public bootloader or licensed flash image for third-party tools."
+        })
       ])
     });
   }
@@ -1020,6 +1076,7 @@
     chassisResetFailureActions: chassisResetFailureActions,
     chassisSensorCapability: chassisSensorCapability,
     scannerCapabilityMatrix: scannerCapabilityMatrix,
+    adapterReachPaths: adapterReachPaths,
     blockingChassisCodes: blockingChassisCodes,
     MODULE_READS: MODULE_READS,
     MODULE_READS_SAFE: MODULE_READS_SAFE,

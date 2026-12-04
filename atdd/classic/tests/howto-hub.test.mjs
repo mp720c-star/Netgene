@@ -62,6 +62,10 @@ assert.ok(
   scanners.articles.some((a) => a.id === "chassis-aid-resets"),
   "scanners hub includes verified ABS/Traction/StabiliTrak reset guide"
 );
+assert.ok(
+  scanners.articles.some((a) => a.id === "adapter-reach-not-reflash"),
+  "scanners hub includes adapter reach / no FIXD reflash guide"
+);
 
 console.log("howto-hub tests passed", {
   categories: pack.categories.length,

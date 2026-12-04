@@ -158,6 +158,20 @@
             ]
           ),
           article(
+            "adapter-reach-not-reflash",
+            "Adapter reach — configure, teach, or swap (not reflash FIXD)",
+            "We cannot reprogram FIXD firmware. Improve EBCM reach by runtime AT reconfigure (already built in), teaching the official FIXD ABS dialect from a capture, or using an OBDLink/STN adapter.",
+            [
+              "Tap Adapter reach (FIXD / chassis) on the scanner card for the exact paths for the connected profile.",
+              "Runtime reconfigure is what Probe / Clear / Reset already do (ATSP2/6/7, ATSH/ATCRA, J1850 + CAN EBCM).",
+              "To teach FIXD’s proprietary ABS path: capture the official FIXD app clearing ABS, then run fixd-capture/analyze-capture.mjs.",
+              "OBDLink/STN firmware updates use the vendor STN updater on a computer — not inside this app. FIXD has no public bootloader."
+            ],
+            [
+              { kind: "scroll", target: "bluetoothCard", label: "Adapter reach" }
+            ]
+          ),
+          article(
             "fixd-abs-capture",
             "Capture FIXD app ABS traffic",
             "FIXD ABS clear for DUMMY DIAGNOSTICS needs a BLE capture of the official FIXD app talking ABS on your Sierra. Drop the export in atdd/fixd-capture/inbox/ and run the analyzer.",
