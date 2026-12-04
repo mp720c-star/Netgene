@@ -88,6 +88,7 @@
         requestId: String(e.requestId || ""),
         responseId: String(e.responseId || ""),
         phase: String(e.phase || ""),
+        mode: String(e.mode || ""),
         raw: String(e.raw || ""),
         parsedCodes: Array.isArray(e.parsedCodes) ? e.parsedCodes.slice() : []
       });
@@ -288,6 +289,81 @@
       });
       lines.push("");
       lines.push("Honesty: this report lists only observed adapter replies. No fabricated clears or live data.");
+      return lines.join("\n");
+    },
+    toProbeOnlyText: function () {
+      const lines = [];
+      lines.push("DUMMY DIAGNOSTICS — probe-only diagnostic report");
+      lines.push("Session: " + session.id);
+      lines.push("Started: " + session.startedAt + "  Updated: " + session.updatedAt);
+      lines.push("");
+      lines.push("Vehicle");
+      lines.push(
+        "- " +
+          session.vehicle.label +
+          " (" +
+          session.vehicle.year +
+          " " +
+          session.vehicle.make +
+          " " +
+          session.vehicle.model +
+          ")"
+      );
+      lines.push("");
+      lines.push("Scanner");
+      lines.push("- Name: " + (session.scanner.name || "(unknown)"));
+      lines.push("- Identity: " + (session.scanner.identity || "(none)"));
+      lines.push(
+        "- Profile: " +
+          (session.scanner.profileLabel || session.scanner.profileId || "(unknown)") +
+          "  absCapable=" +
+          String(session.scanner.absCapable)
+      );
+      lines.push("- Detected protocol: " + (session.protocol || "(not recorded)"));
+      lines.push("");
+      lines.push("Probe field exchanges");
+      const probes = (session.fieldExchanges || []).filter(function (f) {
+        return f.mode === "probe";
+      });
+      if (!probes.length) lines.push("- (none)");
+      probes.forEach(function (f) {
+        lines.push(
+          "- [" +
+            f.at +
+            "] proto=" +
+            (f.protocol || "?") +
+            " role=" +
+            (f.role || "?") +
+            " req=" +
+            (f.requestId || "?") +
+            " rspId=" +
+            (f.responseId || "-") +
+            " phase=" +
+            (f.phase || "?")
+        );
+        lines.push("  raw: " + (f.raw || "(empty)"));
+        if (f.parsedCodes && f.parsedCodes.length) lines.push("  parsed: " + f.parsedCodes.join(", "));
+      });
+      lines.push("");
+      lines.push("Probe module status");
+      const moduleRows = (session.moduleCommunication || []).filter(function (m) {
+        return m.mode === "probe";
+      });
+      if (!moduleRows.length) lines.push("- (none)");
+      moduleRows.forEach(function (m) {
+        lines.push(
+          "- [" +
+            m.at +
+            "] " +
+            (m.node || "?") +
+            " " +
+            (m.result || "") +
+            (m.detail ? " — " + m.detail : "")
+        );
+      });
+      lines.push("");
+      lines.push("Probe-only policy: no automatic clear/relearn/module writes executed in this export.");
+      lines.push("Honesty: observed adapter replies only. No fabricated clears or live data.");
       return lines.join("\n");
     },
     toJSON: function () {

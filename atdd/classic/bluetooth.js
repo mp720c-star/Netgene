@@ -475,11 +475,13 @@
     notifyChar.addEventListener("characteristicvaluechanged", onNotify);
     log("Linked GATT service " + picked.service + ". Running ELM probe (does not prove FIXD brand)…");
     adapterIdentity = "";
+    let detectedProtocol = "";
     for (const cmd of ELM_PROBE) {
       const reply = await sendCommand(cmd, cmd === "ATZ" ? 1200 : 700);
       log("> " + cmd + "\n" + (reply || "(no reply)"));
       if (cmd === "ATI" || cmd === "ATDP") {
         adapterIdentity += " " + (reply || "");
+        if (cmd === "ATDP") detectedProtocol = String(reply || "").trim();
       }
     }
     const profile = refreshAdapterProfile();
@@ -511,6 +513,9 @@
         sensors.notes.forEach(function (note) {
           session.addUnsupported(note);
         });
+      }
+      if (detectedProtocol && typeof session.setProtocol === "function") {
+        session.setProtocol(detectedProtocol);
       }
       session.logEvent("connect", "Connected " + ((device && device.name) || "adapter") + " as " + profile.label);
     }
@@ -724,6 +729,7 @@
                   ? scan.attributeReplyToModule(node, reply)
                   : null;
               logFieldExchange({
+                mode: "probe",
                 protocol: protocol.command,
                 role: role,
                 requestId: node.request,
@@ -789,6 +795,7 @@
         break;
       }
     }
+    const moduleDiscovery = await runReadOnlyModuleDiscovery(scan, profile);
     answeredNodes = answered;
     for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 350);
     await sendOptional("ATH0", 400);
@@ -798,9 +805,18 @@
       const chassis = report.chassisCodes || [];
       answered.forEach(function (node) {
         session.logModule({
+          mode: "probe",
           node: node.label || node.request,
           result: "answered",
           detail: "ABS/EBCM probe"
+        });
+      });
+      moduleDiscovery.forEach(function (item) {
+        session.logModule({
+          mode: "probe",
+          node: item.requestId || item.role,
+          result: item.state,
+          detail: "read-only " + item.role + " probe via " + item.protocol
         });
       });
       if (!session.get().codesBefore.length && !session.get().chassisCodesBefore.length) {
@@ -889,6 +905,82 @@
     } else if (session && typeof session.logEvent === "function") {
       session.logEvent("field-exchange", line);
     }
+  }
+
+  function moduleStateFromPhases(phases) {
+    const set = new Set((phases || []).map((p) => String(p || "").toUpperCase()));
+    if (set.has("TARGET_MODULE_RESPONDED") || set.has("TARGET_MODULE_RESPONDED_CLEAR_ACCEPT")) return "responding";
+    if (set.has("ADAPTER_LIMITATION") || set.has("UNSUPPORTED_REQUEST")) return "unsupported";
+    if (set.has("TIMEOUT") || set.has("NO_RESPONSE") || set.has("VEHICLE_COMM_FAILURE")) return "no-response";
+    return "unverified";
+  }
+
+  async function runReadOnlyModuleDiscovery(scan, profile) {
+    const out = [];
+    if (!scan) return out;
+    const roles = ["ecm", "tcm", "bcm", "ebcm"];
+    for (const role of roles) {
+      const protocols =
+        (typeof scan.discoveryProtocolsForRole === "function" && scan.discoveryProtocolsForRole(role, profile)) ||
+        [{ command: "ATSP0", label: "adapter auto protocol", bus: "can" }];
+      const nodes =
+        (typeof scan.discoveryNodesForRole === "function" && scan.discoveryNodesForRole(role)) ||
+        [];
+      if (!nodes.length) continue;
+      let roleDone = false;
+      for (const protocol of protocols) {
+        if (roleDone) break;
+        await sendOptional(protocol.command, 1200);
+        for (const node of nodes) {
+          const attempts =
+            typeof scan.ebcmHeaderAttempts === "function"
+              ? scan.ebcmHeaderAttempts(node, profile)
+              : [{ label: "soft ATSH", commands: ["ATSH" + node.request] }];
+          const reads = scan.MODULE_DISCOVERY_READS || scan.MODULE_READS_SAFE || [];
+          for (const attempt of attempts) {
+            const phases = [];
+            for (const command of attempt.commands || []) await sendOptional(command, 450);
+            for (const step of reads) {
+              const reply = await sendOptional(step.command, Math.min(step.timeoutMs || 2500, 4500));
+              const attr =
+                typeof scan.attributeReplyToModule === "function"
+                  ? scan.attributeReplyToModule(node, reply)
+                  : null;
+              const phase = (attr && attr.phase) || "UNVERIFIED_RESULT";
+              phases.push(phase);
+              logFieldExchange({
+                mode: "probe",
+                protocol: protocol.command,
+                role: role,
+                requestId: node.request,
+                responseId: node.response || null,
+                phase: phase,
+                raw: reply || "",
+                parsedCodes:
+                  (typeof scan.parseMode03StyleCodes === "function" &&
+                    scan.parseMode03StyleCodes(reply).codes) ||
+                  []
+              });
+            }
+            const state = moduleStateFromPhases(phases);
+            out.push({
+              role: role,
+              protocol: protocol.command,
+              requestId: node.request,
+              responseId: node.response || null,
+              state: state
+            });
+            await restoreHeadersBetweenNodes(scan);
+            if (state === "responding" || state === "unsupported") {
+              roleDone = true;
+              break;
+            }
+          }
+          if (roleDone) break;
+        }
+      }
+    }
+    return out;
   }
 
   async function resetFunctionalAddressing(scan) {
@@ -1002,6 +1094,7 @@
                 (cleared || "(no reply)")
             );
             logFieldExchange({
+              mode: "clear",
               protocol: protocol.command,
               role: role,
               requestId: node.request,
@@ -1875,6 +1968,60 @@
     log("Diagnostic report export started (" + a.download + ").");
   }
 
+  async function copyProbeReport() {
+    const session = diagSession();
+    const text = session && typeof session.toProbeOnlyText === "function" ? session.toProbeOnlyText() : "";
+    const panel = byId("diagReportPanel");
+    const preview = byId("diagReportPreview");
+    if (panel) panel.hidden = false;
+    if (preview) {
+      preview.hidden = false;
+      preview.textContent = text || "(empty probe report — run Probe ABS / EBCM first)";
+    }
+    if (!text) {
+      log("Probe-only report is empty.");
+      return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        log("Probe-only report copied to clipboard.");
+        return;
+      }
+    } catch (_) {
+      /* fall through */
+    }
+    log("Clipboard unavailable. Probe-only report is shown in the Diagnostic report panel.");
+  }
+
+  function exportProbeReport() {
+    const session = diagSession();
+    const text = session && typeof session.toProbeOnlyText === "function" ? session.toProbeOnlyText() : "";
+    const panel = byId("diagReportPanel");
+    const preview = byId("diagReportPreview");
+    if (panel) panel.hidden = false;
+    if (preview) {
+      preview.hidden = false;
+      preview.textContent = text || "(empty probe report)";
+    }
+    if (!text) {
+      log("Nothing to export from probe-only report yet.");
+      return;
+    }
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "dummy-diagnostics-probe-report-" + Date.now() + ".txt";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1000);
+    log("Probe-only report export started (" + a.download + ").");
+  }
+
   function showAdapterReachPanel(options) {
     const opts = options || {};
     const scan = global.ATDDVehicleScan;
@@ -2089,8 +2236,12 @@
     bindAdapterReachUi();
     const copyReport = byId("btnBtDiagReport");
     const exportReport = byId("btnBtExportDiagReport");
+    const copyProbe = byId("btnBtProbeReport");
+    const exportProbe = byId("btnBtExportProbeReport");
     if (copyReport) copyReport.onclick = () => void copyDiagnosticReport();
     if (exportReport) exportReport.onclick = () => exportDiagnosticReport();
+    if (copyProbe) copyProbe.onclick = () => void copyProbeReport();
+    if (exportProbe) exportProbe.onclick = () => exportProbeReport();
     const session = diagSession();
     if (session && typeof session.reset === "function") {
       session.reset({ vehicleLabel: primaryVehicleLabel() });

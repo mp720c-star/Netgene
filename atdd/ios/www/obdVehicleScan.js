@@ -273,6 +273,37 @@
     return out;
   }
 
+  function discoveryNodesForRole(role) {
+    var r = String(role || "").toLowerCase();
+    if (r === "ecm") return GM_ECM_NODES;
+    if (r === "tcm") return GM_TCM_NODES;
+    if (r === "bcm") return GM_BCM_NODES;
+    if (r === "ebcm" || r === "abs") return SIERRA_ABS_PROBE_NODES;
+    return [];
+  }
+
+  function discoveryProtocolsForRole(role, profile) {
+    var r = String(role || "").toLowerCase();
+    if (r === "ebcm" || r === "abs") return ebcmProtocolsFor(profile);
+    if (r === "ecm") {
+      return Object.freeze([
+        { command: "ATSP6", label: "CAN 11-bit / 500 kbaud", bus: "can" },
+        { command: "ATSP7", label: "CAN 29-bit / 500 kbaud", bus: "can" },
+        { command: "ATSP2", label: "J1850 VPW", bus: "j1850" },
+        { command: "ATSP0", label: "adapter auto protocol", bus: "can" }
+      ]);
+    }
+    if (r === "tcm" || r === "bcm") {
+      return Object.freeze([
+        { command: "ATSP2", label: "J1850 VPW", bus: "j1850" },
+        { command: "ATSP6", label: "CAN 11-bit / 500 kbaud", bus: "can" },
+        { command: "ATSP7", label: "CAN 29-bit / 500 kbaud", bus: "can" },
+        { command: "ATSP0", label: "adapter auto protocol", bus: "can" }
+      ]);
+    }
+    return Object.freeze([{ command: "ATSP0", label: "adapter auto protocol", bus: "can" }]);
+  }
+
   function isBcmNode(node) {
     if (!node) return false;
     if (node.role === "bcm") return true;
@@ -860,6 +891,12 @@
     { command: "03", timeoutMs: 2500, label: "stored codes" },
     { command: "07", timeoutMs: 2500, label: "pending codes" }
   ]);
+  var MODULE_DISCOVERY_READS = Object.freeze([
+    { command: "03", timeoutMs: 2500, label: "stored codes" },
+    { command: "07", timeoutMs: 2500, label: "pending codes" },
+    { command: "0A", timeoutMs: 2500, label: "permanent codes" },
+    { command: "090A", timeoutMs: 2500, label: "module name" }
+  ]);
 
   var RESTORE_HEADER = Object.freeze(["ATFCSM0", "ATAR", "ATSH7DF"]);
   var CLEAR_EMISSIONS = "04";
@@ -1381,6 +1418,8 @@
     allAbsClearTargets: allAbsClearTargets,
     allBcmClearTargets: allBcmClearTargets,
     allEcmClearTargets: allEcmClearTargets,
+    discoveryNodesForRole: discoveryNodesForRole,
+    discoveryProtocolsForRole: discoveryProtocolsForRole,
     isBcmNode: isBcmNode,
     isEcmNode: isEcmNode,
     caseLearnProtocols: caseLearnProtocols,
@@ -1406,6 +1445,7 @@
     blockingChassisCodes: blockingChassisCodes,
     MODULE_READS: MODULE_READS,
     MODULE_READS_SAFE: MODULE_READS_SAFE,
+    MODULE_DISCOVERY_READS: MODULE_DISCOVERY_READS,
     RESTORE_HEADER: RESTORE_HEADER,
     RESTORE_BETWEEN_NODES: RESTORE_BETWEEN_NODES,
     restoreHeadersBetweenNodes: restoreHeadersBetweenNodes,

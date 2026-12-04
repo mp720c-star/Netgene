@@ -153,8 +153,15 @@ assert.equal(scan.moduleRoleForNode({ request: "7E0", role: "ecm" }), "ecm");
 assert.equal(scan.moduleRoleForNode({ request: "241", role: "ebcm" }), "ebcm");
 assert.equal(scan.moduleRoleForNode(scan.GM_TCM_NODES[0]), "tcm");
 assert.equal(scan.GM_TCM_NODES[0].verifiedFor2008Sierra, false);
+assert.ok(Array.isArray(scan.discoveryNodesForRole("ecm")));
+assert.ok(scan.discoveryNodesForRole("ecm").length > 0);
+assert.ok(Array.isArray(scan.discoveryProtocolsForRole("bcm", { id: "fixd" })));
+assert.ok(scan.discoveryProtocolsForRole("bcm", { id: "fixd" }).length > 0);
+assert.ok(Array.isArray(scan.MODULE_DISCOVERY_READS));
+assert.ok(scan.MODULE_DISCOVERY_READS.some((step) => step.command === "090A"));
 
 session.logFieldExchange({
+  mode: "probe",
   protocol: "ATSP6",
   role: "ebcm",
   requestId: "241",
@@ -167,5 +174,9 @@ const fieldText = session.toText();
 assert.match(fieldText, /Field exchanges/);
 assert.match(fieldText, /role=ebcm/);
 assert.match(fieldText, /NO DATA/);
+const probeText = session.toProbeOnlyText();
+assert.match(probeText, /probe-only diagnostic report/i);
+assert.match(probeText, /Probe field exchanges/);
+assert.match(probeText, /no automatic clear\/relearn\/module writes executed in this export/i);
 
 console.log("chassis-tpms-session: helpers + honesty checks passed");
