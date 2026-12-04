@@ -72,9 +72,11 @@
   });
 
   var GM_CANDIDATE_NODES = Object.freeze([
-    { request: "241", response: "641", label: "ABS/EBCM candidate 241", role: "ebcm", verifiedFor2008Sierra: false },
-    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C", role: "ebcm", verifiedFor2008Sierra: false },
-    { request: "244", response: "644", label: "BCM candidate 244", role: "bcm", verifiedFor2008Sierra: false },
+    // EBCM 243/643 and BCM 241/641 were observed on a 2010 Silverado HS-CAN capture;
+    // candidates only for the 2008 Sierra. 24C/64C is the IPC on LOW-speed GMLAN
+    // (not reachable on pins 6/14) and 244 has no documented source, so both are gone.
+    { request: "243", response: "643", label: "ABS/EBCM candidate 243 (GMLAN)", role: "ebcm", verifiedFor2008Sierra: false },
+    { request: "241", response: "641", label: "BCM candidate 241 (GMLAN)", role: "bcm", verifiedFor2008Sierra: false },
     { request: "760", response: "768", label: "Module candidate 760", role: "module", verifiedFor2008Sierra: false }
   ]);
 
@@ -82,8 +84,8 @@
   // key-on GMT900 trucks mid-scan. 18DA28F1 is a common GM UDS ABS *candidate*
   // (not a 2010 Silverado hardcode treated as confirmed on this Sierra).
   var SIERRA_ABS_PROBE_NODES = Object.freeze([
-    { request: "241", response: "641", label: "ABS/EBCM candidate 241", bus: "can", role: "ebcm", verifiedFor2008Sierra: false },
-    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C", bus: "can", role: "ebcm", verifiedFor2008Sierra: false },
+    // Evidence: GM service info (2008 Sierra 1500 HS-GMLAN list), GMW3110, 2010 Silverado capture (OpenOBD PR #1). See gmlanModules.js.
+    { request: "243", response: "643", label: "ABS/EBCM candidate 243 (GMLAN)", bus: "can", role: "ebcm", verifiedFor2008Sierra: false },
     { request: "18DA28F1", response: "18DAF128", label: "ABS/EBCM UDS candidate 18DA28F1", bus: "can", role: "ebcm", verifiedFor2008Sierra: false },
     { request: "740", response: "748", label: "Chassis/ABS candidate 740", bus: "can", role: "ebcm", verifiedFor2008Sierra: false },
     { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0", bus: "can", role: "ebcm", verifiedFor2008Sierra: false }
@@ -106,13 +108,14 @@
   ]);
 
   var GM_BCM_NODES = Object.freeze([
-    { request: "6C40F1", response: null, label: "BCM J1850 6C40F1", bus: "j1850", role: "bcm", verifiedFor2008Sierra: false },
-    { request: "244", response: "644", label: "BCM candidate 244", bus: "can", role: "bcm", verifiedFor2008Sierra: false }
+    { request: "241", response: "641", label: "BCM candidate 241 (GMLAN)", bus: "can", role: "bcm", verifiedFor2008Sierra: false },
+    { request: "6C40F1", response: null, label: "BCM J1850 6C40F1", bus: "j1850", role: "bcm", verifiedFor2008Sierra: false }
   ]);
 
   // TCM candidates for GMT900 — probe/read-only detection only. Do not treat as
   // confirmed 2008 Sierra addresses until the module replies on this truck.
   var GM_TCM_NODES = Object.freeze([
+    { request: "7E2", response: "7EA", label: "TCM candidate CAN 7E2 (2010 GMT900 capture)", bus: "can", role: "tcm", verifiedFor2008Sierra: false },
     { request: "7E1", response: "7E9", label: "TCM candidate CAN 7E1", bus: "can", role: "tcm", verifiedFor2008Sierra: false },
     { request: "6C18F1", response: null, label: "TCM candidate J1850 6C18F1", bus: "j1850", role: "tcm", verifiedFor2008Sierra: false }
   ]);
@@ -139,11 +142,12 @@
 
   // FIXD path goes beyond the FIXD app: J1850 VPW first, then pinned CAN.
   var FIXD_EBCM_PROTOCOLS = Object.freeze([
-    { command: "ATTP2", label: "try J1850 VPW (SAE J1850)", bus: "j1850" },
-    { command: "ATSP2", label: "force J1850 VPW", bus: "j1850" },
+    // CAN first: the 2008 Sierra DLC has no J1850 pin 2 (GM service information).
     { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
     { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
-    { command: "ATSP0", label: "adapter auto protocol", bus: "can" }
+    { command: "ATSP0", label: "adapter auto protocol", bus: "can" },
+    { command: "ATTP2", label: "try J1850 VPW (SAE J1850)", bus: "j1850" },
+    { command: "ATSP2", label: "force J1850 VPW", bus: "j1850" }
   ]);
 
   // Chassis-capable adapters (OBDLink STN, Vgate iCar, generic ELM that honors
@@ -294,11 +298,12 @@
       ]);
     }
     if (r === "tcm" || r === "bcm") {
+      // CAN first: GMT900 TCM/BCM are on high-speed GMLAN; no J1850 pin on the 2008 DLC.
       return Object.freeze([
-        { command: "ATSP2", label: "J1850 VPW", bus: "j1850" },
         { command: "ATSP6", label: "CAN 11-bit / 500 kbaud", bus: "can" },
         { command: "ATSP7", label: "CAN 29-bit / 500 kbaud", bus: "can" },
-        { command: "ATSP0", label: "adapter auto protocol", bus: "can" }
+        { command: "ATSP0", label: "adapter auto protocol", bus: "can" },
+        { command: "ATSP2", label: "J1850 VPW", bus: "j1850" }
       ]);
     }
     return Object.freeze([{ command: "ATSP0", label: "adapter auto protocol", bus: "can" }]);
@@ -309,7 +314,7 @@
     if (node.role === "bcm") return true;
     var key = String(node.request || "").toUpperCase();
     var label = String(node.label || "").toUpperCase();
-    return key === "6C40F1" || key === "244" || /\bBCM\b/.test(label);
+    return key === "6C40F1" || key === "241" || /\bBCM\b/.test(label);
   }
 
   function isTcmNode(node) {
@@ -317,7 +322,7 @@
     if (node.role === "tcm") return true;
     var key = String(node.request || "").toUpperCase();
     var label = String(node.label || "").toUpperCase();
-    return key === "7E1" || key === "6C18F1" || /\bTCM\b|\bTRANS/.test(label);
+    return key === "7E2" || key === "7E1" || key === "6C18F1" || /\bTCM\b|\bTRANS/.test(label);
   }
 
   function isEbcmNode(node) {
@@ -326,8 +331,7 @@
     var key = String(node.request || "").toUpperCase();
     var label = String(node.label || "").toUpperCase();
     return (
-      key === "241" ||
-      key === "24C" ||
+      key === "243" ||
       key === "740" ||
       key === "7B0" ||
       key === "6C28F1" ||
@@ -338,6 +342,8 @@
   }
 
   function moduleRoleForNode(node) {
+    // An explicit role on the node wins over address heuristics.
+    if (node && /^(ecm|tcm|bcm|ebcm)$/.test(String(node.role || ""))) return node.role;
     if (isEcmNode(node)) return "ecm";
     if (isTcmNode(node)) return "tcm";
     if (isBcmNode(node)) return "bcm";
@@ -683,7 +689,7 @@
   function chassisResetExplain(kind) {
     var shared =
       "On the 2008 Sierra, ABS, Traction Control, and StabiliTrak lamps are EBCM-driven. " +
-      "Clear must hit EBCM over J1850 (6C28/29 F1) or CAN (241/24C/UDS) and return service-14 accept (54). " +
+      "Clear must hit EBCM over J1850 (6C28/29 F1) or CAN (243/UDS) and return service-14 accept (54). " +
       "Generic Mode 04 engine-code clear does not reset these aids.";
     if (kind === "traction") {
       return (
@@ -797,7 +803,7 @@
           available: true,
           label: "Runtime reconfigure (already in Reset / Probe / Clear)",
           detail:
-            "AT protocol force (ATSP2/6/7), headers (ATSH / ATCRA), J1850 6C28/29 F1 and CAN 241/24C. This is configuration, not a firmware rewrite."
+            "AT protocol force (ATSP2/6/7), headers (ATSH / ATCRA), J1850 6C28/29 F1 and CAN 243 (EBCM) / 241 (BCM). This is configuration, not a firmware rewrite."
         }),
         Object.freeze({
           id: "fixd-capture-teach",
@@ -1262,10 +1268,66 @@
     var compact = text.replace(/[^0-9A-F]/g, "");
     // Negative response to service 14 / Mode 04 is never a clear accept.
     if (/7F14|7F04/.test(compact)) return false;
-    // 44 = Mode 04 positive; 54 = service 14 positive (CAN ISO-TP or J1850 6CF1xx54).
+    // 44 = Mode 04 / GMLAN $04 positive; 54 = service 14 positive.
     // Bare adapter "OK" is COMMAND_TRANSMITTED only — never treat as ECU clear success.
-    if (/44|54/.test(compact)) return true;
-    return false;
+    // The positive byte must be the SERVICE byte of a reply frame. A substring
+    // match let a 644 header, "05 45" data, or any other byte pair count as success.
+    return clearAcceptFrames(text).length > 0;
+  }
+
+  /**
+   * Positive response to GM mode $AE (device control) is $EE in the service
+   * byte. Adapter OK, an echoed "AE…" command, or a 6C header are NOT accepts.
+   */
+  function deviceControlAccepted(reply) {
+    var ok = false;
+    String(reply || "")
+      .toUpperCase()
+      .replace(/>/g, "\n")
+      .split(/[\r\n]+/)
+      .forEach(function (line) {
+        var l = line.trim();
+        if (!l || /^AT/.test(l) || !/^[0-9A-F ]+$/.test(l)) return;
+        var tokens = l.indexOf(" ") >= 0 ? l.split(/\s+/) : (l.match(/.{1,2}/g) || []);
+        if (tokens[0] === "6C" && tokens.length >= 4) tokens = tokens.slice(3);
+        else if (/^[0-9A-F]{3}$/.test(tokens[0])) tokens = tokens.slice(1);
+        var bytes = tokens.map(function (t) { return parseInt(t, 16); });
+        if (bytes.length >= 2 && bytes[0] > 0 && bytes[0] <= 0x07 && bytes[0] <= bytes.length - 1) bytes = bytes.slice(1);
+        if (bytes[0] === 0xee) ok = true;
+      });
+    return ok;
+  }
+
+  /** Frames whose service byte is 44/54 (after any CAN ID, J1850 header or ISO-TP PCI). */
+  function clearAcceptFrames(reply, expectedResponseId) {
+    var want = expectedResponseId ? String(expectedResponseId).toUpperCase() : null;
+    var hits = [];
+    String(reply || "")
+      .toUpperCase()
+      .replace(/>/g, "\n")
+      .split(/[\r\n]+/)
+      .forEach(function (line) {
+        var l = line.trim();
+        if (!l || /^AT/.test(l) || !/^[0-9A-F ]+$/.test(l)) return;
+        var tokens = l.indexOf(" ") >= 0 ? l.split(/\s+/) : (l.match(/.{1,2}/g) || []);
+        var id = null;
+        if (/^6C$/.test(tokens[0]) && tokens.length >= 4) {
+          id = tokens.slice(0, 3).join("");
+          tokens = tokens.slice(3);
+        } else if (l.indexOf(" ") >= 0 && /^[0-9A-F]{3}$|^[0-9A-F]{8}$/.test(tokens[0])) {
+          id = tokens[0];
+          tokens = tokens.slice(1);
+        } else if (l.indexOf(" ") < 0 && (l.length === 5 || l.length === 7) && /^[0-9A-F]{3}/.test(l)) {
+          id = l.slice(0, 3);
+          tokens = l.slice(3).match(/.{1,2}/g) || [];
+        }
+        var bytes = tokens.map(function (t) { return parseInt(t, 16); });
+        if (bytes.length >= 2 && bytes[0] > 0 && bytes[0] <= 0x07 && bytes[0] <= bytes.length - 1) bytes = bytes.slice(1);
+        if (bytes[0] !== 0x44 && bytes[0] !== 0x54) return;
+        if (want && id !== want) return;
+        hits.push({ id: id, service: bytes[0] });
+      });
+    return hits;
   }
 
   /**
@@ -1361,9 +1423,13 @@
       seen[key] = true;
       out.push(node);
     }
-    GM_J1850_NODES.forEach(add);
-    SIERRA_ABS_PROBE_NODES.forEach(add);
-    GM_CANDIDATE_NODES.forEach(add);
+    // ABS candidates only: BCM / other-role entries must never become ABS targets.
+    function absRole(node) {
+      return !node.role || node.role === "ebcm";
+    }
+    GM_J1850_NODES.filter(absRole).forEach(add);
+    SIERRA_ABS_PROBE_NODES.filter(absRole).forEach(add);
+    GM_CANDIDATE_NODES.filter(absRole).forEach(add);
     EXTRA_NODES.filter(function (node) {
       return node.request === "740" || node.request === "7B0" || /^18DA[1234]0F1$/i.test(node.request) || /^18DA28F1$/i.test(node.request);
     }).forEach(add);
@@ -1472,6 +1538,8 @@
     GM_TCM_NODES: GM_TCM_NODES,
     isTcmNode: isTcmNode,
     isEbcmNode: isEbcmNode,
+    clearAcceptFrames: clearAcceptFrames,
+    deviceControlAccepted: deviceControlAccepted,
     moduleRoleForNode: moduleRoleForNode,
     attributeReplyToModule: attributeReplyToModule
   };

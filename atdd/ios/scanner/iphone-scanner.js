@@ -516,10 +516,47 @@ async function readVehicle() {
   });
 }
 
+/**
+ * Read-only GMLAN module discovery (ECM 7E0, TCM 7E2, BCM 241, EBCM 243 candidates).
+ * Logs every raw exchange; a module is "confirmed" only for this session and
+ * only when it answered on its own expected reply ID.
+ */
+async function runGmlanDiscovery(scanner) {
+  const gmlan = typeof window !== "undefined" ? window.ATDDGmlan : null;
+  if (!gmlan || typeof gmlan.discoverModules !== "function") return null;
+  log("GMLAN read-only discovery: ECM 7E0, TCM 7E2, BCM 241, EBCM 243 (candidates — not confirmed for this truck).");
+  const outcome = await gmlan.discoverModules((cmd, timeoutMs) => sendOptional(scanner, cmd, timeoutMs));
+  const session = diagSession();
+  outcome.results.forEach((r) => {
+    log(
+      "GMLAN " + r.role.toUpperCase() + " req=" + r.request + " expect=" + r.expectedResponse + " → " + r.state +
+        (r.codes.length ? " codes=" + r.codes.join(",") : "") +
+        (r.foreignIds.length ? " otherIds=" + r.foreignIds.join(",") : "")
+    );
+    if (session && typeof session.logFieldExchange === "function") {
+      session.logFieldExchange({
+        mode: "probe",
+        protocol: "GMLAN",
+        role: r.role,
+        requestId: r.request,
+        responseId: r.expectedResponse,
+        phase: r.state,
+        raw: "",
+        parsedCodes: r.codes,
+      });
+    }
+  });
+  if (session && typeof session.logEvent === "function") session.logEvent("gmlan-raw-log", outcome.rawLog.toText());
+  if (!outcome.headersClean) log("GMLAN discovery stopped: functional header could not be restored. Reconnect before further reads.");
+  return outcome;
+}
+
 async function probeAbsOnly() {
   if (!ready) return;
   await perform(async () => {
     const scanner = active;
+    await prepareAdapter(scanner);
+    await runGmlanDiscovery(scanner);
     await prepareAdapter(scanner);
     const sections = [];
     const hits = await probeAbsShort(scanner, sections);
@@ -620,7 +657,7 @@ function confirmClear(kind) {
     return confirmScannerAction({
       title: "Clear BCM codes?",
       body:
-        "Sends a module clear to BCM targets (J1850 6C40F1 / CAN 244) on " +
+        "Sends a module clear to BCM targets (CAN 241 candidate / J1850 6C40F1) on " +
         vehicle +
         ". Body codes clear only if the BCM answers. Park, key on, engine off.",
       note: "This is Clear BCM only — it does not clear ECM or ABS / EBCM.",
@@ -859,7 +896,7 @@ async function clearBcm() {
     const cleared = await clearModuleTargets(scanner, api, profile, {
       targets,
       seedNodes: answeredNodes.filter((node) => api.isBcmNode && api.isBcmNode(node)),
-      banner: "Clearing BCM via " + profile.label + " — J1850 6C40F1 and CAN 244.",
+      banner: "Clearing BCM via " + profile.label + " — CAN 241 candidate and J1850 6C40F1.",
       successLabel: "Clear BCM",
       alsoPhysical04: false,
       useProtocolFilter: false,
@@ -967,7 +1004,7 @@ async function clearDicDash() {
     const bcmCleared = await clearModuleTargets(scanner, api, profile, {
       targets: bcmTargets,
       seedNodes: answeredNodes.filter((node) => api.isBcmNode && api.isBcmNode(node)),
-      banner: "Clearing BCM (DIC / body messages) via " + profile.label + " — J1850 6C40F1 and CAN 244.",
+      banner: "Clearing BCM (DIC / body messages) via " + profile.label + " — CAN 241 candidate and J1850 6C40F1.",
       successLabel: "Clear BCM",
       alsoPhysical04: false,
       useProtocolFilter: false,
@@ -1091,7 +1128,10 @@ async function camCrankRelearn() {
           if (i === 0 || i === keepCount - 1 || i % 10 === 0) {
             log("CASE enable #" + (i + 1) + "/" + keepCount + ": " + (reply || "(no reply)"));
           }
-          if (clearAccepted(reply) || /\bOK\b|AE|6C/i.test(String(reply || ""))) {
+          // Only a $EE positive response counts. Adapter OK / echoed AE command / 6C header are not accepts.
+          const dcAccepted =
+            api && typeof api.deviceControlAccepted === "function" ? api.deviceControlAccepted(reply) : false;
+          if (dcAccepted) {
             enableAccepted++;
             protocolHits++;
           }

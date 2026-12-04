@@ -918,6 +918,30 @@
   async function runReadOnlyModuleDiscovery(scan, profile) {
     const out = [];
     if (!scan) return out;
+    // GMLAN read-only discovery first (EBCM 243 / BCM 241 via GMW3110 $A9 $81).
+    // Candidates only; a module is confirmed per session when it answers on its own ID.
+    const gmlan = global.ATDDGmlan;
+    if (gmlan && typeof gmlan.discoverModules === "function") {
+      const g = await gmlan.discoverModules((cmd, waitMs) => sendOptional(cmd, waitMs));
+      g.results.forEach((r) => {
+        logFieldExchange({
+          mode: "probe",
+          protocol: "GMLAN",
+          role: r.role,
+          requestId: r.request,
+          responseId: r.expectedResponse,
+          phase: r.state,
+          raw: "",
+          parsedCodes: r.codes
+        });
+        out.push({ role: r.role, protocol: "GMLAN", requestId: r.request, responseId: r.expectedResponse, state: r.state });
+      });
+      log("GMLAN raw log:\n" + g.rawLog.toText());
+      if (!g.headersClean) {
+        log("GMLAN discovery stopped: functional header not restored. Skipping further module probes.");
+        return out;
+      }
+    }
     const roles = ["ecm", "tcm", "bcm", "ebcm"];
     for (const role of roles) {
       const protocols =

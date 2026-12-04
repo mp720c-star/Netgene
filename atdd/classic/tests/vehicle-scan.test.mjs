@@ -116,7 +116,9 @@ assert.ok(scan.GM_ECM_NODES.some((node) => node.request === "7E0"));
 assert.ok(scan.GM_BCM_NODES.some((node) => node.request === "6C40F1"));
 assert.equal(scan.CASE_LEARN_ENABLE, "AE04040400000000");
 assert.ok(typeof scan.allBcmClearTargets === "function");
-assert.ok(scan.allBcmClearTargets().some((node) => node.request === "244"));
+// BCM 241/641 (2010 GMT900 capture; candidate for 2008). 244 had no documented source.
+assert.ok(scan.allBcmClearTargets().some((node) => node.request === "241"));
+assert.ok(!scan.allBcmClearTargets().some((node) => node.request === "244"));
 assert.ok(scan.isBcmNode({ request: "6C40F1", role: "bcm" }));
 assert.ok(scan.isEcmNode({ request: "7E0", role: "ecm" }));
 assert.match(scan.postCamCrankRelearnHint(), /CASE|4000|Clear ECM/i);
@@ -124,14 +126,17 @@ assert.match(html, /src="\.\/obdVehicleScan\.js"/);
 assert.match(html, /id="btnClearCodes"/);
 assert.ok(scan.EXTRA_NODES.length >= 5);
 assert.ok(scan.EXTRA_NODES.some((node) => node.request === "7B0"));
-assert.ok(scan.GM_CANDIDATE_NODES.some((node) => node.request === "241"));
-assert.ok(scan.GM_CANDIDATE_NODES.some((node) => node.request === "24C"));
+// EBCM 243/643, BCM 241/641. 24C/64C is the IPC on low-speed GMLAN and must not be probed as ABS.
+assert.ok(scan.GM_CANDIDATE_NODES.some((node) => node.request === "243" && node.role === "ebcm"));
+assert.ok(scan.GM_CANDIDATE_NODES.some((node) => node.request === "241" && node.role === "bcm"));
+assert.ok(!scan.GM_CANDIDATE_NODES.some((node) => node.request === "24C"));
 const probeOrder = scan.allProbeNodes().map((node) => node.request);
-assert.equal(probeOrder[0], "241");
-assert.ok(probeOrder.indexOf("241") < probeOrder.indexOf("7E0"));
+assert.equal(probeOrder[0], "243");
+assert.ok(probeOrder.indexOf("243") < probeOrder.indexOf("7E0"));
 assert.ok(scan.MODULE_READS.some((step) => step.command === "1902FF"));
 assert.deepEqual(list(scan.adapterHeaderSoft({ request: "241", response: "641" })), ["ATSH241"]);
-assert.ok(scan.chassisAbsCandidates().some((node) => node.request === "241"));
+assert.ok(scan.chassisAbsCandidates().some((node) => node.request === "243"));
+assert.ok(!scan.chassisAbsCandidates().some((node) => node.request === "241"));
 assert.ok(scan.chassisAbsCandidates().some((node) => node.request === "6C29F1"));
 assert.equal(scan.chassisAbsCandidates()[0].request, "6C29F1");
 assert.equal(scan.PRIMARY_VEHICLE.year, 2008);
@@ -179,6 +184,18 @@ assert.equal(scan.clearAccepted("7F 14 11\r>"), false);
 assert.equal(scan.clearAccepted("7F14\r>"), false);
 // Bare adapter OK is COMMAND_TRANSMITTED only — never ECU clear success.
 assert.equal(scan.clearAccepted("OK\r>"), false);
+// False-success regressions: 44/54 must be the service byte of a reply frame.
+assert.equal(scan.clearAccepted("644 02 41 00\r>"), false, "644 header is not a clear accept");
+assert.equal(scan.clearAccepted("7E8 05 45 00 00 00 00\r>"), false, "05 45 data is not 54");
+assert.equal(scan.clearAccepted("7E8 01 44\r>"), true);
+assert.equal(scan.clearAccepted("643 01 54\r>"), true);
+assert.equal(scan.clearAcceptFrames("7E8 01 44\r>", "643").length, 0, "accept from the ECM is not an EBCM accept");
+assert.equal(scan.clearAcceptFrames("643 01 54\r>", "643").length, 1);
+// Relearn: adapter OK / echoed AE command / 6C header are not device-control accepts.
+assert.equal(scan.deviceControlAccepted("OK\r>"), false);
+assert.equal(scan.deviceControlAccepted("AE04040400000000\rOK\r>"), false);
+assert.equal(scan.deviceControlAccepted("6C F1 10 7F AE 12\r>"), false);
+assert.equal(scan.deviceControlAccepted("6C F1 10 EE 04\r>"), true);
 assert.equal(scan.ABS_PROBE_BUDGET_MS, 60000);
 assert.equal(scan.ABS_CLEAR_BUDGET_MS, 90000);
 assert.equal(scan.ABS_SILENT_NODE_LIMIT, 3);
