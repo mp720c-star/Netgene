@@ -146,9 +146,10 @@
   // FIXD path goes beyond the FIXD app: J1850 VPW first, then pinned CAN.
   var FIXD_EBCM_PROTOCOLS = Object.freeze([
     // CAN first: the 2008 Sierra DLC has no J1850 pin 2 (GM service information).
+    // No ATSP0 here: auto-search with a physical ABS header never finds the bus
+    // (2026-12-05 field log: SEARCHING... / UNABLE TO CONNECT on every request).
     { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
     { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
-    { command: "ATSP0", label: "adapter auto protocol", bus: "can" },
     { command: "ATTP2", label: "try J1850 VPW (SAE J1850)", bus: "j1850" },
     { command: "ATSP2", label: "force J1850 VPW", bus: "j1850" }
   ]);
@@ -156,17 +157,21 @@
   // Chassis-capable adapters (OBDLink STN, Vgate iCar, generic ELM that honors
   // ATCAF0 + CRA/flow-control). CAN first for GMT900; J1850 as fallback.
   var CHASSIS_EBCM_PROTOCOLS = Object.freeze([
+    // No ATSP0 here: auto-search with a physical ABS header never finds the bus
+    // (2026-12-05 field log: SEARCHING... / UNABLE TO CONNECT on every request).
     { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
     { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
-    { command: "ATSP0", label: "adapter auto protocol", bus: "can" },
     { command: "ATTP2", label: "try J1850 VPW (SAE J1850)", bus: "j1850" },
     { command: "ATSP2", label: "force J1850 VPW", bus: "j1850" }
   ]);
 
-  var CHASSIS_EBCM_SETUP = Object.freeze(["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
-  // Aggressive FIXD setup: defaults, long timeout, allow long messages, spaces on.
-  // ATCAF0 is attempted so ISO-TP CRA path can run when the firmware allows it.
-  var FIXD_EBCM_SETUP = Object.freeze(["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]);
+  // CAN auto-format stays ON (ATCAF1) so the adapter adds the ISO-TP length
+  // byte. With ATCAF0 the bytes go out exactly as typed: "04" / "03" / "3E00" /
+  // "14FFFFFF" became malformed frames (2026-12-05 field log: 7F FF 11 replies and
+  // a 30 00 00 flow-control frame from 643 — no clear was ever delivered).
+  // GMLAN $A9 / $04 raw frames toggle ATCAF0 locally in gmlanModules.js.
+  var CHASSIS_EBCM_SETUP = Object.freeze(["ATH1", "ATAL", "ATCAF1", "ATSTFF"]);
+  var FIXD_EBCM_SETUP = Object.freeze(["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF1"]);
 
   /**
    * Classify the connected dongle for ABS/EBCM reachability.
@@ -217,9 +222,20 @@
     return "can";
   }
 
+  /** 11-bit IDs only under ATSP6, 29-bit only under ATSP7 (log: ATSH243 under ATSP7 = NO DATA). */
+  function nodeFitsProtocol(node, protocol) {
+    var cmd = String((protocol && protocol.command) || "").toUpperCase();
+    var len = String((node && node.request) || "").length;
+    if (cmd === "ATSP6") return len === 3;
+    if (cmd === "ATSP7") return len === 8;
+    return true;
+  }
+
   function ebcmNodesFor(protocol, profile) {
     if (protocolBus(protocol) === "j1850") return GM_J1850_NODES;
-    return SIERRA_ABS_PROBE_NODES;
+    return SIERRA_ABS_PROBE_NODES.filter(function (node) {
+      return nodeFitsProtocol(node, protocol);
+    });
   }
 
   function ebcmReadsFor(node) {
@@ -1489,6 +1505,7 @@
     protocolBus: protocolBus,
     ebcmNodesFor: ebcmNodesFor,
     ebcmReadsFor: ebcmReadsFor,
+    nodeFitsProtocol: nodeFitsProtocol,
     ebcmClearCommandsFor: ebcmClearCommandsFor,
     allAbsClearTargets: allAbsClearTargets,
     allBcmClearTargets: allBcmClearTargets,
