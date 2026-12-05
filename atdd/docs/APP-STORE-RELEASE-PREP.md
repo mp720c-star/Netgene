@@ -11,6 +11,7 @@
 | Bundle ID | `com.netgene.atdd.ble` |
 | Marketing version | `1.2.0` |
 | Latest TestFlight inspected | Build **57** Apple **VALID** (friendly Outfit/Nunito UI on testflight-field tip; writes on; CDI archived). Run [47197353736](https://github.com/mp720c-star/Netgene/actions/runs/47197353736) @ `9fbd1c1`; uploaded ~2:43 PM America/Chicago, 3 Dec 2026. Prior tip was build **56**. |
+| Next field candidate | Build **58** prepared on `cursor/atdd-abs-tpms-diag-8be5` — verified ABS/Traction/StabiliTrak resets, TPMS relearn, diagnostic report export. See `ENGINEERING-ORDERS-ABS-TPMS-20261204.md`. Upload via `atdd-ios-testflight` workflow_dispatch (`upload: true`); do **not** App Store submit until owner approval. |
 | Display name (user-facing) | DUMMY DIAGNOSTICS |
 
 ## Release gates (blockers)

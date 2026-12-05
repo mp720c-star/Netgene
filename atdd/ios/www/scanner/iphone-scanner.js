@@ -16,6 +16,12 @@ const clear = el("btnBtClearVehicle");
 const clearEcmBtn = el("btnBtClearEcm");
 const clearBcmBtn = el("btnBtClearBcm");
 const clearDicBtn = el("btnBtClearDicDash");
+const resetAbsBtn = el("btnBtResetAbs");
+const resetTractionBtn = el("btnBtResetTraction");
+const resetStabilitrakBtn = el("btnBtResetStabilitrak");
+const tpmsRelearnBtn = el("btnBtTpmsRelearn");
+const diagReportBtn = el("btnBtDiagReport");
+const exportDiagReportBtn = el("btnBtExportDiagReport");
 const relearnBtn = el("btnBtCamCrankRelearn");
 const disconnect = el("btnBtDisconnect");
 const scanAll = el("btnBtScanAll");
@@ -30,11 +36,16 @@ let lastMilOn = false;
 let adapterProfile = null;
 let adapterIdentity = "";
 let adapterDeviceName = "";
+let gmlanConfirmedRoles = Object.create(null);
 
 function scanApi() {
   const api = window.ATDDVehicleScan;
   if (!api) throw new Error("Vehicle scan parser is missing from this build.");
   return api;
+}
+
+function diagSession() {
+  return (typeof window !== "undefined" && window.ATDDDiagnosticSession) || null;
 }
 
 function primaryVehicleLabel() {
@@ -61,14 +72,15 @@ function releaseGates() {
 
 function vehicleWritesAllowed() {
   const gates = releaseGates();
-  // Explicit App Store candidate: fail closed unless writes are flipped on.
-  if (gates.channel === "app-store-candidate") {
+  // Probe-only and App Store candidates fail closed unless writes are flipped on.
+  if (gates.channel === "app-store-candidate" || gates.channel === "testflight-probe-only") {
     return gates.allow_unverified_vehicle_writes === true;
   }
-  // TestFlight / missing gates: keep clears available (build 50 behavior).
+  // Explicit flag wins when present (testflight-field and other channels).
   if (Object.prototype.hasOwnProperty.call(gates, "allow_unverified_vehicle_writes")) {
     return gates.allow_unverified_vehicle_writes === true;
   }
+  // Missing gates file: keep clears available (legacy TestFlight / build 50 behavior).
   return true;
 }
 
@@ -82,8 +94,28 @@ function buttons() {
   if (clearEcmBtn) clearEcmBtn.disabled = busy || !ready || !writes;
   if (clearBcmBtn) clearBcmBtn.disabled = busy || !ready || !writes;
   if (clearDicBtn) clearDicBtn.disabled = busy || !ready || !writes;
+  if (resetAbsBtn) resetAbsBtn.disabled = busy || !ready || !writes;
+  if (resetTractionBtn) resetTractionBtn.disabled = busy || !ready || !writes;
+  if (resetStabilitrakBtn) resetStabilitrakBtn.disabled = busy || !ready || !writes;
   if (relearnBtn) relearnBtn.disabled = busy || !ready || !writes;
   if (disconnect) disconnect.disabled = busy || !ready;
+}
+
+function refreshDiagReportSummary() {
+  const summary = el("diagReportSummary");
+  const session = diagSession();
+  if (!summary || !session) return;
+  const snap = session.get();
+  summary.textContent =
+    "Session " +
+    snap.id +
+    " · commands " +
+    snap.commands.length +
+    " · outcomes " +
+    snap.outcomes.length +
+    " · failures " +
+    snap.failures.length +
+    ". Tap Copy / Export for the full report.";
 }
 
 function sleep(ms) {
@@ -118,8 +150,14 @@ function absNoAnswerMessage(profile) {
 
 function log(message) {
   if (!output) return;
-  output.textContent += (output.textContent ? "\n" : "") + message;
+  const line = String(message);
+  output.textContent += (output.textContent ? "\n" : "") + line;
   output.scrollTop = output.scrollHeight;
+  const session = diagSession();
+  if (session && typeof session.logEvent === "function") {
+    session.logEvent("log", line.slice(0, 500));
+  }
+  refreshDiagReportSummary();
 }
 
 async function release(scanner) {
@@ -155,6 +193,10 @@ async function sendLogged(scanner, command, timeoutMs) {
   log("> " + command);
   const reply = await scanner.send(command, { timeoutMs });
   log(String(reply).trim());
+  const session = diagSession();
+  if (session && typeof session.logCommand === "function") {
+    session.logCommand(command, reply || "");
+  }
   if (active !== scanner) throw new Error("Scanner disconnected.");
   return reply;
 }
@@ -164,9 +206,35 @@ async function sendOptional(scanner, command, timeoutMs) {
     return await sendLogged(scanner, command, timeoutMs);
   } catch (error) {
     log(command + " failed: " + (error?.message || error) + ". Continuing.");
+    const session = diagSession();
+    if (session && typeof session.logCommand === "function") {
+      session.logCommand(command, "(error: " + (error?.message || error) + ")");
+    }
     if (active !== scanner) throw new Error("Scanner disconnected.");
     return "";
   }
+}
+
+function recordProbeIntoSession(report, hits) {
+  const session = diagSession();
+  if (!session || !report) return;
+  const chassis = report.chassisCodes || [];
+  (hits || []).forEach(function (node) {
+    if (typeof session.logModule === "function") {
+      session.logModule({
+        node: node.label || node.request,
+        result: "answered",
+        detail: "ABS/EBCM probe",
+      });
+    }
+  });
+  const snap = session.get();
+  if (!snap.codesBefore.length && !snap.chassisCodesBefore.length) {
+    session.setCodesBefore(report.uniqueCodes || [], chassis);
+  } else {
+    session.setCodesAfter(report.uniqueCodes || [], chassis);
+  }
+  refreshDiagReportSummary();
 }
 
 async function prepareAdapter(scanner) {
@@ -450,14 +518,56 @@ async function readVehicle() {
   });
 }
 
+/**
+ * Read-only GMLAN module discovery (ECM 7E0, TCM 7E2, BCM 241, EBCM 243 candidates).
+ * Logs every raw exchange; a module is "confirmed" only for this session and
+ * only when it answered on its own expected reply ID.
+ */
+async function runGmlanDiscovery(scanner) {
+  const gmlan = typeof window !== "undefined" ? window.ATDDGmlan : null;
+  if (!gmlan || typeof gmlan.discoverModules !== "function") return null;
+  gmlanConfirmedRoles = Object.create(null);
+  log("GMLAN read-only discovery: ECM 7E0, TCM 7E2, BCM 241, EBCM 243 (candidates — not confirmed for this truck).");
+  const outcome = await gmlan.discoverModules((cmd, timeoutMs) => sendOptional(scanner, cmd, timeoutMs));
+  const session = diagSession();
+  outcome.results.forEach((r) => {
+    if (r.confirmedThisSession || r.state === "RESPONDED_ON_EXPECTED_ID") {
+      gmlanConfirmedRoles[String(r.role || "").toLowerCase()] = true;
+    }
+    log(
+      "GMLAN " + r.role.toUpperCase() + " req=" + r.request + " expect=" + r.expectedResponse + " → " + r.state +
+        (r.codes.length ? " codes=" + r.codes.join(",") : "") +
+        (r.foreignIds.length ? " otherIds=" + r.foreignIds.join(",") : "")
+    );
+    if (session && typeof session.logFieldExchange === "function") {
+      session.logFieldExchange({
+        mode: "probe",
+        protocol: "GMLAN",
+        role: r.role,
+        requestId: r.request,
+        responseId: r.expectedResponse,
+        phase: r.state,
+        raw: "",
+        parsedCodes: r.codes,
+      });
+    }
+  });
+  if (session && typeof session.logEvent === "function") session.logEvent("gmlan-raw-log", outcome.rawLog.toText());
+  if (!outcome.headersClean) log("GMLAN discovery stopped: functional header could not be restored. Reconnect before further reads.");
+  return outcome;
+}
+
 async function probeAbsOnly() {
   if (!ready) return;
   await perform(async () => {
     const scanner = active;
     await prepareAdapter(scanner);
+    await runGmlanDiscovery(scanner);
+    await prepareAdapter(scanner);
     const sections = [];
     const hits = await probeAbsShort(scanner, sections);
     const report = scanApi().buildReport(sections);
+    recordProbeIntoSession(report, hits);
     if (report.uniqueCodes.length) {
       const existing = field.value.split(/\n+/).map((s) => s.trim()).filter(Boolean);
       showCodes(mergeUnique(existing, report.uniqueCodes), sections.map((s) => s.raw).join("\n"), "Codes incl. ABS");
@@ -476,7 +586,7 @@ async function probeAbsOnly() {
       log(
         "ABS codes clear targets: " +
           report.chassisCodes.join(", ") +
-          ". Tap Clear ABS / EBCM."
+          ". Tap Clear ABS / EBCM or Reset ABS / Traction / StabiliTrak (and Clear ECM / Clear BCM if those modules need it)."
       );
     } else if (hits.length) {
       log("ABS/EBCM answered but returned no C-codes. Clear can still try module erase.");
@@ -533,7 +643,7 @@ function confirmScannerAction(options) {
 function confirmClear(kind) {
   if (!vehicleWritesAllowed()) {
     log(
-      "Vehicle-changing commands are disabled on this App Store candidate until Michael records physical verification and re-enables ATDD_RELEASE_GATES.allow_unverified_vehicle_writes."
+      "Vehicle-changing commands are disabled on this Probe-only / gated candidate (ATDD_RELEASE_GATES.allow_unverified_vehicle_writes=false). Run Probe ABS / EBCM for read-only GMLAN discovery and export the probe report. No clear/relearn was sent."
     );
     return Promise.resolve(false);
   }
@@ -553,7 +663,7 @@ function confirmClear(kind) {
     return confirmScannerAction({
       title: "Clear BCM codes?",
       body:
-        "Sends a module clear to BCM targets (J1850 6C40F1 / CAN 244) on " +
+        "Sends a module clear to BCM targets (CAN 241 candidate / J1850 6C40F1) on " +
         vehicle +
         ". Body codes clear only if the BCM answers. Park, key on, engine off.",
       note: "This is Clear BCM only — it does not clear ECM or ABS / EBCM.",
@@ -792,7 +902,7 @@ async function clearBcm() {
     const cleared = await clearModuleTargets(scanner, api, profile, {
       targets,
       seedNodes: answeredNodes.filter((node) => api.isBcmNode && api.isBcmNode(node)),
-      banner: "Clearing BCM via " + profile.label + " — J1850 6C40F1 and CAN 244.",
+      banner: "Clearing BCM via " + profile.label + " — CAN 241 candidate and J1850 6C40F1.",
       successLabel: "Clear BCM",
       alsoPhysical04: false,
       useProtocolFilter: false,
@@ -900,7 +1010,7 @@ async function clearDicDash() {
     const bcmCleared = await clearModuleTargets(scanner, api, profile, {
       targets: bcmTargets,
       seedNodes: answeredNodes.filter((node) => api.isBcmNode && api.isBcmNode(node)),
-      banner: "Clearing BCM (DIC / body messages) via " + profile.label + " — J1850 6C40F1 and CAN 244.",
+      banner: "Clearing BCM (DIC / body messages) via " + profile.label + " — CAN 241 candidate and J1850 6C40F1.",
       successLabel: "Clear BCM",
       alsoPhysical04: false,
       useProtocolFilter: false,
@@ -964,6 +1074,15 @@ async function clearDicDash() {
 
 async function camCrankRelearn() {
   if (!ready) return;
+  // GMT900 2008 Sierra DLC has no J1850 pin 2; CASE $AE over J1850 stays disabled for Probe-only.
+  log(
+    "Cam / crank relearn disabled on this Probe-only candidate: GMT900 CASE learn over J1850 is unverified for the 2008 Sierra DLC (no pin 2). No AE command was sent."
+  );
+  const session = diagSession();
+  if (session && typeof session.recordOutcome === "function") {
+    session.recordOutcome("Cam / crank relearn", false, "Disabled — unverified GMT900 CASE path");
+  }
+  return;
   const accepted = await confirmClear("relearn");
   if (!accepted) {
     log("Cam / crank relearn cancelled. Nothing was sent to the vehicle.");
@@ -1024,7 +1143,10 @@ async function camCrankRelearn() {
           if (i === 0 || i === keepCount - 1 || i % 10 === 0) {
             log("CASE enable #" + (i + 1) + "/" + keepCount + ": " + (reply || "(no reply)"));
           }
-          if (clearAccepted(reply) || /\bOK\b|AE|6C/i.test(String(reply || ""))) {
+          // Only a $EE positive response counts. Adapter OK / echoed AE command / 6C header are not accepts.
+          const dcAccepted =
+            api && typeof api.deviceControlAccepted === "function" ? api.deviceControlAccepted(reply) : false;
+          if (dcAccepted) {
             enableAccepted++;
             protocolHits++;
           }
@@ -1063,6 +1185,224 @@ async function camCrankRelearn() {
       [afterStored.reply, afterPending.reply].filter(Boolean).join("\n"),
       "After relearn"
     );
+  });
+}
+
+async function resetChassisAid(kind) {
+  if (!ready) return;
+  if (!vehicleWritesAllowed()) {
+    log(
+      "Vehicle-changing commands are disabled on this App Store candidate until Michael records physical verification and re-enables ATDD_RELEASE_GATES.allow_unverified_vehicle_writes."
+    );
+    return;
+  }
+  let api;
+  try {
+    api = scanApi();
+  } catch (error) {
+    log(error?.message || String(error));
+    return;
+  }
+  const session = diagSession();
+  const label =
+    (typeof api.chassisResetLabel === "function" && api.chassisResetLabel(kind)) || "Chassis reset";
+  const explain =
+    (typeof api.chassisResetExplain === "function" && api.chassisResetExplain(kind)) || "";
+  const accepted = await confirmScannerAction({
+    title: label + "?",
+    body:
+      explain +
+      " This probes chassis codes first, clears EBCM over J1850 + CAN, then re-checks codes. Success is shown only after clear-accept (54).",
+    note:
+      "Mode 04 engine clear is not used. Lamps can stay lit until key-off / door / 60s / >10 mph even after a real accept. Active wheel-speed faults block a lasting reset.",
+    confirmLabel: label,
+  });
+  if (!accepted) {
+    log(label + " cancelled. Nothing was sent to the vehicle.");
+    return;
+  }
+
+  await perform(async () => {
+    const scanner = active;
+    const profile = adapterProfile || refreshAdapterProfile();
+    if (session) {
+      session.logEvent("reset-start", label + " via " + profile.label);
+    }
+    log(label + " for " + primaryVehicleLabel() + " via " + profile.label + ".");
+    if (explain) log(explain);
+
+    await prepareAdapter(scanner);
+
+    const sensors =
+      typeof api.chassisSensorCapability === "function" ? api.chassisSensorCapability(profile) : null;
+    if (sensors && sensors.notes) {
+      sensors.notes.forEach(function (note) {
+        log("Sensor honesty: " + note);
+      });
+    }
+
+    await restoreFunctional(scanner);
+    const speedReply = await sendOptional(scanner, "010D", 4000);
+    log("Vehicle speed PID 010D (not per-wheel): " + (speedReply || "(no reply)"));
+    log(
+      "Steering angle calibration write: unsupported on this scanner class (OEM/Tech2). No unverified SAS command sent."
+    );
+
+    log("Step 1/4 — Probe ABS / EBCM for active faults (before clear).");
+    if (session) {
+      session.setCodesBefore([], []);
+    }
+    const beforeSections = [];
+    const beforeHits = await probeAbsShort(scanner, beforeSections);
+    const beforeReport = api.buildReport(beforeSections);
+    recordProbeIntoSession(beforeReport, beforeHits);
+    if (beforeReport.uniqueCodes.length) {
+      const existing = field.value.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      showCodes(
+        mergeUnique(existing, beforeReport.uniqueCodes),
+        beforeSections.map((s) => s.raw).join("\n"),
+        "Codes before reset"
+      );
+    }
+    const beforeChassis =
+      (session && session.get().chassisCodesBefore) || beforeReport.chassisCodes || [];
+    if (beforeChassis.length) {
+      log("Chassis codes before reset: " + beforeChassis.join(", "));
+    }
+
+    const nodes = [];
+    const seen = new Set();
+    function addNode(node) {
+      const key = String(node?.request || "").toUpperCase();
+      if (!key || seen.has(key)) return;
+      if (api.isBcmNode && api.isBcmNode(node)) return;
+      seen.add(key);
+      nodes.push(node);
+    }
+    answeredNodes.forEach(addNode);
+    if (typeof api.allAbsClearTargets === "function") {
+      api.allAbsClearTargets().forEach(addNode);
+    } else if (typeof api.chassisAbsCandidates === "function") {
+      api.chassisAbsCandidates().forEach(addNode);
+    } else {
+      (api.SIERRA_ABS_PROBE_NODES || api.GM_CANDIDATE_NODES || []).forEach(addNode);
+    }
+    answeredNodes = nodes;
+
+    log("Step 2/4 — Clear ABS / EBCM (manufacturer chassis path, not Mode 04).");
+    const absCleared = await clearModuleTargets(scanner, api, profile, {
+      targets: nodes,
+      banner:
+        label +
+        " clearing EBCM via " +
+        profile.label +
+        " — J1850 + CAN, read-before-clear. Not TPMS. Not Mode 04.",
+      successLabel: label,
+      alsoPhysical04: false,
+    });
+
+    log("Step 3/4 — Re-probe chassis after clear.");
+    const afterSections = [];
+    const afterHits = await probeAbsShort(scanner, afterSections);
+    const afterReport = api.buildReport(afterSections);
+    recordProbeIntoSession(afterReport, afterHits);
+    if (afterReport.uniqueCodes.length) {
+      showCodes(
+        afterReport.uniqueCodes,
+        afterSections.map((s) => s.raw).join("\n"),
+        "Codes after reset"
+      );
+    }
+
+    let afterChassis = afterReport.chassisCodes || [];
+    if (session) {
+      const afterSnap = session.get();
+      afterChassis = (afterSnap.chassisCodesAfter || afterSnap.chassisCodesBefore || afterChassis).slice();
+    }
+    const blockers =
+      (typeof api.blockingChassisCodes === "function" && api.blockingChassisCodes(afterChassis)) || [];
+
+    const failureActions =
+      (typeof api.chassisResetFailureActions === "function" &&
+        api.chassisResetFailureActions(kind, {
+          noAccept: !absCleared,
+          activeChassis: blockers.length ? blockers : afterChassis,
+        })) ||
+      [];
+
+    if (!absCleared) {
+      const explanation =
+        absNoAnswerMessage(profile) +
+        " " +
+        label +
+        " did not receive clear-accept (54). Reporting FAILURE — not a successful reset.";
+      log(explanation);
+      failureActions.forEach(function (step, i) {
+        log("Troubleshoot " + (i + 1) + ": " + step);
+      });
+      if (session) {
+        session.recordOutcome(label, false, explanation);
+        session.addCorrectiveActions(failureActions);
+        session.setCodesAfter([], afterChassis);
+      }
+      showStabilitrakPanel({
+        reason: "reset-miss",
+        body:
+          label +
+          " failed: no EBCM clear-accept (54). Follow the auto troubleshooting in the log. FIXD cannot be reflashed — open Adapter reach for capture-teach or chassis adapter options.",
+      });
+      showAdapterReachPanel({ reason: "no-accept" });
+      return;
+    }
+
+    if (blockers.length) {
+      const explanation =
+        label +
+        " got clear-accept, but blocking chassis codes remain: " +
+        blockers.join(", ") +
+        ". Lamps will return until those faults are repaired. Not reporting a clean success.";
+      log(explanation);
+      failureActions.forEach(function (step, i) {
+        log("Troubleshoot " + (i + 1) + ": " + step);
+      });
+      if (session) {
+        session.recordOutcome(label, false, explanation);
+        session.addCorrectiveActions(failureActions);
+        session.setCodesAfter([], afterChassis);
+      }
+      showStabilitrakPanel({
+        reason: "reset-faults-remain",
+        body:
+          explanation +
+          " Tap Lamps still on after the repair, or finish the lamp self-test if codes are gone.",
+        autoStartReset: false,
+      });
+      return;
+    }
+
+    const successExplain =
+      label +
+      " clear-accept verified. Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
+      "Reporting clear success only — not inventing a lamp-off result.";
+    log("Step 4/4 — " + successExplain);
+    if (typeof api.postClearBrakeLampHint === "function") {
+      log(api.postClearBrakeLampHint());
+    }
+    if (session) {
+      session.recordOutcome(label, true, successExplain);
+      session.addCorrectiveActions([
+        "Finish the EBCM lamp self-test: key off, door cycle, wait 60s, drive above ~10 mph.",
+        "If lamps return with codes, Probe ABS and repair the active fault before clearing again.",
+      ]);
+      session.setCodesAfter([], afterChassis);
+    }
+    showStabilitrakPanel({
+      reason: "reset-ok",
+      body:
+        label +
+        " accepted by EBCM. Complete the lamp reset now (key off → door → 60s → >10 mph). Tap Lamps still on if telltales remain.",
+      autoStartReset: true,
+    });
   });
 }
 
@@ -1245,6 +1585,236 @@ function bindStabilitrakUi() {
   if (hideBtn) hideBtn.onclick = () => hideStabilitrakPanel();
 }
 
+function tpmsProcedure(mode) {
+  const pack = window.ATDDTpmsRelearn;
+  const proc =
+    (pack && typeof pack.procedureForVehicle === "function" && pack.procedureForVehicle(primaryVehicleLabel())) ||
+    (pack && pack.SIERRA_2008) ||
+    null;
+  if (!proc) return null;
+  return {
+    proc: proc,
+    steps: mode === "dic" ? proc.dicSteps : proc.keyFobSteps,
+  };
+}
+
+function renderTpmsPanel(mode) {
+  const pack = window.ATDDTpmsRelearn;
+  const selected = tpmsProcedure(mode || "keyfob");
+  if (!selected) return;
+  const panelEl = el("tpmsPanel");
+  const body = el("tpmsPanelBody");
+  const distinction = el("tpmsDistinction");
+  const stepsEl = el("tpmsSteps");
+  const mapEl = el("tpmsTireMap");
+  const scannerNote = el("tpmsScannerNote");
+  const proc = selected.proc;
+  if (panelEl) panelEl.hidden = false;
+  if (body) {
+    body.textContent =
+      proc.label +
+      " · " +
+      proc.system +
+      ". Use key fob or DIC to enter learn mode, then activate sensors LF → RF → RR → LR.";
+  }
+  if (distinction) {
+    distinction.textContent =
+      "Relearn existing: " + proc.distinction.relearn + " Program new: " + proc.distinction.program;
+  }
+  if (mapEl && pack && typeof pack.tireMapSvg === "function") {
+    mapEl.innerHTML = pack.tireMapSvg();
+  }
+  if (stepsEl) {
+    stepsEl.innerHTML = selected.steps
+      .map(function (step) {
+        return "<li>" + String(step).replace(/</g, "&lt;") + "</li>";
+      })
+      .join("");
+  }
+  if (scannerNote) {
+    scannerNote.textContent =
+      (proc.scannerAssisted && proc.scannerAssisted.whatAppDoes) ||
+      "Manual relearn only on this adapter class.";
+    if (proc.scannerAssisted && !proc.scannerAssisted.supported) {
+      scannerNote.textContent += " Unsupported: " + proc.scannerAssisted.reason;
+    }
+  }
+  if (panelEl) panelEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function showTpmsPanel() {
+  renderTpmsPanel("keyfob");
+  const session = diagSession();
+  if (session) {
+    session.addUnsupported("TPMS new-sensor programming over ELM327/FIXD");
+    session.logEvent("tpms", "Opened TPMS relearn panel for " + primaryVehicleLabel());
+  }
+  log("Opened TPMS — Tire Pressure Sensor Relearn for " + primaryVehicleLabel() + ".");
+  log("Relearn = existing sensors. Program new sensors = TPMS tool required (not this scanner).");
+}
+
+function hideTpmsPanel() {
+  const panelEl = el("tpmsPanel");
+  if (panelEl) panelEl.hidden = true;
+}
+
+function confirmTpmsSuccess() {
+  const pack = window.ATDDTpmsRelearn;
+  const proc =
+    (pack && typeof pack.procedureForVehicle === "function" && pack.procedureForVehicle(primaryVehicleLabel())) ||
+    null;
+  const criteria = (proc && proc.successCriteria) || [];
+  const session = diagSession();
+  const explanation =
+    "Owner confirmed TPMS relearn completion (horn chirps / TIRE LEARNING ACTIVE cleared). No scanner-programmed sensor IDs were written.";
+  log("TPMS relearn success confirmed by owner.");
+  criteria.forEach(function (c, i) {
+    log("TPMS check " + (i + 1) + ": " + c);
+  });
+  if (session) {
+    session.recordOutcome("TPMS relearn", true, explanation);
+    session.logEvent("tpms-success", explanation);
+  }
+  const body = el("tpmsPanelBody");
+  if (body) body.textContent = "Relearn marked complete. Set placard pressures and verify the TPMS lamp is off.";
+}
+
+function showAdapterReachPanel(options) {
+  const opts = options || {};
+  const api = window.ATDDVehicleScan;
+  const profile = adapterProfile || refreshAdapterProfile();
+  const pack = api && typeof api.adapterReachPaths === "function" ? api.adapterReachPaths(profile) : null;
+  const reachPanel = el("adapterReachPanel");
+  const title = el("adapterReachTitle");
+  const body = el("adapterReachBody");
+  const steps = el("adapterReachSteps");
+  if (!reachPanel || !pack) return;
+  reachPanel.hidden = false;
+  if (title) {
+    title.innerHTML =
+      "<strong>" + pack.title + "</strong> — " + (profile.label || profile.id || "adapter");
+  }
+  if (body) {
+    body.textContent =
+      (opts.reason === "no-accept" ? "No EBCM clear-accept on this pass. " : "") + pack.summary;
+  }
+  if (steps) {
+    steps.innerHTML = (pack.paths || [])
+      .map(function (path) {
+        const mark = path.available ? "Available" : "Not available";
+        return (
+          "<li><strong>" +
+          mark +
+          " — " +
+          String(path.label || "").replace(/</g, "&lt;") +
+          ":</strong> " +
+          String(path.detail || "").replace(/</g, "&lt;") +
+          "</li>"
+        );
+      })
+      .join("");
+  }
+  log("Adapter reach for " + (profile.label || profile.id) + ": " + pack.summary);
+  (pack.paths || []).forEach(function (path) {
+    log((path.available ? "PATH OK" : "PATH NO") + " — " + path.label + ": " + path.detail);
+  });
+  const session = diagSession();
+  if (session) {
+    session.logEvent("adapter-reach", pack.summary);
+    session.addUnsupported("FIXD / app-locked dongle firmware reflash (no public bootloader)");
+  }
+  reachPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function hideAdapterReachPanel() {
+  const reachPanel = el("adapterReachPanel");
+  if (reachPanel) reachPanel.hidden = true;
+}
+
+function bindAdapterReachUi() {
+  const openBtn = el("btnBtAdapterReach");
+  const hideBtn = el("btnAdapterReachHide");
+  if (openBtn) openBtn.onclick = () => showAdapterReachPanel({});
+  if (hideBtn) hideBtn.onclick = () => hideAdapterReachPanel();
+}
+
+function bindTpmsUi() {
+  const openBtn = tpmsRelearnBtn || el("btnBtTpmsRelearn");
+  const keyFob = el("btnTpmsKeyFob");
+  const dic = el("btnTpmsDic");
+  const ok = el("btnTpmsConfirmSuccess");
+  const hide = el("btnTpmsHide");
+  if (openBtn) openBtn.onclick = () => showTpmsPanel();
+  if (keyFob) {
+    keyFob.onclick = () => {
+      renderTpmsPanel("keyfob");
+      log("Showing key-fob TPMS relearn steps.");
+    };
+  }
+  if (dic) {
+    dic.onclick = () => {
+      renderTpmsPanel("dic");
+      log("Showing DIC TPMS relearn steps.");
+    };
+  }
+  if (ok) ok.onclick = () => confirmTpmsSuccess();
+  if (hide) hide.onclick = () => hideTpmsPanel();
+}
+
+async function copyDiagnosticReport() {
+  const session = diagSession();
+  const text = session && typeof session.toText === "function" ? session.toText() : "";
+  const reportPanel = el("diagReportPanel");
+  const preview = el("diagReportPreview");
+  if (reportPanel) reportPanel.hidden = false;
+  if (preview) {
+    preview.hidden = false;
+    preview.textContent = text || "(empty report — connect and run a probe/reset first)";
+  }
+  if (!text) {
+    log("Diagnostic report is empty.");
+    return;
+  }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      log("Diagnostic report copied to clipboard.");
+      return;
+    }
+  } catch (_) {
+    /* fall through */
+  }
+  log("Clipboard unavailable. Report is shown in the Diagnostic report panel — select and copy manually.");
+}
+
+function exportDiagnosticReport() {
+  const session = diagSession();
+  const text = session && typeof session.toText === "function" ? session.toText() : "";
+  const reportPanel = el("diagReportPanel");
+  const preview = el("diagReportPreview");
+  if (reportPanel) reportPanel.hidden = false;
+  if (preview) {
+    preview.hidden = false;
+    preview.textContent = text || "(empty report)";
+  }
+  if (!text) {
+    log("Nothing to export yet.");
+    return;
+  }
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "dummy-diagnostics-report-" + Date.now() + ".txt";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () {
+    URL.revokeObjectURL(url);
+  }, 1000);
+  log("Diagnostic report export started (" + a.download + ").");
+}
+
 function wireScannerUi() {
   if (!panel) return;
   const lead = panel.querySelector(".lead");
@@ -1264,8 +1834,8 @@ function wireScannerUi() {
   setText(
     help,
     writes
-      ? "Read codes is emissions (Mode 03/07/0A). Clear ECM is Mode 04. Clear BCM and Clear ABS / EBCM use J1850 + CAN. Clear DIC / dash + ABS clears message-center and ABS codes even if DIY repair is unfinished, then opens Stabilitrak / Traction ON. Cam / crank relearn runs CASE / CKP on the scanner. No simulated data."
-      : "Read codes is emissions (Mode 03/07/0A). Vehicle-changing clears and relearn are DISABLED on this App Store candidate until field-verified. Probe ABS remains available for read-only probing. No simulated data."
+      ? "Read codes is emissions (Mode 03/07/0A). Clear ECM is Mode 04. Clear BCM and Clear ABS / EBCM use J1850 + CAN. Reset ABS / Traction / StabiliTrak probe chassis codes, require EBCM clear-accept (54), re-check codes, then auto-open lamp-reset troubleshooting — they never claim success from Mode 04 alone. Clear DIC / dash + ABS clears message-center and ABS codes even if DIY repair is unfinished, then opens Stabilitrak / Traction ON. TPMS uses the built-in key-fob / DIC relearn (not ELM sensor programming). Cam / crank relearn runs CASE / CKP on the scanner. Copy / Export diagnostic report captures the session. No simulated data."
+      : "Read codes is emissions (Mode 03/07/0A). Vehicle-changing clears, resets, and relearn are DISABLED on this App Store candidate until field-verified. Probe ABS, TPMS panel, and diagnostic report remain available. No simulated data."
   );
   setText(connect, "Connect");
   if (clearEcmBtn) {
@@ -1284,11 +1854,26 @@ function wireScannerUi() {
     setText(clearDicBtn, writes ? "Clear DIC / dash + ABS" : "Clear DIC / dash + ABS (disabled)");
     clearDicBtn.hidden = !writes;
   }
+  if (resetAbsBtn) {
+    setText(resetAbsBtn, writes ? "Reset ABS" : "Reset ABS (disabled)");
+    resetAbsBtn.hidden = !writes;
+  }
+  if (resetTractionBtn) {
+    setText(resetTractionBtn, writes ? "Reset Traction" : "Reset Traction (disabled)");
+    resetTractionBtn.hidden = !writes;
+  }
+  if (resetStabilitrakBtn) {
+    setText(resetStabilitrakBtn, writes ? "Reset StabiliTrak" : "Reset StabiliTrak (disabled)");
+    resetStabilitrakBtn.hidden = !writes;
+  }
   if (relearnBtn) {
     setText(relearnBtn, writes ? "Cam / crank relearn" : "Cam / crank relearn (disabled)");
     relearnBtn.hidden = !writes;
   }
   if (probeAbsBtn) setText(probeAbsBtn, "Probe ABS / EBCM");
+  if (tpmsRelearnBtn) setText(tpmsRelearnBtn, "TPMS — Tire Pressure Sensor Relearn");
+  if (diagReportBtn) setText(diagReportBtn, "Copy diagnostic report");
+  if (exportDiagReportBtn) setText(exportDiagReportBtn, "Export diagnostic report");
   const stabilitrakBtn = el("btnBtStabilitrak");
   if (stabilitrakBtn) setText(stabilitrakBtn, "StabiliTrak / Traction");
   if (scanAll) scanAll.hidden = false;
@@ -1299,7 +1884,7 @@ function wireScannerUi() {
     if (!writes) {
       gate.hidden = false;
       gate.textContent =
-        "App Store candidate: Mode 04 / module clear / CASE relearn are disabled until physical vehicle verification is recorded and Michael re-enables writes.";
+        "App Store candidate: Mode 04 / module clear / CASE relearn / chassis resets are disabled until physical vehicle verification is recorded and Michael re-enables writes.";
     } else {
       gate.hidden = true;
     }
@@ -1327,8 +1912,20 @@ function wireScannerUi() {
   if (clearBcmBtn) clearBcmBtn.onclick = clearBcm;
   if (clear) clear.onclick = clearVehicle;
   if (clearDicBtn) clearDicBtn.onclick = clearDicDash;
+  if (resetAbsBtn) resetAbsBtn.onclick = () => void resetChassisAid("abs");
+  if (resetTractionBtn) resetTractionBtn.onclick = () => void resetChassisAid("traction");
+  if (resetStabilitrakBtn) resetStabilitrakBtn.onclick = () => void resetChassisAid("stabilitrak");
   if (relearnBtn) relearnBtn.onclick = camCrankRelearn;
+  if (diagReportBtn) diagReportBtn.onclick = () => void copyDiagnosticReport();
+  if (exportDiagReportBtn) exportDiagReportBtn.onclick = () => exportDiagnosticReport();
   bindStabilitrakUi();
+  bindTpmsUi();
+  bindAdapterReachUi();
+  const session = diagSession();
+  if (session && typeof session.reset === "function") {
+    session.reset({ vehicleLabel: primaryVehicleLabel() });
+  }
+  refreshDiagReportSummary();
   if (disconnect) {
     disconnect.onclick = () =>
       perform(async () => {
@@ -1381,6 +1978,45 @@ async function choose() {
       adapterIdentity = "";
     }
     const profile = refreshAdapterProfile();
+    let caps = null;
+    try {
+      const scan = window.ATDDVehicleScan;
+      caps =
+        scan && typeof scan.scannerCapabilityMatrix === "function"
+          ? scan.scannerCapabilityMatrix(profile)
+          : null;
+      const session = diagSession();
+      if (session) {
+        session.setVehicle({ label: primaryVehicleLabel() });
+        session.setScanner({
+          name: adapterDeviceName || "",
+          identity: String(adapterIdentity || "").trim(),
+          profileId: profile.id,
+          profileLabel: profile.label,
+          absCapable: !!profile.absCapable,
+        });
+        if (caps && caps.unsupported) {
+          caps.unsupported.forEach(function (item) {
+            session.addUnsupported(item);
+          });
+        }
+        const sensors =
+          scan && typeof scan.chassisSensorCapability === "function"
+            ? scan.chassisSensorCapability(profile)
+            : null;
+        if (sensors && sensors.notes) {
+          sensors.notes.forEach(function (note) {
+            session.addUnsupported(note);
+          });
+        }
+        session.logEvent(
+          "connect",
+          "Connected " + (adapterDeviceName || "adapter") + " as " + profile.label
+        );
+      }
+    } catch (_) {
+      /* session helpers optional */
+    }
     const nameNote = device.isFixdName
       ? " (FIXD-named device)"
       : device.isKnownObdName
@@ -1392,8 +2028,14 @@ async function choose() {
         nameNote +
         ". Adapter profile: " +
         profile.label +
-        ". Tap Read codes (emissions). Probe ABS / Clear run DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app on FIXD hardware)."
+        ". EBCM claim: " +
+        ((caps && caps.ebcmClaim) || "BEST EFFORT") +
+        ". Tap Read codes (emissions). Probe ABS / Clear / Reset run DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app on FIXD hardware)."
     );
+    if (caps && caps.unsupported && caps.unsupported.length) {
+      log("Unsupported on this scanner class: " + caps.unsupported.join("; "));
+    }
+    refreshDiagReportSummary();
   });
 }
 

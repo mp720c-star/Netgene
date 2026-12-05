@@ -58,6 +58,8 @@
   // GMT900 / GM light-truck ABS/BCM candidates. Silent candidates stay out of
   // the report. FIXD is not assumed to reach EBCM/BCM on every truck.
   // Primary reference vehicle: 2008 GMC Sierra 1500 SLT flex-fuel (GMT900).
+  // Addresses are GMT900 *candidates* for capability detection — never treat a
+  // 2010 Silverado (or any other year) map as confirmed for this 2008 Sierra.
   var PRIMARY_VEHICLE = Object.freeze({
     year: 2008,
     make: "GMC",
@@ -65,24 +67,28 @@
     trim: "SLT",
     fuel: "flex-fuel",
     platform: "GMT900",
-    label: "2008 GMC Sierra 1500 SLT flex-fuel (GMT900)"
+    label: "2008 GMC Sierra 1500 SLT flex-fuel (GMT900)",
+    addressingPolicy: "candidate-unverified-until-module-reply"
   });
 
   var GM_CANDIDATE_NODES = Object.freeze([
-    { request: "241", response: "641", label: "ABS/EBCM candidate 241", role: "ebcm" },
-    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C", role: "ebcm" },
-    { request: "244", response: "644", label: "BCM candidate 244", role: "bcm" },
-    { request: "760", response: "768", label: "Module candidate 760", role: "module" }
+    // EBCM 243/643 and BCM 241/641 were observed on a 2010 Silverado HS-CAN capture;
+    // candidates only for the 2008 Sierra. 24C/64C is the IPC on LOW-speed GMLAN
+    // (not reachable on pins 6/14) and 244 has no documented source, so both are gone.
+    { request: "243", response: "643", label: "ABS/EBCM candidate 243 (GMLAN)", role: "ebcm", verifiedFor2008Sierra: false },
+    { request: "241", response: "641", label: "BCM candidate 241 (GMLAN)", role: "bcm", verifiedFor2008Sierra: false },
+    { request: "760", response: "768", label: "Module candidate 760", role: "module", verifiedFor2008Sierra: false }
   ]);
 
   // Short ABS/EBCM list for FIXD. Keep this small — long probes have upset
-  // key-on GMT900 trucks mid-scan. 18DA28F1 is the common GM UDS ABS address.
+  // key-on GMT900 trucks mid-scan. 18DA28F1 is a common GM UDS ABS *candidate*
+  // (not a 2010 Silverado hardcode treated as confirmed on this Sierra).
   var SIERRA_ABS_PROBE_NODES = Object.freeze([
-    { request: "241", response: "641", label: "ABS/EBCM candidate 241", bus: "can", role: "ebcm" },
-    { request: "24C", response: "64C", label: "ABS/EBCM candidate 24C", bus: "can", role: "ebcm" },
-    { request: "18DA28F1", response: "18DAF128", label: "ABS/EBCM UDS 18DA28F1", bus: "can", role: "ebcm" },
-    { request: "740", response: "748", label: "Chassis/ABS candidate 740", bus: "can", role: "ebcm" },
-    { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0", bus: "can", role: "ebcm" }
+    // Evidence: GM service info (2008 Sierra 1500 HS-GMLAN list), GMW3110, 2010 Silverado capture (OpenOBD PR #1). See gmlanModules.js.
+    { request: "243", response: "643", label: "ABS/EBCM candidate 243 (GMLAN)", bus: "can", role: "ebcm", verifiedFor2008Sierra: false },
+    { request: "18DA28F1", response: "18DAF128", label: "ABS/EBCM UDS candidate 18DA28F1", bus: "can", role: "ebcm", verifiedFor2008Sierra: false },
+    { request: "740", response: "748", label: "Chassis/ABS candidate 740", bus: "can", role: "ebcm", verifiedFor2008Sierra: false },
+    { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0", bus: "can", role: "ebcm", verifiedFor2008Sierra: false }
   ]);
 
   // Classic GM Class-2 / J1850 VPW EBCM path (GMTNation terminal recipe).
@@ -102,9 +108,21 @@
   ]);
 
   var GM_BCM_NODES = Object.freeze([
-    { request: "6C40F1", response: null, label: "BCM J1850 6C40F1", bus: "j1850", role: "bcm" },
-    { request: "244", response: "644", label: "BCM candidate 244", bus: "can", role: "bcm" }
+    { request: "241", response: "641", label: "BCM candidate 241 (GMLAN)", bus: "can", role: "bcm", verifiedFor2008Sierra: false },
+    { request: "6C40F1", response: null, label: "BCM J1850 6C40F1", bus: "j1850", role: "bcm", verifiedFor2008Sierra: false }
   ]);
+
+  // TCM candidates for GMT900 — probe/read-only detection only. Do not treat as
+  // confirmed 2008 Sierra addresses until the module replies on this truck.
+  var GM_TCM_NODES = Object.freeze([
+    { request: "7E2", response: "7EA", label: "TCM candidate CAN 7E2 (2010 GMT900 capture)", bus: "can", role: "tcm", verifiedFor2008Sierra: false },
+    { request: "7E1", response: "7E9", label: "TCM candidate CAN 7E1", bus: "can", role: "tcm", verifiedFor2008Sierra: false },
+    { request: "6C18F1", response: null, label: "TCM candidate J1850 6C18F1", bus: "j1850", role: "tcm", verifiedFor2008Sierra: false }
+  ]);
+
+  // Restore functional addressing between physical module probes so a prior
+  // ATSH/ATCRA cannot leak ECM replies into ABS/BCM attribution.
+  var RESTORE_BETWEEN_NODES = Object.freeze(["ATFCSM0", "ATAR", "ATSH7DF"]);
 
   // GM Mode $AE device-control frame that enables CASE / CKP variation learn on
   // many VPW PCMs (pre-GMLAN and residual Class-2). Keep alive ~every 2s while
@@ -124,11 +142,12 @@
 
   // FIXD path goes beyond the FIXD app: J1850 VPW first, then pinned CAN.
   var FIXD_EBCM_PROTOCOLS = Object.freeze([
-    { command: "ATTP2", label: "try J1850 VPW (SAE J1850)", bus: "j1850" },
-    { command: "ATSP2", label: "force J1850 VPW", bus: "j1850" },
+    // CAN first: the 2008 Sierra DLC has no J1850 pin 2 (GM service information).
     { command: "ATSP6", label: "CAN 11-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
     { command: "ATSP7", label: "CAN 29-bit / 500 kbaud (ISO 15765-4)", bus: "can" },
-    { command: "ATSP0", label: "adapter auto protocol", bus: "can" }
+    { command: "ATSP0", label: "adapter auto protocol", bus: "can" },
+    { command: "ATTP2", label: "try J1850 VPW (SAE J1850)", bus: "j1850" },
+    { command: "ATSP2", label: "force J1850 VPW", bus: "j1850" }
   ]);
 
   // Chassis-capable adapters (OBDLink STN, Vgate iCar, generic ELM that honors
@@ -258,12 +277,166 @@
     return out;
   }
 
+  function discoveryNodesForRole(role) {
+    var r = String(role || "").toLowerCase();
+    if (r === "ecm") return GM_ECM_NODES;
+    if (r === "tcm") return GM_TCM_NODES;
+    if (r === "bcm") return GM_BCM_NODES;
+    if (r === "ebcm" || r === "abs") return SIERRA_ABS_PROBE_NODES;
+    return [];
+  }
+
+  function discoveryProtocolsForRole(role, profile) {
+    var r = String(role || "").toLowerCase();
+    if (r === "ebcm" || r === "abs") return ebcmProtocolsFor(profile);
+    if (r === "ecm") {
+      return Object.freeze([
+        { command: "ATSP6", label: "CAN 11-bit / 500 kbaud", bus: "can" },
+        { command: "ATSP7", label: "CAN 29-bit / 500 kbaud", bus: "can" },
+        { command: "ATSP2", label: "J1850 VPW", bus: "j1850" },
+        { command: "ATSP0", label: "adapter auto protocol", bus: "can" }
+      ]);
+    }
+    if (r === "tcm" || r === "bcm") {
+      // CAN first: GMT900 TCM/BCM are on high-speed GMLAN; no J1850 pin on the 2008 DLC.
+      return Object.freeze([
+        { command: "ATSP6", label: "CAN 11-bit / 500 kbaud", bus: "can" },
+        { command: "ATSP7", label: "CAN 29-bit / 500 kbaud", bus: "can" },
+        { command: "ATSP0", label: "adapter auto protocol", bus: "can" },
+        { command: "ATSP2", label: "J1850 VPW", bus: "j1850" }
+      ]);
+    }
+    return Object.freeze([{ command: "ATSP0", label: "adapter auto protocol", bus: "can" }]);
+  }
+
   function isBcmNode(node) {
     if (!node) return false;
     if (node.role === "bcm") return true;
     var key = String(node.request || "").toUpperCase();
     var label = String(node.label || "").toUpperCase();
-    return key === "6C40F1" || key === "244" || /\bBCM\b/.test(label);
+    return key === "6C40F1" || key === "241" || /\bBCM\b/.test(label);
+  }
+
+  function isTcmNode(node) {
+    if (!node) return false;
+    if (node.role === "tcm") return true;
+    var key = String(node.request || "").toUpperCase();
+    var label = String(node.label || "").toUpperCase();
+    return key === "7E2" || key === "7E1" || key === "6C18F1" || /\bTCM\b|\bTRANS/.test(label);
+  }
+
+  function isEbcmNode(node) {
+    if (!node) return false;
+    if (node.role === "ebcm") return true;
+    var key = String(node.request || "").toUpperCase();
+    var label = String(node.label || "").toUpperCase();
+    return (
+      key === "243" ||
+      key === "740" ||
+      key === "7B0" ||
+      key === "6C28F1" ||
+      key === "6C29F1" ||
+      /^18DA28F1$/i.test(key) ||
+      /\bABS\b|\bEBCM\b/.test(label)
+    );
+  }
+
+  function moduleRoleForNode(node) {
+    // An explicit role on the node wins over address heuristics.
+    if (node && /^(ecm|tcm|bcm|ebcm)$/.test(String(node.role || ""))) return node.role;
+    if (isEcmNode(node)) return "ecm";
+    if (isTcmNode(node)) return "tcm";
+    if (isBcmNode(node)) return "bcm";
+    if (isEbcmNode(node)) return "ebcm";
+    return (node && node.role) || "module";
+  }
+
+  function restoreHeadersBetweenNodes() {
+    return RESTORE_BETWEEN_NODES.slice();
+  }
+
+  /**
+   * Communication phases — Bluetooth connect / ELM OK is never vehicle success.
+   */
+  function classifyCommPhase(context) {
+    var ctx = context || {};
+    var reply = String(ctx.reply || "").toUpperCase();
+    var compact = reply.replace(/[^0-9A-F]/g, "");
+    if (ctx.adapterConnected && !ctx.commandSent) {
+      return Object.freeze({
+        phase: "ADAPTER_CONNECTED",
+        success: false,
+        summary: "Adapter Bluetooth/session connected — not vehicle-module communication."
+      });
+    }
+    if (ctx.commandSent && (ctx.reply == null || !String(ctx.reply).trim())) {
+      return Object.freeze({
+        phase: "COMM_TIMEOUT",
+        success: false,
+        summary: "Command transmitted; no reply before timeout."
+      });
+    }
+    if (/\bUNABLE TO CONNECT\b|\bBUS INIT\b|\bCAN ERROR\b|\bSTOPPED\b/.test(reply)) {
+      return Object.freeze({
+        phase: "VEHICLE_COMM_FAILURE",
+        success: false,
+        summary: "Bus/init failure — not a module diagnostic success."
+      });
+    }
+    if (/\bNO DATA\b/.test(reply) || reply.trim() === "?") {
+      return Object.freeze({
+        phase: "UNSUPPORTED_OR_NO_DATA",
+        success: false,
+        summary: "Unsupported request or no data from target module."
+      });
+    }
+    if (/7F/.test(compact)) {
+      return Object.freeze({
+        phase: "NEGATIVE_MODULE_RESPONSE",
+        success: false,
+        summary: "Negative response from module (7F…) — not success."
+      });
+    }
+    if (ctx.expectClear && /54|44/.test(compact)) {
+      return Object.freeze({
+        phase: "TARGET_MODULE_RESPONDED_CLEAR_ACCEPT",
+        success: true,
+        summary: "Target module clear-accept observed."
+      });
+    }
+    if (ctx.codes && ctx.codes.length) {
+      return Object.freeze({
+        phase: "DIAGNOSTIC_CODES_RETRIEVED",
+        success: true,
+        summary: "Diagnostic codes retrieved from attributed module reply."
+      });
+    }
+    if (ctx.moduleResponded && ctx.codes && ctx.codes.length === 0) {
+      return Object.freeze({
+        phase: "NO_DIAGNOSTIC_CODES_PRESENT",
+        success: true,
+        summary: "Module responded with an empty DTC list (not a fabricated clear)."
+      });
+    }
+    if (ctx.moduleResponded) {
+      return Object.freeze({
+        phase: "TARGET_MODULE_RESPONDED",
+        success: true,
+        summary: "Target module responded — inspect payload before claiming codes/clear."
+      });
+    }
+    if (/\bOK\b/.test(reply) && !/[0-9A-F]{2}/.test(compact.replace(/OK/g, ""))) {
+      return Object.freeze({
+        phase: "COMMAND_TRANSMITTED",
+        success: false,
+        summary: "Adapter acknowledged AT/command (OK) — not ECU diagnostic success."
+      });
+    }
+    return Object.freeze({
+      phase: "UNVERIFIED_RESULT",
+      success: false,
+      summary: "Unverified result — do not report vehicle success."
+    });
   }
 
   function isEcmNode(node) {
@@ -383,6 +556,315 @@
     return "No ABS answer under J1850 VPW + CAN EBCM protocols.";
   }
 
+  /**
+   * Classify chassis diagnostic outcomes so UI/logs never treat adapter silence
+   * or active faults as a successful vehicle reset.
+   * Classes: CLEAR_ACCEPT_VERIFIED | ACTIVE_VEHICLE_FAULT | CLEAR_NOT_ACCEPTED |
+   * ADAPTER_LIMITATION | VEHICLE_COMM_FAILURE | INCONCLUSIVE
+   */
+  function classifyDiagnosticFailure(context) {
+    var ctx = context || {};
+    var profile = ctx.profile || {};
+    var profileId = String(profile.id || "generic");
+    var replies = (ctx.replies || []).map(function (r) {
+      return String(r || "").toUpperCase();
+    });
+    var joined = replies.join("\n");
+    var accepted = ctx.clearAccepted === true;
+    var blockers =
+      typeof blockingChassisCodes === "function"
+        ? blockingChassisCodes(ctx.chassisCodesAfter || [])
+        : (ctx.chassisCodesAfter || []).filter(function (c) {
+            return /^C|^U0121$/i.test(String(c || ""));
+          });
+    var hasNoData = /\bNO DATA\b/.test(joined);
+    var hasBusFail = /\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\bSTOPPED\b/.test(joined);
+    var hasQuestion = /(^|\n)\s*\?\s*($|\n)/.test(joined) || /(^|\n)\s*\?\s*$/.test(joined);
+    var emptyAll = !joined.replace(/\s+/g, "");
+
+    if (accepted && blockers.length) {
+      return Object.freeze({
+        classId: "ACTIVE_VEHICLE_FAULT",
+        success: false,
+        falseSuccessForbidden: true,
+        summary:
+          "EBCM returned clear-accept (54), but blocking chassis codes remain (" +
+          blockers.join(", ") +
+          "). This is a vehicle fault condition — not an adapter miss and not a clean reset success.",
+        ownerAction:
+          "Repair the active chassis fault (often wheel-speed harness / tone ring / connector / U0121 link), then Probe ABS and reset again. Do not treat lamps as cleared."
+      });
+    }
+
+    if (accepted) {
+      return Object.freeze({
+        classId: "CLEAR_ACCEPT_VERIFIED",
+        success: true,
+        falseSuccessForbidden: true,
+        summary:
+          "EBCM clear-accept (54) verified. This is clear success only — not a lamp-off claim. Finish key-off → door → 60s → drive >10 mph.",
+        ownerAction:
+          "Complete the EBCM lamp self-test. If lamps return with codes, classify as ACTIVE_VEHICLE_FAULT after Probe ABS."
+      });
+    }
+
+    if (blockers.length && (hasNoData || emptyAll || hasQuestion)) {
+      return Object.freeze({
+        classId: "ACTIVE_VEHICLE_FAULT",
+        success: false,
+        falseSuccessForbidden: true,
+        summary:
+          "Chassis codes are present (" +
+          blockers.join(", ") +
+          ") and no clear-accept was recorded. Treat remaining lamps as active vehicle faults until Probe/Clear proves otherwise.",
+        ownerAction:
+          "Fix active C/U chassis codes first. Adapter reach is secondary until codes are understood."
+      });
+    }
+
+    if (hasBusFail || (emptyAll && ctx.attemptedClear)) {
+      return Object.freeze({
+        classId: "VEHICLE_COMM_FAILURE",
+        success: false,
+        falseSuccessForbidden: true,
+        summary:
+          "Bus/init/connect failure or empty replies during chassis clear — vehicle communication did not complete. Not a successful reset.",
+        ownerAction:
+          "Check DLC power/ground, key ON, battery voltage, and that another tool is not holding the bus (including Maestro OBD2 Always Enabled if installed)."
+      });
+    }
+
+    if (hasNoData || hasQuestion) {
+      var fixd = profileId === "fixd" || profileId === "generic";
+      return Object.freeze({
+        classId: fixd ? "ADAPTER_LIMITATION" : "VEHICLE_COMM_FAILURE",
+        success: false,
+        falseSuccessForbidden: true,
+        summary: fixd
+          ? "NO DATA / ? on EBCM clear with a FIXD/generic adapter — likely adapter reach limitation (PARTIAL EBCM), not proof the truck accepted a reset."
+          : "NO DATA / ? on EBCM clear with a chassis-class adapter — treat as vehicle/module communication miss until a second pass confirms.",
+        ownerAction: fixd
+          ? "Open Adapter reach: runtime reconfigure (already tried), FIXD capture-teach, or switch to OBDLink/Vgate/STN. Never report success without 54."
+          : "Retry Probe ABS / Clear with battery charged. If still silent, inspect EBCM power/grounds and bus integrity."
+      });
+    }
+
+    return Object.freeze({
+      classId: "INCONCLUSIVE",
+      success: false,
+      falseSuccessForbidden: true,
+      summary:
+        "Chassis outcome inconclusive — no clear-accept (54). Reporting FAILURE (not success).",
+      ownerAction: "Export the diagnostic report and retry Probe ABS before any further clear."
+    });
+  }
+
+  function assertNoFalseSuccess(classification) {
+    var c = classification || classifyDiagnosticFailure({});
+    if (c.success === true && c.classId !== "CLEAR_ACCEPT_VERIFIED") {
+      return Object.freeze({
+        classId: "INCONCLUSIVE",
+        success: false,
+        falseSuccessForbidden: true,
+        summary: "Blocked false success — only CLEAR_ACCEPT_VERIFIED may report ok=true.",
+        ownerAction: c.ownerAction || "Re-run Probe ABS / Clear and require accept 54."
+      });
+    }
+    if (c.success !== true) {
+      return Object.freeze(Object.assign({}, c, { success: false, falseSuccessForbidden: true }));
+    }
+    return c;
+  }
+
+  // Chassis aid families share EBCM memory. Success requires clear-accept (54),
+  // not Mode 04 emissions clear. Lamps still need the power-down self-test.
+  var CHASSIS_RESET_KINDS = Object.freeze(["abs", "traction", "stabilitrak"]);
+
+  function chassisResetLabel(kind) {
+    if (kind === "traction") return "Traction control reset";
+    if (kind === "stabilitrak") return "StabiliTrak reset";
+    return "ABS reset";
+  }
+
+  function chassisResetExplain(kind) {
+    var shared =
+      "On the 2008 Sierra, ABS, Traction Control, and StabiliTrak lamps are EBCM-driven. " +
+      "Clear must hit EBCM over J1850 (6C28/29 F1) or CAN (243/UDS) and return service-14 accept (54). " +
+      "Generic Mode 04 engine-code clear does not reset these aids.";
+    if (kind === "traction") {
+      return (
+        shared +
+        " Intentional Traction Off (dash button) is separate from a stuck Traction Control Off lamp after a fault — the stuck lamp needs EBCM clear-accept plus the key-off / door / 60s / >10 mph self-test."
+      );
+    }
+    if (kind === "stabilitrak") {
+      return (
+        shared +
+        " Service Stabilitrak / Stabilitrak Off after ABS faults needs the same EBCM clear + lamp self-test. DUMMY DIAGNOSTICS does not send an unverified Mode AE force-enable."
+      );
+    }
+    return (
+      shared +
+      " Wheel-speed / pump / yaw codes that remain after clear will turn the lamps back on — fix the fault, then clear again."
+    );
+  }
+
+  function chassisResetFailureActions(kind, context) {
+    var ctx = context || {};
+    var actions = [
+      "Confirm the log shows clear-accept (54) on an EBCM node. NO DATA / ? means the clear did not succeed — do not treat lamps as reset.",
+      "Probe ABS / EBCM and note every C-code / U0121. Active wheel-speed, pump, yaw, or lost-communication faults prevent a lasting lamp reset.",
+      "Charge the battery above ~12.4 V key-off. Weak batteries drop EBCM and fake chassis codes.",
+      "Key OFF, remove key, open/close driver door, wait a full 60 seconds, then drive above ~10 mph to finish the EBCM self-test (GM PI for lights-on / no-DTC after clear).",
+      "If only red BRAKE stays on, check fluid level and parking-brake release — that is not an ABS clear miss.",
+      "TPMS is separate — use TPMS relearn, not ABS clear."
+    ];
+    if (ctx.noAccept) {
+      actions.unshift(
+        "This adapter got no EBCM accept. Retry Probe ABS / Clear. FIXD cannot be reflashed — open Adapter reach for: (1) runtime AT reconfigure (already tried), (2) teach FIXD ABS dialect from an official-app capture, (3) switch to OBDLink / Vgate / STN."
+      );
+    }
+    if (ctx.activeChassis && ctx.activeChassis.length) {
+      actions.unshift(
+        "Active chassis codes still present: " +
+          ctx.activeChassis.join(", ") +
+          ". Repair those first (often wheel-speed harness / tone ring / wet EBCM connector), then reset again."
+      );
+    }
+    if (kind === "traction" || kind === "stabilitrak") {
+      actions.push(
+        "If you only meant to cancel intentional Traction Off, press the dash Stabilitrak / Traction button once — do not keep clearing EBCM for that case."
+      );
+    }
+    return Object.freeze(actions);
+  }
+
+  // Honest sensor capability: do not invent manufacturer wheel-speed PIDs.
+  function chassisSensorCapability(profile) {
+    return Object.freeze({
+      vehicleSpeedPid010D: true,
+      individualWheelSpeedPids: false,
+      steeringAngleSensorLive: false,
+      steeringAngleCalibrationWrite: false,
+      notes: Object.freeze([
+        "Mode 01 PID 0D reports vehicle speed when the PCM answers — not per-corner wheel speed.",
+        "Per-corner wheel-speed and steering-angle live data need OEM EBCM/SAS PIDs. Not verified on FIXD / generic ELM for this truck — marked unsupported, not fabricated.",
+        "Steering angle sensor centering on GMT900 is a Tech2/OEM procedure after alignment or SAS replacement. DUMMY DIAGNOSTICS will not send unverified SAS calibrate writes.",
+        profile && profile.id === "fixd"
+          ? "FIXD: ABS/EBCM clear path is ATDD J1850+CAN beyond the FIXD app; TPMS program and SAS cal remain unsupported."
+          : "Use chassis-capable adapters for best EBCM reach; still no fabricated SAS/TPMS program claims."
+      ])
+    });
+  }
+
+  function scannerCapabilityMatrix(profile) {
+    var id = (profile && profile.id) || "generic";
+    return Object.freeze({
+      profileId: id,
+      emissionsReadClear: true,
+      ebcmProbeClear: true,
+      ebcmClaim:
+        id === "fixd"
+          ? "PARTIAL — ATDD J1850+CAN beyond FIXD app; field accept not guaranteed on every truck"
+          : id === "chassis"
+            ? "BEST EFFORT — STN/OBDLink-class preferred for chassis"
+            : "BEST EFFORT — generic ELM; verify 54 accept before trusting a reset",
+      tpmsRelearnGuide: true,
+      tpmsSensorProgramming: false,
+      steeringAngleCalibration: false,
+      firmwareReflash: false,
+      unsupported: Object.freeze([
+        "FIXD / app-locked dongle firmware reflash (no public bootloader)",
+        "TPMS new-sensor ID programming over ELM327/FIXD",
+        "Steering angle sensor calibration write (OEM tool)",
+        "Invented per-wheel speed PIDs without OEM documentation",
+        "Unverified Mode AE Stabilitrak force-enable"
+      ])
+    });
+  }
+
+  /**
+   * Honest paths to improve EBCM reach. "Reprogram the adapter" is not available
+   * for FIXD; STN firmware updates apply only to OBDLink-class hardware.
+   */
+  function adapterReachPaths(profile) {
+    var id = (profile && profile.id) || "generic";
+    return Object.freeze({
+      title: "Make the adapter reach ABS / EBCM",
+      summary:
+        id === "fixd"
+          ? "FIXD cannot be user-reflashed. DUMMY DIAGNOSTICS already reconfigures it with ELM AT + J1850/CAN EBCM headers beyond the FIXD app. If EBCM still returns NO DATA, teach the app the official FIXD ABS dialect from a capture, or use a chassis-capable adapter."
+          : id === "chassis"
+            ? "This looks like an OBDLink / Vgate / STN-class adapter. Keep manufacturer firmware current with the vendor updater (STN bootloader). DUMMY DIAGNOSTICS reconfigures protocol at runtime — it does not flash firmware."
+            : "Generic ELM clones vary. DUMMY DIAGNOSTICS reconfigures protocol at runtime. Firmware reflash is vendor-specific and often unavailable on clones.",
+      paths: Object.freeze([
+        Object.freeze({
+          id: "runtime-reconfig",
+          available: true,
+          label: "Runtime reconfigure (already in Reset / Probe / Clear)",
+          detail:
+            "AT protocol force (ATSP2/6/7), headers (ATSH / ATCRA), J1850 6C28/29 F1 and CAN 243 (EBCM) / 241 (BCM). This is configuration, not a firmware rewrite."
+        }),
+        Object.freeze({
+          id: "fixd-capture-teach",
+          available: id === "fixd" || id === "generic",
+          label: "Teach FIXD proprietary ABS dialect from a capture",
+          detail:
+            "Record the official FIXD app clearing ABS on this Sierra (nRF Connect / HCI snoop). Drop the export in atdd/fixd-capture/inbox/ and run analyze-capture.mjs. When absWrites are decoded, DUMMY DIAGNOSTICS can replay that dialect — still not a dongle firmware flash."
+        }),
+        Object.freeze({
+          id: "chassis-adapter",
+          available: true,
+          label: "Use a chassis-capable adapter (OBDLink MX+/CX, Vgate/STN)",
+          detail:
+            "Best EBCM reach on GMT900 without OEM tools. Prefer this when FIXD keeps returning NO DATA after clear-accept is required."
+        }),
+        Object.freeze({
+          id: "stn-firmware",
+          available: id === "chassis",
+          label: "Vendor STN firmware update (OBDLink only)",
+          detail:
+            "OBD Solutions STN Firmware Updater can update OBDLink devices. It will not reflash FIXD or most ELM clones. Do this on a computer with the vendor tool — not inside DUMMY DIAGNOSTICS."
+        }),
+        Object.freeze({
+          id: "fixd-firmware-reflash",
+          available: false,
+          label: "Reflash FIXD firmware",
+          detail:
+            "Not supported. FIXD is an app-locked dongle without a public bootloader or licensed flash image for third-party tools."
+        })
+      ])
+    });
+  }
+
+  function blockingChassisCodes(codes) {
+    var list = (codes || []).map(function (c) {
+      return String(c || "").toUpperCase();
+    });
+    var blockers = [
+      "C0035",
+      "C0040",
+      "C0045",
+      "C0050",
+      "C0031",
+      "C0034",
+      "C0110",
+      "C0121",
+      "C0131",
+      "C0161",
+      "C0186",
+      "C0196",
+      "C0200",
+      "C0201",
+      "C0245",
+      "C0265",
+      "U0121"
+    ];
+    return blockers.filter(function (code) {
+      return list.indexOf(code) !== -1;
+    });
+  }
+
   // ABS/chassis candidates first so a slow FIXD-class adapter still reaches them
   // before a long silent powertrain/29-bit sweep.
   function allProbeNodes() {
@@ -414,6 +896,12 @@
   var MODULE_READS_SAFE = Object.freeze([
     { command: "03", timeoutMs: 2500, label: "stored codes" },
     { command: "07", timeoutMs: 2500, label: "pending codes" }
+  ]);
+  var MODULE_DISCOVERY_READS = Object.freeze([
+    { command: "03", timeoutMs: 2500, label: "stored codes" },
+    { command: "07", timeoutMs: 2500, label: "pending codes" },
+    { command: "0A", timeoutMs: 2500, label: "permanent codes" },
+    { command: "090A", timeoutMs: 2500, label: "module name" }
   ]);
 
   var RESTORE_HEADER = Object.freeze(["ATFCSM0", "ATAR", "ATSH7DF"]);
@@ -466,14 +954,15 @@
         continue;
       }
       var upper = line.toUpperCase();
-      // CAN 11/29-bit headers, or GM J1850 3-byte headers (6C F1 29 …).
+      // CAN 11/29-bit headers, or GM J1850 3-byte headers (must start 6C …).
+      // Do NOT treat Mode 03 lines like "43 01 33 00 00" as J1850 headers.
       var header =
         upper.match(/^([0-9A-F]{3}|[0-9A-F]{8})\s+([0-9A-F ]+)$/) ||
-        upper.match(/^([0-9A-F]{2})\s+([0-9A-F]{2})\s+([0-9A-F]{2})\s+([0-9A-F ]+)$/);
+        upper.match(/^(6C)\s+([0-9A-F]{2})\s+([0-9A-F]{2})\s+([0-9A-F ]+)$/);
       var ecu = null;
       var hex = upper;
       if (header) {
-        if (header.length === 5) {
+        if (header[1] === "6C") {
           ecu = header[1] + header[2] + header[3];
           hex = header[4];
         } else {
@@ -779,11 +1268,133 @@
     var compact = text.replace(/[^0-9A-F]/g, "");
     // Negative response to service 14 / Mode 04 is never a clear accept.
     if (/7F14|7F04/.test(compact)) return false;
-    // 44 = Mode 04 positive; 54 = service 14 positive (CAN ISO-TP or J1850 6CF1xx54).
-    if (/44|54/.test(compact)) return true;
-    // Some ELM firmwares only echo OK when the ECU accepted the clear.
-    if (/\bOK\b/.test(text) && !/7F/.test(compact)) return true;
-    return false;
+    // 44 = Mode 04 / GMLAN $04 positive; 54 = service 14 positive.
+    // Bare adapter "OK" is COMMAND_TRANSMITTED only — never treat as ECU clear success.
+    // The positive byte must be the SERVICE byte of a reply frame. A substring
+    // match let a 644 header, "05 45" data, or any other byte pair count as success.
+    return clearAcceptFrames(text).length > 0;
+  }
+
+  /**
+   * Positive response to GM mode $AE (device control) is $EE in the service
+   * byte. Adapter OK, an echoed "AE…" command, or a 6C header are NOT accepts.
+   */
+  function deviceControlAccepted(reply) {
+    var ok = false;
+    String(reply || "")
+      .toUpperCase()
+      .replace(/>/g, "\n")
+      .split(/[\r\n]+/)
+      .forEach(function (line) {
+        var l = line.trim();
+        if (!l || /^AT/.test(l) || !/^[0-9A-F ]+$/.test(l)) return;
+        var tokens = l.indexOf(" ") >= 0 ? l.split(/\s+/) : (l.match(/.{1,2}/g) || []);
+        if (tokens[0] === "6C" && tokens.length >= 4) tokens = tokens.slice(3);
+        else if (/^[0-9A-F]{3}$/.test(tokens[0])) tokens = tokens.slice(1);
+        var bytes = tokens.map(function (t) { return parseInt(t, 16); });
+        if (bytes.length >= 2 && bytes[0] > 0 && bytes[0] <= 0x07 && bytes[0] <= bytes.length - 1) bytes = bytes.slice(1);
+        if (bytes[0] === 0xee) ok = true;
+      });
+    return ok;
+  }
+
+  /** Frames whose service byte is 44/54 (after any CAN ID, J1850 header or ISO-TP PCI). */
+  function clearAcceptFrames(reply, expectedResponseId) {
+    var want = expectedResponseId ? String(expectedResponseId).toUpperCase() : null;
+    var hits = [];
+    String(reply || "")
+      .toUpperCase()
+      .replace(/>/g, "\n")
+      .split(/[\r\n]+/)
+      .forEach(function (line) {
+        var l = line.trim();
+        if (!l || /^AT/.test(l) || !/^[0-9A-F ]+$/.test(l)) return;
+        var tokens = l.indexOf(" ") >= 0 ? l.split(/\s+/) : (l.match(/.{1,2}/g) || []);
+        var id = null;
+        if (/^6C$/.test(tokens[0]) && tokens.length >= 4) {
+          id = tokens.slice(0, 3).join("");
+          tokens = tokens.slice(3);
+        } else if (l.indexOf(" ") >= 0 && /^[0-9A-F]{3}$|^[0-9A-F]{8}$/.test(tokens[0])) {
+          id = tokens[0];
+          tokens = tokens.slice(1);
+        } else if (l.indexOf(" ") < 0 && (l.length === 5 || l.length === 7) && /^[0-9A-F]{3}/.test(l)) {
+          id = l.slice(0, 3);
+          tokens = l.slice(3).match(/.{1,2}/g) || [];
+        }
+        var bytes = tokens.map(function (t) { return parseInt(t, 16); });
+        if (bytes.length >= 2 && bytes[0] > 0 && bytes[0] <= 0x07 && bytes[0] <= bytes.length - 1) bytes = bytes.slice(1);
+        if (bytes[0] !== 0x44 && bytes[0] !== 0x54) return;
+        if (want && id !== want) return;
+        hits.push({ id: id, service: bytes[0] });
+      });
+    return hits;
+  }
+
+  /**
+   * Parse Mode 03/07/0A style DTC payloads. 00 00 pairs are end-of-list / padding
+   * and must not become P0000. Multiple ECU frames may appear in one ELM blob.
+   */
+  function parseMode03StyleCodes(raw) {
+    var messages = parseElmReply(raw);
+    var codes = [];
+    var endOfListSeen = false;
+    function pushPair(a, b) {
+      if (a === 0 && b === 0) {
+        endOfListSeen = true;
+        return false;
+      }
+      var code = decodeDtcPair(a, b);
+      if (code && codes.indexOf(code) === -1) codes.push(code);
+      return true;
+    }
+    if (!messages.length) {
+      // Fallback for ATH0 single-line 43 XX …
+      var text = String(raw || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+      var idx = text.indexOf("43");
+      if (idx < 0) idx = text.indexOf("47");
+      if (idx < 0) idx = text.indexOf("4A");
+      if (idx >= 0) {
+        var payload = text.slice(idx + 2);
+        for (var i = 0; i + 3 < payload.length; i += 4) {
+          var hi = parseInt(payload.slice(i, i + 2), 16);
+          var lo = parseInt(payload.slice(i + 2, i + 4), 16);
+          if (!pushPair(hi, lo)) break;
+        }
+      }
+    } else {
+      messages.forEach(function (message) {
+        if (message.kind !== "data") return;
+        var bytes = message.bytes || [];
+        var start = 0;
+        if (bytes[0] === 0x43 || bytes[0] === 0x47 || bytes[0] === 0x4a) start = 1;
+        for (var j = start; j + 1 < bytes.length; j += 2) {
+          if (!pushPair(bytes[j], bytes[j + 1])) break;
+        }
+      });
+    }
+    return Object.freeze({ codes: Object.freeze(codes.slice()), endOfListSeen: endOfListSeen });
+  }
+
+  function attributeReplyToModule(node, reply) {
+    var role = moduleRoleForNode(node);
+    var phase = classifyCommPhase({
+      adapterConnected: true,
+      commandSent: true,
+      reply: reply,
+      moduleResponded: !!(reply && String(reply).trim() && !/^\s*(NO DATA|\?)\s*$/i.test(String(reply)))
+    });
+    return Object.freeze({
+      role: role,
+      requestId: node && node.request,
+      responseId: node && node.response,
+      label: (node && node.label) || (node && node.request) || "?",
+      verifiedFor2008Sierra: !!(node && node.verifiedFor2008Sierra),
+      phase: phase.phase,
+      phaseSuccess: phase.success,
+      raw: String(reply || ""),
+      // Never relabel an ECM/TCM/BCM frame as EBCM because a prior header stuck.
+      attributionLockedToRole: true
+    });
   }
 
   function replyLooksLikeAbs(raw) {
@@ -812,9 +1423,13 @@
       seen[key] = true;
       out.push(node);
     }
-    GM_J1850_NODES.forEach(add);
-    SIERRA_ABS_PROBE_NODES.forEach(add);
-    GM_CANDIDATE_NODES.forEach(add);
+    // ABS candidates only: BCM / other-role entries must never become ABS targets.
+    function absRole(node) {
+      return !node.role || node.role === "ebcm";
+    }
+    GM_J1850_NODES.filter(absRole).forEach(add);
+    SIERRA_ABS_PROBE_NODES.filter(absRole).forEach(add);
+    GM_CANDIDATE_NODES.filter(absRole).forEach(add);
     EXTRA_NODES.filter(function (node) {
       return node.request === "740" || node.request === "7B0" || /^18DA[1234]0F1$/i.test(node.request) || /^18DA28F1$/i.test(node.request);
     }).forEach(add);
@@ -869,6 +1484,8 @@
     allAbsClearTargets: allAbsClearTargets,
     allBcmClearTargets: allBcmClearTargets,
     allEcmClearTargets: allEcmClearTargets,
+    discoveryNodesForRole: discoveryNodesForRole,
+    discoveryProtocolsForRole: discoveryProtocolsForRole,
     isBcmNode: isBcmNode,
     isEcmNode: isEcmNode,
     caseLearnProtocols: caseLearnProtocols,
@@ -881,15 +1498,30 @@
     dicDashClearHint: dicDashClearHint,
     postCamCrankRelearnHint: postCamCrankRelearnHint,
     absNoAnswerMessage: absNoAnswerMessage,
+    classifyDiagnosticFailure: classifyDiagnosticFailure,
+    assertNoFalseSuccess: assertNoFalseSuccess,
+    classifyCommPhase: classifyCommPhase,
+    CHASSIS_RESET_KINDS: CHASSIS_RESET_KINDS,
+    chassisResetLabel: chassisResetLabel,
+    chassisResetExplain: chassisResetExplain,
+    chassisResetFailureActions: chassisResetFailureActions,
+    chassisSensorCapability: chassisSensorCapability,
+    scannerCapabilityMatrix: scannerCapabilityMatrix,
+    adapterReachPaths: adapterReachPaths,
+    blockingChassisCodes: blockingChassisCodes,
     MODULE_READS: MODULE_READS,
     MODULE_READS_SAFE: MODULE_READS_SAFE,
+    MODULE_DISCOVERY_READS: MODULE_DISCOVERY_READS,
     RESTORE_HEADER: RESTORE_HEADER,
+    RESTORE_BETWEEN_NODES: RESTORE_BETWEEN_NODES,
+    restoreHeadersBetweenNodes: restoreHeadersBetweenNodes,
     CLEAR_EMISSIONS: CLEAR_EMISSIONS,
     CLEAR_MODULE: CLEAR_MODULE,
     EXTENDED_SESSION: EXTENDED_SESSION,
     DEFAULT_SESSION: DEFAULT_SESSION,
     decodeDtcPair: decodeDtcPair,
     parseElmReply: parseElmReply,
+    parseMode03StyleCodes: parseMode03StyleCodes,
     interpretPayload: interpretPayload,
     buildReport: buildReport,
     formatDistance: formatDistance,
@@ -902,6 +1534,13 @@
     chassisAbsCandidates: chassisAbsCandidates,
     needsExtendedSession: needsExtendedSession,
     replyHasVehicleData: replyHasVehicleData,
-    allProbeNodes: allProbeNodes
+    allProbeNodes: allProbeNodes,
+    GM_TCM_NODES: GM_TCM_NODES,
+    isTcmNode: isTcmNode,
+    isEbcmNode: isEbcmNode,
+    clearAcceptFrames: clearAcceptFrames,
+    deviceControlAccepted: deviceControlAccepted,
+    moduleRoleForNode: moduleRoleForNode,
+    attributeReplyToModule: attributeReplyToModule
   };
 })(typeof window !== "undefined" ? window : globalThis);

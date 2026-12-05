@@ -1,8 +1,8 @@
 name: atdd-ios-testflight
 
 on:
-  # Push one-shot removed after friendly-UI field upload run 47197353736 (build 57 VALID).
-  # Further docs pushes must not re-upload. Re-enable only for an intentional upload.
+  # Push one-shot removed after Probe-only build 58 upload run 47447731978 started.
+  # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
   workflow_dispatch:
     inputs:
       upload:

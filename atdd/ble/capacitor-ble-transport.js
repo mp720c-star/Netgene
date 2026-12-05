@@ -185,7 +185,27 @@ export function createCapacitorBleTransport() {
       const ble = plugin();
       deviceId = id || deviceId;
       if (!deviceId) throw new Error("No device selected — tap Connect Scanner first.");
-      await ble.connect({ deviceId });
+      let recovering = false;
+      const handle = await ble.addListener("disconnected|" + deviceId, async () => {
+        connected = false;
+        if (recovering) return;
+        recovering = true;
+        try {
+          await ble.connect({ deviceId, timeout: 15000 });
+          connected = true;
+          recovering = false;
+          return;
+        } catch (_err) {
+          recovering = false;
+        }
+      });
+      notifyHandles.push(handle);
+      try {
+        await ble.connect({ deviceId, timeout: 20000, options: { enableAutoReconnect: true } });
+      } catch (_err) {
+        await ble.connect({ deviceId, timeout: 20000 });
+      }
+      connected = true;
       const found = await discover(ble);
       lastServices = found.inspected || [];
       this._lastServices = lastServices;

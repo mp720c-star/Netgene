@@ -137,6 +137,28 @@ assert.match(scannerText, /PRIMARY_VEHICLE|Sierra/);
 assert.match(scannerText, /prepareAdapter\(scanner\)/);
 assert.match(scannerText, /wireScannerUi/);
 assert.doesNotMatch(scannerText, /probeRemainingModules/);
+assert.match(
+  scannerText,
+  /channel === "app-store-candidate" \|\| gates\.channel === "testflight-probe-only"/,
+  "iPhone scanner must fail-closed on probe-only channel",
+);
+assert.match(entry, /src="\.\/data\/release-gates\.js"/);
+assert.ok(fs.existsSync(path.join(root, "data/release-gates.js")), "release-gates.js must ship in Cap public");
+{
+  const gatesCtx = { window: {} };
+  runInNewContext(fs.readFileSync(path.join(root, "data/release-gates.js"), "utf8"), gatesCtx);
+  const gates = gatesCtx.window.ATDD_RELEASE_GATES;
+  assert.ok(gates, "ATDD_RELEASE_GATES must define on window");
+  assert.equal(typeof gates.channel, "string");
+  assert.equal(typeof gates.allow_unverified_vehicle_writes, "boolean");
+  if (gates.channel === "testflight-probe-only" || gates.channel === "app-store-candidate") {
+    assert.equal(
+      gates.allow_unverified_vehicle_writes,
+      false,
+      "probe-only / App Store candidate must keep unverified writes off",
+    );
+  }
+}
 assert.match(entry, /id="btnBtProbeAbs"/);
 assert.match(
   fs.readFileSync(path.join(root, "tools/js/capacitor-ble-transport.js"), "utf8"),

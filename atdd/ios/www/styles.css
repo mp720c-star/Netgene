@@ -256,11 +256,15 @@ video,img,canvas{max-width:100%;border-radius:var(--radius-sm);border:1px solid 
 .status-banner.ok{border-color:var(--ok-border);background:var(--ok-bg);color:var(--ok-text)}
 .status-banner.warn{border-color:var(--warn-border);background:var(--warn-bg);color:var(--warn-text)}
 .status-banner[hidden]{display:none !important}
-#stabilitrakPanel{font-weight:500}
-#stabilitrakPanel ol{margin:10px 0 8px 1.2rem;padding:0;color:var(--accent-soft)}
-#stabilitrakPanel li{margin:0 0 6px;line-height:1.4}
-#stabilitrakPanel .secondary-actions{margin-top:10px;flex-wrap:wrap}
+#stabilitrakPanel,#tpmsPanel,#diagReportPanel,#adapterReachPanel{font-weight:500}
+#stabilitrakPanel ol,#tpmsPanel ol,#adapterReachPanel ol{margin:10px 0 8px 1.2rem;padding:0;color:var(--accent-soft)}
+#stabilitrakPanel li,#tpmsPanel li,#adapterReachPanel li{margin:0 0 6px;line-height:1.4}
+#stabilitrakPanel .secondary-actions,#tpmsPanel .secondary-actions,#adapterReachPanel .secondary-actions{margin-top:10px;flex-wrap:wrap}
 #stabilitrakTimer{margin:8px 0 0;font-variant-numeric:tabular-nums;color:var(--accent-soft);font-weight:700;font-family:var(--font-display)}
+.tpms-map{margin:12px 0;color:var(--accent-soft);max-width:320px}
+.tpms-map svg{width:100%;height:auto;display:block}
+#btnBtTpmsRelearn{font-weight:800;letter-spacing:.01em}
+.diag-report-preview{max-height:220px;margin-top:8px}
 details.collapsible{padding-top:4px}
 details.collapsible > summary{cursor:pointer;list-style:none;color:var(--heading);font-size:var(--h3);padding:8px 0;min-height:var(--tap);display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-family:var(--font-display)}
 details.collapsible > summary::-webkit-details-marker{display:none}

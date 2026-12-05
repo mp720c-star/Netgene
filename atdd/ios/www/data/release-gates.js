@@ -2,15 +2,14 @@
 (function (root) {
   root.ATDD_RELEASE_GATES = {
     marketing_version: "1.2.0",
-    channel: "testflight-field",
-    // Build 52/53 App Store-candidate gates hid Clear ECM/BCM/ABS/DIC + relearn and
-    // made the installed TestFlight build feel broken. Re-enable for field TestFlight.
-    // Flip channel to "app-store-candidate" and set these false only for a true ASC cut.
-    allow_unverified_vehicle_writes: true,
-    allow_mode_04_clear: true,
-    allow_module_clears: true,
-    allow_case_relearn: true,
+    channel: "testflight-probe-only",
+    // Probe-only field candidate after Claude GMLAN module-ID fix: module clears and
+    // CASE relearn stay disabled until the owner confirms module IDs on the 2008 Sierra.
+    allow_unverified_vehicle_writes: false,
+    allow_mode_04_clear: false,
+    allow_module_clears: false,
+    allow_case_relearn: false,
     notes:
-      "TestFlight field build: vehicle writes re-enabled after ASC-candidate gating in builds 52–53. Keep privacy/terms/disclaimer/legal docs. Disable writes again only when Michael explicitly requests an App Store submission candidate.",
+      "Probe-only TestFlight candidate: GMLAN read-only discovery enabled; unverified clears/relearns disabled. Re-enable writes only after owner field confirmation of module response IDs.",
   };
 })(typeof window !== "undefined" ? window : globalThis);

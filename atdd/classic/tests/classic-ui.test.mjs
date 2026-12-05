@@ -71,6 +71,29 @@ assert.match(html, /id="btnBtClearEcm"/);
 assert.match(html, /id="btnBtClearBcm"/);
 assert.match(html, /id="btnBtCamCrankRelearn"/);
 assert.match(html, /id="btnBtStabilitrak"/);
+assert.match(html, /id="btnBtResetAbs"/);
+assert.match(html, /id="btnBtResetTraction"/);
+assert.match(html, /id="btnBtResetStabilitrak"/);
+assert.match(html, /id="btnBtTpmsRelearn"/);
+assert.match(html, /id="btnBtAdapterReach"/);
+assert.match(html, /id="adapterReachPanel"/);
+assert.match(html, /id="tpmsPanel"/);
+assert.match(html, /id="btnBtDiagReport"/);
+assert.match(html, /id="btnBtExportDiagReport"/);
+assert.match(html, /id="btnBtProbeReport"/);
+assert.match(html, /id="btnBtExportProbeReport"/);
+assert.match(html, /src="\.\/data\/release-gates\.js"/);
+assert.match(html, /src="\.\/diagnostic-session\.js"/);
+assert.match(html, /src="\.\/tpms-relearn\.js"/);
+assert.ok(
+  html.indexOf('src="./data/release-gates.js"') < html.indexOf('src="./bluetooth.js"'),
+  "release-gates.js must load before bluetooth.js so ATDD_RELEASE_GATES is defined",
+);
+{
+  const gatesSrc = fs.readFileSync(path.join(classic, "data/release-gates.js"), "utf8");
+  assert.match(gatesSrc, /ATDD_RELEASE_GATES/);
+  assert.match(gatesSrc, /allow_unverified_vehicle_writes/);
+}
 assert.match(html, /id="stabilitrakPanel"/);
 assert.match(html, /id="bluetoothCard"/);
 assert.ok(

@@ -298,13 +298,34 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
       const ble = plugin();
       deviceId = id || deviceId;
       if (!deviceId) throw new Error("No device selected — tap Connect Scanner first.");
-      const handle = await ble.addListener("disconnected|" + deviceId, () => {
+      let recovering = false;
+      const handle = await ble.addListener("disconnected|" + deviceId, async () => {
         connected = false;
-        finish(new Error("Scanner disconnected before the vehicle reply was complete."));
-        onDisconnect?.();
+        if (recovering) return;
+        recovering = true;
+        try {
+          // Connection-state recovery: one automatic reconnect attempt.
+          await ble.connect({ deviceId, timeout: 15000 });
+          connected = true;
+          recovering = false;
+          return;
+        } catch (_) {
+          recovering = false;
+          finish(new Error("Scanner disconnected before the vehicle reply was complete."));
+          onDisconnect?.();
+        }
       });
       notifyHandles.push(handle);
-      await ble.connect({ deviceId, timeout: 20000 });
+      // Prefer CoreBluetooth auto-reconnect when the plugin forwards the option (iOS 17+).
+      try {
+        await ble.connect({
+          deviceId,
+          timeout: 20000,
+          options: { enableAutoReconnect: true }
+        });
+      } catch (_) {
+        await ble.connect({ deviceId, timeout: 20000 });
+      }
       connected = true;
       const found = await discover(ble);
       lastServices = found.inspected || [];

@@ -77,6 +77,10 @@ for (const blocked of [
   assert.throws(() => assertAllowedObdCommand(blocked), /Blocked/, blocked);
 }
 
+// GMLAN $A9 $81 read (raw, PCI 03) is allowed; clear/write variants stay out of this pattern.
+assert.equal(assertAllowedObdCommand("03A98112"), "03A98112");
+assert.throws(() => assertAllowedObdCommand("03A98212"));
+assert.throws(() => assertAllowedObdCommand("0204FF"));
 console.log("obd-command-guard: reads, confirmed clear, and header setup allowed; ATMA, ATPP, programming session, and other commands blocked; FIXD claim UNVERIFIED");
 
 import { createCapacitorBleTransport } from "../web/js/capacitor-ble-transport.js";
