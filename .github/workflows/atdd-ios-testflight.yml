@@ -1,8 +1,10 @@
 name: atdd-ios-testflight
 
 on:
-  # Push one-shot removed after Probe-only build 58 upload run 47447731978 started.
-  # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
+  # One-shot: owner-authorized clears-enabled private TestFlight. Remove after run starts.
+  push:
+    branches:
+      - cursor/atdd-clears-enabled-tf-8625
   workflow_dispatch:
     inputs:
       upload:
