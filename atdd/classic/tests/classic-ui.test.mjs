@@ -83,6 +83,7 @@ assert.match(html, /id="btnBtExportDiagReport"/);
 assert.match(html, /id="btnBtProbeReport"/);
 assert.match(html, /id="btnBtExportProbeReport"/);
 assert.match(html, /src="\.\/data\/release-gates\.js"/);
+assert.match(html, /src="\.\/verifiedClear\.js"/);
 assert.match(html, /src="\.\/diagnostic-session\.js"/);
 assert.match(html, /src="\.\/tpms-relearn\.js"/);
 assert.ok(

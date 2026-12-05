@@ -30,7 +30,7 @@ Status: synthetic tests pass; **hardware NOT_TESTED**.
 
 - With the receive filter on 543, a `7F A9 xx` negative response on 643 is filtered out and shows as NO_RESPONSE. Next step: try an ID mask that admits both 54x and 64x, verified on the truck.
 - `ios/ios/App/App/public/` is Capacitor sync output and was not regenerated.
-- Clears still use UDS `14 FF FF FF` / `54`; GMW3110 lists `$04` / `44`. Left unchanged: clears are out of scope until reads are confirmed on the truck.
+- Clears prefer GMW3110 `$04` / `44` on CAN BCM/EBCM, with UDS `$14` / `$54` as fallback. Success requires an attributed accept **and** a post-clear re-read of the same module with zero codes. Writes stay gated off (`allow_unverified_vehicle_writes=false`) until the owner confirms module IDs on the truck.
 - Classic (Web Bluetooth) `sendCommand` waits a fixed time instead of for the `>` prompt; late replies can land in the next command's buffer. iPhone transport already waits for `>`.
 - CASE relearn sends a Class-2 (J1850) `AE` frame; the 2008 DLC has no J1850 pin. Recommend disabling that path for GMT900 CAN until a GMLAN procedure is documented.
 

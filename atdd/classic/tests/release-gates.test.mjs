@@ -32,7 +32,10 @@ assert.match(
   /channel === "app-store-candidate" \|\| gates\.channel === "testflight-probe-only"/,
   "iphone-scanner must fail-close on testflight-probe-only (match classic bluetooth)",
 );
+assert.match(scanner, /Missing gates file: fail closed|vehicleWritesAllowedFromGates/);
+assert.doesNotMatch(scanner, /Missing gates file: keep clears available/);
 console.log("release-gates: iPhone scanner fail-closes probe-only");
+console.log("release-gates: missing gates fail closed (no build-58 fail-open)");
 
 const html = fs.readFileSync(path.join(classic, "index.html"), "utf8");
 assert.match(html, /src="\.\/data\/release-gates\.js"/);

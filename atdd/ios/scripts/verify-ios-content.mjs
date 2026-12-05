@@ -143,7 +143,13 @@ assert.match(
   "iPhone scanner must fail-closed on probe-only channel",
 );
 assert.match(entry, /src="\.\/data\/release-gates\.js"/);
+assert.match(entry, /src="\.\/verifiedClear\.js"/);
 assert.ok(fs.existsSync(path.join(root, "data/release-gates.js")), "release-gates.js must ship in Cap public");
+assert.ok(fs.existsSync(path.join(root, "verifiedClear.js")), "verifiedClear.js must ship in Cap public");
+assert.ok(
+  entry.indexOf('src="./verifiedClear.js"') < entry.indexOf('src="./scanner/iphone-scanner.js"'),
+  "verifiedClear.js must load before iphone-scanner",
+);
 {
   const gatesCtx = { window: {} };
   runInNewContext(fs.readFileSync(path.join(root, "data/release-gates.js"), "utf8"), gatesCtx);
