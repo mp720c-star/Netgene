@@ -164,13 +164,18 @@
 
   function vehicleWritesAllowed() {
     const gates = releaseGates();
+    const verified = global.ATDDVerifiedClear;
+    if (verified && typeof verified.vehicleWritesAllowedFromGates === "function") {
+      return verified.vehicleWritesAllowedFromGates(gates) === true;
+    }
     if (gates.channel === "app-store-candidate" || gates.channel === "testflight-probe-only") {
       return gates.allow_unverified_vehicle_writes === true;
     }
     if (Object.prototype.hasOwnProperty.call(gates, "allow_unverified_vehicle_writes")) {
       return gates.allow_unverified_vehicle_writes === true;
     }
-    return true;
+    // Missing gates file: fail closed — never treat absent settings as "clears allowed".
+    return false;
   }
 
   function confirmScannerAction(options) {
@@ -950,15 +955,26 @@
   }
 
   function clearAcceptFn(scan) {
-    return scan && typeof scan.clearAccepted === "function"
-      ? scan.clearAccepted
-      : (reply) => {
-          const text = String(reply || "").toUpperCase();
-          if (!text.trim() || /\bNO DATA\b|\b\?\b/.test(text)) return false;
-          const compact = text.replace(/[^0-9A-F]/g, "");
-          // Adapter OK alone is not ECU clear-accept.
-          return /44|54/.test(compact) && !/7F14|7F04/.test(compact);
-        };
+    const verified = global.ATDDVerifiedClear;
+    if (verified && typeof verified.attributedClearAccepted === "function") {
+      return (reply, node) => verified.attributedClearAccepted(scan, reply, node || null);
+    }
+    if (scan && typeof scan.clearAcceptedForNode === "function") {
+      return (reply, node) => scan.clearAcceptedForNode(reply, node || null);
+    }
+    if (scan && typeof scan.clearAccepted === "function") {
+      return (reply, node) => {
+        const expected = node && (node.response || node.usdtResponse);
+        return scan.clearAccepted(reply, expected || null);
+      };
+    }
+    return (reply) => {
+      const text = String(reply || "").toUpperCase();
+      if (!text.trim() || /\bNO DATA\b|\b\?\b/.test(text)) return false;
+      const compact = text.replace(/[^0-9A-F]/g, "");
+      // Adapter OK alone is not ECU clear-accept.
+      return /44|54/.test(compact) && !/7F14|7F04/.test(compact);
+    };
   }
 
   async function restoreHeadersBetweenNodes(scan) {
@@ -1131,7 +1147,7 @@
     }
     (opts.seedNodes || []).forEach(addNode);
     (opts.targets || []).forEach(addNode);
-    if (!nodes.length) return 0;
+    if (!nodes.length) return { clearedCount: 0, accepts: [] };
     const protocols =
       opts.protocols ||
       (typeof scan.ebcmProtocolsFor === "function" && scan.ebcmProtocolsFor(profile)) ||
@@ -1159,6 +1175,7 @@
     );
     for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
     let clearedCount = 0;
+    const accepts = [];
     let timedOut = false;
     outer: for (const protocol of protocols) {
       if (scan.budgetExceeded ? scan.budgetExceeded(deadline) : Date.now() >= deadline) {
@@ -1223,15 +1240,16 @@
               role: role,
               requestId: node.request,
               responseId: node.response || null,
-              phase: accept(cleared)
+              phase: accept(cleared, node)
                 ? "TARGET_MODULE_RESPONDED_CLEAR_ACCEPT"
                 : "UNVERIFIED_RESULT",
               raw: cleared || ""
             });
             if (!silent(cleared)) nodeSilent = false;
-            if (accept(cleared)) {
+            if (accept(cleared, node)) {
               nodeAccepted = true;
               clearedCount++;
+              accepts.push({ node, clearCmd, reply: cleared, protocol: protocol.command });
               log(
                 (opts.successLabel || "Module clear") +
                   " accepted at " +
@@ -1240,10 +1258,10 @@
                   clearCmd +
                   " under " +
                   protocol.command +
-                  "."
+                  " (attributed)."
               );
               if (opts.stopOnFirstAccept !== false) break outer;
-            } else if (cleared && /\bOK\b/i.test(cleared) && !accept(cleared)) {
+            } else if (cleared && /\bOK\b/i.test(cleared) && !accept(cleared, node)) {
               log(
                 "Adapter OK at " +
                   (node.label || node.request) +
@@ -1255,8 +1273,9 @@
           if (opts.alsoPhysical04) {
             const physical04 = await sendOptional(scan.CLEAR_EMISSIONS, 2000);
             log("Physical Mode 04 at " + node.request + ": " + (physical04 || "(no reply)"));
-            if (accept(physical04)) {
+            if (accept(physical04, node)) {
               clearedCount++;
+              accepts.push({ node, clearCmd: scan.CLEAR_EMISSIONS, reply: physical04, protocol: protocol.command });
               log("Physical Mode 04 accepted at " + (node.label || node.request) + ".");
               if (opts.stopOnFirstAccept !== false) break outer;
             }
@@ -1289,7 +1308,7 @@
           : "Clear ABS timed out with no accept."
       );
     }
-    return clearedCount;
+    return { clearedCount, accepts };
   }
 
   async function clearEcmLive() {
@@ -1338,8 +1357,8 @@
       alsoPhysical04: false,
       useProtocolFilter: false,
     });
-    if (!cleared) log("Clear BCM: no BCM accept on this adapter pass.");
-    else log("Clear BCM path accepted.");
+    if (!cleared.clearedCount) log("Clear BCM: no BCM accept on this adapter pass.");
+    else log("Clear BCM path accepted (" + cleared.clearedCount + " attributed).");
     log("Rescanning emissions after Clear BCM.");
     await readCodesLive();
   }
@@ -1388,7 +1407,7 @@
       successLabel: "Clear ABS / EBCM",
       alsoPhysical04: false,
     });
-    if (!absCleared) {
+    if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
       showStabilitrakPanel({
         reason: "clear-miss",
@@ -1481,10 +1500,10 @@
     );
     await resetFunctionalAddressing(scan);
     const bcmCleared = await runBcmClearCore(scan, profile);
-    if (!bcmCleared) log("Clear BCM (DIC): no BCM accept on this adapter pass.");
-    else log("Clear BCM (DIC / body messages) path accepted.");
+    if (!bcmCleared.clearedCount) log("Clear BCM (DIC): no BCM accept on this adapter pass.");
+    else log("Clear BCM (DIC / body messages) path accepted (" + bcmCleared.clearedCount + " attributed).");
     const absCleared = await runAbsClearCore(scan, profile);
-    if (!absCleared) {
+    if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
       showStabilitrakPanel({
         reason: "clear-miss",
@@ -1847,7 +1866,7 @@
       (scan &&
         typeof scan.chassisResetFailureActions === "function" &&
         scan.chassisResetFailureActions(kind, {
-          noAccept: !absCleared,
+          noAccept: !absCleared.clearedCount,
           activeChassis: blockers.length ? blockers : afterChassis
         })) ||
       [];
@@ -1856,7 +1875,7 @@
       scan && typeof scan.classifyDiagnosticFailure === "function"
         ? scan.classifyDiagnosticFailure({
             profile: profile,
-            clearAccepted: !!absCleared,
+            clearAccepted: !!absCleared.clearedCount,
             chassisCodesAfter: afterChassis,
             attemptedClear: true,
             replies: []
@@ -1871,8 +1890,8 @@
       log("Classification: " + classified.classId + " — " + classified.summary);
     }
 
-    if (!absCleared || (classified && classified.success !== true && classified.classId !== "ACTIVE_VEHICLE_FAULT")) {
-      if (!absCleared) {
+    if (!absCleared.clearedCount || (classified && classified.success !== true && classified.classId !== "ACTIVE_VEHICLE_FAULT")) {
+      if (!absCleared.clearedCount) {
         const explanation =
           (classified && classified.summary) ||
           absNoAnswerMessage(profile) +
@@ -1931,7 +1950,7 @@
     const okToReport =
       classified && typeof scan.assertNoFalseSuccess === "function"
         ? scan.assertNoFalseSuccess(classified).success === true
-        : !!absCleared;
+        : !!absCleared.clearedCount;
     if (!okToReport) {
       const explanation =
         (classified && classified.summary) ||

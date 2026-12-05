@@ -176,6 +176,7 @@ assert.deepEqual(list(scan.ebcmSetupFor({ id: "fixd" })), ["ATD", "ATAL", "ATS1"
 assert.equal(scan.protocolBus({ command: "ATTP2" }), "j1850");
 assert.equal(scan.ebcmNodesFor({ command: "ATSP2", bus: "j1850" })[0].request, "6C29F1");
 assert.deepEqual(list(scan.ebcmClearCommandsFor({ request: "6C29F1", bus: "j1850" })), ["14", "14FFFF00", "14FFFFFF"]);
+assert.equal(scan.ebcmClearCommandsFor({ request: "241", bus: "can" })[0], "04", "GMW3110 $04 first on CAN BCM");
 assert.ok(scan.ebcmClearCommandsFor({ request: "241", bus: "can" }).includes("14FFFFFF"));
 assert.equal(scan.clearAccepted("54\r>"), true);
 assert.equal(scan.clearAccepted("6C F1 29 54\r>"), true);

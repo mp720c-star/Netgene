@@ -72,6 +72,10 @@ function releaseGates() {
 
 function vehicleWritesAllowed() {
   const gates = releaseGates();
+  const api = typeof window !== "undefined" ? window.ATDDVerifiedClear : null;
+  if (api && typeof api.vehicleWritesAllowedFromGates === "function") {
+    return api.vehicleWritesAllowedFromGates(gates) === true;
+  }
   // Probe-only and App Store candidates fail closed unless writes are flipped on.
   if (gates.channel === "app-store-candidate" || gates.channel === "testflight-probe-only") {
     return gates.allow_unverified_vehicle_writes === true;
@@ -80,8 +84,8 @@ function vehicleWritesAllowed() {
   if (Object.prototype.hasOwnProperty.call(gates, "allow_unverified_vehicle_writes")) {
     return gates.allow_unverified_vehicle_writes === true;
   }
-  // Missing gates file: keep clears available (legacy TestFlight / build 50 behavior).
-  return true;
+  // Missing gates file: fail closed — never treat absent settings as "clears allowed".
+  return false;
 }
 
 function buttons() {
@@ -705,16 +709,112 @@ function confirmClear(kind) {
   });
 }
 
-function clearAccepted(reply) {
+function clearAccepted(reply, nodeOrExpectedId) {
   const api = typeof window !== "undefined" ? window.ATDDVehicleScan : null;
-  if (api && typeof api.clearAccepted === "function") return api.clearAccepted(reply);
+  const verified = typeof window !== "undefined" ? window.ATDDVerifiedClear : null;
+  if (verified && typeof verified.attributedClearAccepted === "function" && nodeOrExpectedId && typeof nodeOrExpectedId === "object") {
+    return verified.attributedClearAccepted(api, reply, nodeOrExpectedId);
+  }
+  const expected =
+    typeof nodeOrExpectedId === "string"
+      ? nodeOrExpectedId
+      : nodeOrExpectedId && (nodeOrExpectedId.response || nodeOrExpectedId.usdtResponse);
+  if (api && typeof api.clearAccepted === "function") return api.clearAccepted(reply, expected || null);
   const text = String(reply || "").toUpperCase();
   if (!text.trim()) return false;
   if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\b\?\b/.test(text)) return false;
   const compact = text.replace(/[^0-9A-F]/g, "");
   if (/7F14|7F04/.test(compact)) return false;
-  if (/44|54/.test(compact)) return true;
-  return /\bOK\b/.test(text) && !/7F/.test(compact);
+  // Fallback without the shared API still requires a service-byte frame — never bare OK.
+  if (api && typeof api.clearAcceptFrames === "function") {
+    return api.clearAcceptFrames(text, expected || null).length > 0;
+  }
+  return false;
+}
+
+function verifiedClearApi() {
+  return typeof window !== "undefined" ? window.ATDDVerifiedClear : null;
+}
+
+function evaluateModuleClearVerdict(opts) {
+  const api = verifiedClearApi();
+  if (api && typeof api.evaluateVerifiedClear === "function") {
+    return api.evaluateVerifiedClear(opts);
+  }
+  return {
+    ok: false,
+    status: "unverifiable",
+    message: "Verified-clear helper missing — not reporting success.",
+    returnedCodes: (opts && opts.afterCodes) || [],
+  };
+}
+
+/** Read DTCs from one cleared module (same node), not a functional Mode 03/07 spray. */
+async function readModuleCodesForVerifiedClear(scanner, api, node) {
+  const silent =
+    typeof api.isSilentBusReply === "function"
+      ? api.isSilentBusReply
+      : (reply) => !String(reply || "").trim() || /\bNO DATA\b|\bUNABLE TO CONNECT\b|\b\?\b/i.test(String(reply));
+  const attempts =
+    typeof api.ebcmHeaderAttempts === "function"
+      ? api.ebcmHeaderAttempts(node, adapterProfile || refreshAdapterProfile())
+      : [{ label: "soft ATSH", commands: ["ATSH" + node.request] }];
+  const steps =
+    (typeof api.ebcmReadsFor === "function" && api.ebcmReadsFor(node)) ||
+    api.MODULE_READS_SAFE ||
+    [
+      { command: "03", timeoutMs: 2500, label: "stored codes" },
+      { command: "07", timeoutMs: 2500, label: "pending codes" },
+    ];
+  const replies = [];
+  let reReadOk = false;
+  for (const attempt of attempts) {
+    for (const command of attempt.commands || []) await sendOptional(scanner, command, 2000);
+    for (const step of steps) {
+      const reply = await sendOptional(scanner, step.command, Math.min(step.timeoutMs || 3000, 5000));
+      replies.push(reply);
+      if (!silent(reply)) reReadOk = true;
+    }
+    if (reReadOk) break;
+  }
+  const helper = verifiedClearApi();
+  const parsed =
+    helper && typeof helper.codesFromClearReadReplies === "function"
+      ? helper.codesFromClearReadReplies(api, replies)
+      : { codes: [], sawData: reReadOk };
+  if (parsed.sawData) reReadOk = true;
+  // GMLAN $A9 path when the discovery helper is loaded (BCM/EBCM candidates).
+  const gmlan = typeof window !== "undefined" ? window.ATDDGmlan : null;
+  if (
+    gmlan &&
+    typeof gmlan.parseA9Reply === "function" &&
+    node &&
+    (node.role === "ebcm" || node.role === "bcm" || /243|241/i.test(String(node.request || "")))
+  ) {
+    try {
+      const hdr = attempts[0] && attempts[0].commands ? attempts[0].commands : ["ATSH" + node.request];
+      for (const command of hdr) await sendOptional(scanner, command, 2000);
+      if (node.uudtResponse) await sendOptional(scanner, "ATCRA" + node.uudtResponse, 2000);
+      await sendOptional(scanner, "ATCAF0", 1500);
+      const a9 = await sendOptional(scanner, gmlan.A9_REQUEST_RAW || "03A98112", 3000);
+      replies.push(a9);
+      const a9Parsed = gmlan.parseA9Reply(a9, {
+        request: node.request,
+        usdtResponse: node.response || node.usdtResponse,
+        uudtResponse: node.uudtResponse,
+      });
+      if (a9Parsed && (a9Parsed.ownFrames > 0 || a9Parsed.endMarker || (a9Parsed.codes && a9Parsed.codes.length))) {
+        reReadOk = true;
+        (a9Parsed.codes || []).forEach(function (row) {
+          const code = row && row.code ? row.code : row;
+          if (code && parsed.codes.indexOf(code) === -1) parsed.codes.push(code);
+        });
+      }
+    } catch (_) {
+      /* discovery helper optional */
+    }
+  }
+  return { codes: parsed.codes.slice(), reReadOk: reReadOk, replies };
 }
 
 async function clearModuleTargets(scanner, api, profile, options) {
@@ -729,7 +829,8 @@ async function clearModuleTargets(scanner, api, profile, options) {
   }
   (opts.seedNodes || []).forEach(addTarget);
   (opts.targets || []).forEach(addTarget);
-  if (!clearTargets.length) return 0;
+  const emptyResult = { clearedCount: 0, accepts: [] };
+  if (!clearTargets.length) return emptyResult;
   const protocols =
     opts.protocols ||
     (typeof api.ebcmProtocolsFor === "function" && api.ebcmProtocolsFor(profile)) ||
@@ -753,9 +854,10 @@ async function clearModuleTargets(scanner, api, profile, options) {
     (opts.banner || ("Clearing modules via " + profile.label + ".")) +
       " Cap " +
       Math.round(budgetMs / 1000) +
-      "s."
+      "s. Accepts must match the target module response ID."
   );
   let clearedCount = 0;
+  const accepts = [];
   let timedOut = false;
   for (const command of setup) await sendOptional(scanner, command, 2000);
   outer: for (const protocol of protocols) {
@@ -785,24 +887,39 @@ async function clearModuleTargets(scanner, api, profile, options) {
           : [{ label: "soft ATSH", commands: ["ATSH" + node.request] }];
       const clearCmds =
         (typeof api.ebcmClearCommandsFor === "function" && api.ebcmClearCommandsFor(node)) ||
-        [api.CLEAR_MODULE || "14FFFFFF"];
+        (api.GMLAN_CLEAR_COMMANDS || [api.CLEAR_MODULE || "14FFFFFF"]);
       const preReads = (typeof api.ebcmReadsFor === "function" && api.ebcmReadsFor(node)) || [];
       let nodeAccepted = false;
       let nodeSilent = true;
+      const beforeReplies = [];
       for (let a = 0; a < attempts.length; a++) {
         const attempt = attempts[a];
         for (const command of attempt.commands || []) await sendOptional(scanner, command, 2000);
         for (const step of preReads) {
           const pre = await sendOptional(scanner, step.command, Math.min(step.timeoutMs || 3000, 5000));
+          beforeReplies.push(pre);
           if (!silent(pre)) nodeSilent = false;
         }
         await sendOptional(scanner, "3E00", 1500);
         for (const clearCmd of clearCmds) {
           const cleared = await sendOptional(scanner, clearCmd, 5000);
           if (!silent(cleared)) nodeSilent = false;
-          if (clearAccepted(cleared)) {
+          // Attribution: only this module's response ID counts as accept.
+          if (clearAccepted(cleared, node)) {
             nodeAccepted = true;
             clearedCount++;
+            const helper = verifiedClearApi();
+            const beforeParsed =
+              helper && typeof helper.codesFromClearReadReplies === "function"
+                ? helper.codesFromClearReadReplies(api, beforeReplies)
+                : { codes: [] };
+            accepts.push({
+              node,
+              clearCmd,
+              reply: cleared,
+              protocol: protocol.command,
+              beforeCodes: beforeParsed.codes.slice(),
+            });
             log(
               (opts.successLabel || "Module clear") +
                 " accepted at " +
@@ -811,16 +928,25 @@ async function clearModuleTargets(scanner, api, profile, options) {
                 clearCmd +
                 " under " +
                 protocol.command +
-                "."
+                " (attributed to " +
+                (node.response || node.usdtResponse || node.request) +
+                ")."
             );
             if (opts.stopOnFirstAccept !== false) break outer;
           }
         }
-        // Mode 04 belongs on Clear ECM only — do not spray it at every ABS node.
+        // alsoPhysical04 is legacy; GMW3110 $04 is already first in GMLAN_CLEAR_COMMANDS.
         if (opts.alsoPhysical04) {
           const physical04 = await sendOptional(scanner, api.CLEAR_EMISSIONS, 4000);
-          if (clearAccepted(physical04)) {
+          if (clearAccepted(physical04, node)) {
             clearedCount++;
+            accepts.push({
+              node,
+              clearCmd: api.CLEAR_EMISSIONS,
+              reply: physical04,
+              protocol: protocol.command,
+              beforeCodes: [],
+            });
             log("Physical Mode 04 accepted at " + (node.label || node.request) + ".");
             if (opts.stopOnFirstAccept !== false) break outer;
           }
@@ -848,11 +974,38 @@ async function clearModuleTargets(scanner, api, profile, options) {
   if (timedOut && !clearedCount) {
     log(typeof api.absBudgetMessage === "function" ? api.absBudgetMessage("clear") : "Clear ABS timed out with no accept.");
   }
-  return clearedCount;
+  return { clearedCount, accepts };
+}
+
+/** Post-clear: re-read each accepted module and only claim success when codes are gone. */
+async function verifyAcceptedClears(scanner, api, accepts, label) {
+  const verdicts = [];
+  for (const acc of accepts || []) {
+    const after = await readModuleCodesForVerifiedClear(scanner, api, acc.node);
+    const verdict = evaluateModuleClearVerdict({
+      moduleLabel: (acc.node && (acc.node.label || acc.node.request)) || label || "module",
+      accepted: true,
+      beforeCodes: acc.beforeCodes || [],
+      afterCodes: after.codes,
+      reReadOk: after.reReadOk,
+    });
+    log(verdict.message);
+    verdicts.push({ accept: acc, verdict, after });
+  }
+  const anyCleared = verdicts.some((v) => v.verdict.ok);
+  const anyReturned = verdicts.some((v) => v.verdict.status === "returned");
+  const anyUnverifiable = verdicts.some((v) => v.verdict.status === "unverifiable");
+  return { verdicts, anyCleared, anyReturned, anyUnverifiable };
 }
 
 async function clearEcm() {
   if (!ready) return;
+  if (!vehicleWritesAllowed()) {
+    log(
+      "Vehicle-changing commands are disabled (ATDD_RELEASE_GATES). No Clear ECM was sent."
+    );
+    return;
+  }
   const accepted = await confirmClear("ecm");
   if (!accepted) {
     log("Clear ECM cancelled. Nothing was sent to the vehicle.");
@@ -864,28 +1017,45 @@ async function clearEcm() {
     log("Clear ECM for " + primaryVehicleLabel() + " — Mode 04 only.");
     await prepareAdapter(scanner);
     await restoreFunctional(scanner);
+    const beforeStored = await readModeFamily(scanner, "03", "stored codes before Clear ECM", 10000);
+    const beforePending = await readModeFamily(scanner, "07", "pending codes before Clear ECM", 8000);
     let emissions = await sendOptional(scanner, api.CLEAR_EMISSIONS, 8000);
     if (!clearAccepted(emissions)) {
       await prepareAdapter(scanner);
       await restoreFunctional(scanner);
       emissions = await sendLogged(scanner, api.CLEAR_EMISSIONS, 8000);
     }
-    if (clearAccepted(emissions)) log("Clear ECM accepted (Mode 04).");
-    else log("Clear ECM inconclusive.");
-    log("Rescanning emissions after Clear ECM.");
+    const ecmAccept = clearAccepted(emissions);
+    if (ecmAccept) log("Clear ECM accepted (Mode 04).");
+    else log("Clear ECM inconclusive — no attributed Mode 04 accept.");
+    log("Rescanning emissions after Clear ECM (same Mode 03/07 path).");
     await prepareAdapter(scanner);
     const afterStored = await readModeFamily(scanner, "03", "stored codes after clear", 10000);
     const afterPending = await readModeFamily(scanner, "07", "pending codes after clear", 8000);
+    const afterCodes = mergeUnique(afterStored.codes.slice(), afterPending.codes);
+    const reReadOk = Boolean(afterStored.reply || afterPending.reply);
+    const verdict = evaluateModuleClearVerdict({
+      moduleLabel: "ECM",
+      accepted: ecmAccept,
+      beforeCodes: mergeUnique(beforeStored.codes.slice(), beforePending.codes),
+      afterCodes,
+      reReadOk,
+    });
+    log(verdict.message);
     showCodes(
-      mergeUnique(afterStored.codes.slice(), afterPending.codes),
+      afterCodes,
       [afterStored.reply, afterPending.reply].filter(Boolean).join("\n"),
-      "After Clear ECM"
+      verdict.ok ? "After Clear ECM (verified)" : "After Clear ECM (" + verdict.status + ")"
     );
   });
 }
 
 async function clearBcm() {
   if (!ready) return;
+  if (!vehicleWritesAllowed()) {
+    log("Vehicle-changing commands are disabled (ATDD_RELEASE_GATES). No Clear BCM was sent.");
+    return;
+  }
   const accepted = await confirmClear("bcm");
   if (!accepted) {
     log("Clear BCM cancelled. Nothing was sent to the vehicle.");
@@ -902,18 +1072,32 @@ async function clearBcm() {
     const cleared = await clearModuleTargets(scanner, api, profile, {
       targets,
       seedNodes: answeredNodes.filter((node) => api.isBcmNode && api.isBcmNode(node)),
-      banner: "Clearing BCM via " + profile.label + " — CAN 241 candidate and J1850 6C40F1.",
+      banner:
+        "Clearing BCM via " +
+        profile.label +
+        " — GMW3110 $04 first on CAN 241, then UDS $14. J1850 6C40F1 fallback.",
       successLabel: "Clear BCM",
       alsoPhysical04: false,
       useProtocolFilter: false,
     });
-    if (!cleared) log("Clear BCM: no BCM accept on this adapter pass.");
-    else log("Clear BCM path accepted.");
+    if (!cleared.clearedCount) {
+      log("Clear BCM: no BCM accept on this adapter pass.");
+      return;
+    }
+    log("Clear BCM accept(s) seen — verifying with BCM re-read (not Mode 03/07 alone).");
+    const verified = await verifyAcceptedClears(scanner, api, cleared.accepts, "BCM");
+    if (verified.anyCleared) log("Clear BCM verified clear.");
+    else if (verified.anyReturned) log("Clear BCM: codes returned — repair active faults first.");
+    else log("Clear BCM: accept not verified on module re-read.");
   });
 }
 
 async function clearVehicle() {
   if (!ready) return;
+  if (!vehicleWritesAllowed()) {
+    log("Vehicle-changing commands are disabled (ATDD_RELEASE_GATES). No Clear ABS / EBCM was sent.");
+    return;
+  }
   const accepted = await confirmClear("abs");
   if (!accepted) {
     log("Clear ABS / EBCM cancelled. Nothing was sent to the vehicle.");
@@ -950,43 +1134,70 @@ async function clearVehicle() {
       banner:
         "Clearing ABS / EBCM via " +
         profile.label +
-        " — J1850 + CAN, read-before-clear (beyond FIXD app). Targets brake, ABS, Stabilitrak, and Traction Control Off warnings. Not TPMS.",
+        " — GMW3110 $04 first on CAN, UDS $14 fallback, J1850 service 14. Read-before-clear. Not TPMS.",
       successLabel: "Clear ABS / EBCM",
       alsoPhysical04: false,
     });
 
-    if (!absCleared) {
+    if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
       showStabilitrakPanel({
         reason: "clear-miss",
         body:
-          "Clear ABS did not return clear-accept (54). ABS / BRAKE / Stabilitrak lamps usually stay on until EBCM accepts a clear. Tap Lamps still on for the checklist, or Probe ABS / EBCM and try Clear again.",
+          "Clear ABS did not return an attributed clear-accept (44/54). ABS / BRAKE / Stabilitrak lamps usually stay on until EBCM accepts a clear. Tap Lamps still on for the checklist, or Probe ABS / EBCM and try Clear again.",
       });
-    } else {
-      log("Clear ABS / EBCM path accepted.");
+      return;
+    }
+
+    log("Clear ABS / EBCM accept(s) seen — re-reading EBCM (not Mode 03/07 alone).");
+    const verified = await verifyAcceptedClears(scanner, api, absCleared.accepts, "ABS / EBCM");
+    const returnedCodes = [];
+    verified.verdicts.forEach((row) => {
+      (row.verdict.returnedCodes || []).forEach((c) => {
+        if (returnedCodes.indexOf(c) === -1) returnedCodes.push(c);
+      });
+    });
+    if (returnedCodes.length) {
+      showCodes(returnedCodes, "", "ABS / EBCM codes returned after clear");
+    }
+
+    if (verified.anyCleared) {
+      log("Clear ABS / EBCM verified clear.");
       if (typeof api.postClearBrakeLampHint === "function") log(api.postClearBrakeLampHint());
       showStabilitrakPanel({
         reason: "clear-ok",
         body:
-          "Clear accepted. If ABS / BRAKE / Stabilitrak / Traction Control Off are still lit, they will not drop until you finish the lamp reset (key off → door → 60s → drive >10 mph). Tap Lamps still on — start reset.",
+          "Clear verified (accept + zero codes on EBCM re-read). If ABS / BRAKE / Stabilitrak / Traction Control Off are still lit, finish the lamp reset (key off → door → 60s → drive >10 mph). Tap Lamps still on — start reset.",
         autoStartReset: true,
       });
+    } else if (verified.anyReturned) {
+      log("Clear ABS / EBCM: codes returned — active faults (e.g. brake switch / C0561) need repair first.");
+      showStabilitrakPanel({
+        reason: "clear-returned",
+        body:
+          "EBCM accepted the clear, but chassis codes came straight back on re-read: " +
+          returnedCodes.join(", ") +
+          ". No scan tool can keep an active fault cleared. Repair the circuit, then Probe ABS and clear again.",
+        autoStartReset: false,
+      });
+    } else {
+      log("Clear ABS / EBCM: accept not verified on module re-read.");
+      showStabilitrakPanel({
+        reason: "clear-unverifiable",
+        body:
+          "A clear-accept was seen, but EBCM did not answer the post-clear re-read on its expected ID. Not reporting success. Probe ABS / EBCM and export the report.",
+        autoStartReset: false,
+      });
     }
-
-    log("Rescanning emissions after Clear ABS / EBCM.");
-    await prepareAdapter(scanner);
-    const afterStored = await readModeFamily(scanner, "03", "stored codes after clear", 10000);
-    const afterPending = await readModeFamily(scanner, "07", "pending codes after clear", 8000);
-    showCodes(
-      mergeUnique(afterStored.codes.slice(), afterPending.codes),
-      [afterStored.reply, afterPending.reply].filter(Boolean).join("\n"),
-      "After Clear ABS / EBCM"
-    );
   });
 }
 
 async function clearDicDash() {
   if (!ready) return;
+  if (!vehicleWritesAllowed()) {
+    log("Vehicle-changing commands are disabled (ATDD_RELEASE_GATES). No Clear DIC / dash was sent.");
+    return;
+  }
   const accepted = await confirmClear("dic");
   if (!accepted) {
     log("Clear DIC / dash + ABS cancelled. Nothing was sent to the vehicle.");
@@ -1010,13 +1221,19 @@ async function clearDicDash() {
     const bcmCleared = await clearModuleTargets(scanner, api, profile, {
       targets: bcmTargets,
       seedNodes: answeredNodes.filter((node) => api.isBcmNode && api.isBcmNode(node)),
-      banner: "Clearing BCM (DIC / body messages) via " + profile.label + " — CAN 241 candidate and J1850 6C40F1.",
+      banner:
+        "Clearing BCM (DIC / body messages) via " +
+        profile.label +
+        " — GMW3110 $04 first on CAN 241, UDS $14 fallback, J1850 6C40F1.",
       successLabel: "Clear BCM",
       alsoPhysical04: false,
       useProtocolFilter: false,
     });
-    if (!bcmCleared) log("Clear BCM (DIC): no BCM accept on this adapter pass.");
-    else log("Clear BCM (DIC / body messages) path accepted.");
+    if (!bcmCleared.clearedCount) log("Clear BCM (DIC): no BCM accept on this adapter pass.");
+    else {
+      log("Clear BCM (DIC) accept(s) — verifying BCM re-read.");
+      await verifyAcceptedClears(scanner, api, bcmCleared.accepts, "BCM");
+    }
 
     const clearTargets = [];
     const seen = new Set();
@@ -1039,36 +1256,44 @@ async function clearDicDash() {
       banner:
         "Clearing ABS / EBCM via " +
         profile.label +
-        " — J1850 + CAN, read-before-clear. Targets brake, ABS, Stabilitrak, Traction Control Off, and related DIC messages. Not TPMS.",
+        " — GMW3110 $04 first, then UDS $14 / J1850. Not TPMS.",
       successLabel: "Clear ABS / EBCM",
       alsoPhysical04: false,
     });
-    if (!absCleared) {
+    if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
       showStabilitrakPanel({
         reason: "clear-miss",
         body:
-          "DIC / ABS clear did not get EBCM clear-accept (54). Message-center and Stabilitrak lamps usually stay on until EBCM accepts. Probe ABS / EBCM and try again, or use StabiliTrak / Traction → Lamps still on.",
+          "DIC / ABS clear did not get an attributed EBCM clear-accept (44/54). Message-center and Stabilitrak lamps usually stay on until EBCM accepts. Probe ABS / EBCM and try again, or use StabiliTrak / Traction → Lamps still on.",
       });
-    } else {
-      log("Clear ABS / EBCM path accepted after DIC clear.");
+      return;
+    }
+    log("Clear ABS after DIC — verifying EBCM re-read (not Mode 03/07 alone).");
+    const verified = await verifyAcceptedClears(scanner, api, absCleared.accepts, "ABS / EBCM");
+    if (verified.anyCleared) {
       if (typeof api.postClearBrakeLampHint === "function") log(api.postClearBrakeLampHint());
       showStabilitrakPanel({
         reason: "clear-ok",
         body:
-          "DIC / dash + ABS clear accepted. Tap Turn ON / re-enable to finish Stabilitrak / Traction (key off → door → 60s → drive >10 mph). Codes may return if the DIY repair is still open — that is expected.",
+          "DIC / dash + ABS clear verified. Tap Turn ON / re-enable to finish Stabilitrak / Traction (key off → door → 60s → drive >10 mph). Codes may return if the DIY repair is still open — that is expected.",
         autoStartReset: true,
       });
+    } else if (verified.anyReturned) {
+      showStabilitrakPanel({
+        reason: "clear-returned",
+        body:
+          "DIC / ABS clear-accept seen, but chassis codes returned on EBCM re-read. Repair the active fault first, then Probe ABS and clear again.",
+        autoStartReset: false,
+      });
+    } else {
+      showStabilitrakPanel({
+        reason: "clear-unverifiable",
+        body:
+          "DIC / ABS clear-accept was not verified on EBCM re-read. Probe ABS / EBCM and export the report.",
+        autoStartReset: false,
+      });
     }
-    log("Rescanning emissions after Clear DIC / dash + ABS.");
-    await prepareAdapter(scanner);
-    const afterStored = await readModeFamily(scanner, "03", "stored codes after DIC clear", 10000);
-    const afterPending = await readModeFamily(scanner, "07", "pending codes after DIC clear", 8000);
-    showCodes(
-      mergeUnique(afterStored.codes.slice(), afterPending.codes),
-      [afterStored.reply, afterPending.reply].filter(Boolean).join("\n"),
-      "After Clear DIC / dash + ABS"
-    );
   });
 }
 
@@ -1289,19 +1514,20 @@ async function resetChassisAid(kind) {
     }
     answeredNodes = nodes;
 
-    log("Step 2/4 — Clear ABS / EBCM (manufacturer chassis path, not Mode 04).");
+    log("Step 2/4 — Clear ABS / EBCM (GMW3110 $04 / UDS $14 — not functional Mode 04 alone).");
     const absCleared = await clearModuleTargets(scanner, api, profile, {
       targets: nodes,
       banner:
         label +
         " clearing EBCM via " +
         profile.label +
-        " — J1850 + CAN, read-before-clear. Not TPMS. Not Mode 04.",
+        " — attributed accept + module re-read. Not TPMS.",
       successLabel: label,
       alsoPhysical04: false,
     });
 
-    log("Step 3/4 — Re-probe chassis after clear.");
+    log("Step 3/4 — Re-read accepted EBCM modules after clear (silence is not success).");
+    const verified = await verifyAcceptedClears(scanner, api, absCleared.accepts, label);
     const afterSections = [];
     const afterHits = await probeAbsShort(scanner, afterSections);
     const afterReport = api.buildReport(afterSections);
@@ -1315,6 +1541,11 @@ async function resetChassisAid(kind) {
     }
 
     let afterChassis = afterReport.chassisCodes || [];
+    verified.verdicts.forEach((row) => {
+      (row.verdict.returnedCodes || []).forEach((c) => {
+        if (String(c).charAt(0) === "C" && afterChassis.indexOf(c) === -1) afterChassis.push(c);
+      });
+    });
     if (session) {
       const afterSnap = session.get();
       afterChassis = (afterSnap.chassisCodesAfter || afterSnap.chassisCodesBefore || afterChassis).slice();
@@ -1325,17 +1556,17 @@ async function resetChassisAid(kind) {
     const failureActions =
       (typeof api.chassisResetFailureActions === "function" &&
         api.chassisResetFailureActions(kind, {
-          noAccept: !absCleared,
+          noAccept: !absCleared.clearedCount,
           activeChassis: blockers.length ? blockers : afterChassis,
         })) ||
       [];
 
-    if (!absCleared) {
+    if (!absCleared.clearedCount) {
       const explanation =
         absNoAnswerMessage(profile) +
         " " +
         label +
-        " did not receive clear-accept (54). Reporting FAILURE — not a successful reset.";
+        " did not receive an attributed clear-accept (44/54). Reporting FAILURE — not a successful reset.";
       log(explanation);
       failureActions.forEach(function (step, i) {
         log("Troubleshoot " + (i + 1) + ": " + step);
@@ -1349,17 +1580,40 @@ async function resetChassisAid(kind) {
         reason: "reset-miss",
         body:
           label +
-          " failed: no EBCM clear-accept (54). Follow the auto troubleshooting in the log. FIXD cannot be reflashed — open Adapter reach for capture-teach or chassis adapter options.",
+          " failed: no attributed EBCM clear-accept (44/54). Follow the auto troubleshooting in the log. FIXD cannot be reflashed — open Adapter reach for capture-teach or chassis adapter options.",
       });
       showAdapterReachPanel({ reason: "no-accept" });
       return;
     }
 
-    if (blockers.length) {
+    // Empty / silent after-probe must not count as "no faults remain".
+    if (!verified.anyCleared && (verified.anyUnverifiable || !afterReport.answered)) {
+      const explanation =
+        label +
+        " got a clear-accept, but the EBCM post-clear re-read did not answer on the expected ID. Silence is not success — reporting FAILURE.";
+      log(explanation);
+      failureActions.forEach(function (step, i) {
+        log("Troubleshoot " + (i + 1) + ": " + step);
+      });
+      if (session) {
+        session.recordOutcome(label, false, explanation);
+        session.addCorrectiveActions(failureActions);
+        session.setCodesAfter([], afterChassis);
+      }
+      showStabilitrakPanel({
+        reason: "reset-unverifiable",
+        body: explanation + " Probe ABS / EBCM and export the report before retrying.",
+        autoStartReset: false,
+      });
+      return;
+    }
+
+    if (blockers.length || verified.anyReturned) {
+      const returned = blockers.length ? blockers : afterChassis;
       const explanation =
         label +
         " got clear-accept, but blocking chassis codes remain: " +
-        blockers.join(", ") +
+        returned.join(", ") +
         ". Lamps will return until those faults are repaired. Not reporting a clean success.";
       log(explanation);
       failureActions.forEach(function (step, i) {
@@ -1380,9 +1634,25 @@ async function resetChassisAid(kind) {
       return;
     }
 
+    if (!verified.anyCleared) {
+      const explanation =
+        label + " clear-accept was not verified by a zero-code EBCM re-read. Not reporting success.";
+      log(explanation);
+      if (session) {
+        session.recordOutcome(label, false, explanation);
+        session.setCodesAfter([], afterChassis);
+      }
+      showStabilitrakPanel({
+        reason: "reset-unverifiable",
+        body: explanation,
+        autoStartReset: false,
+      });
+      return;
+    }
+
     const successExplain =
       label +
-      " clear-accept verified. Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
+      " clear verified (attributed accept + zero codes on EBCM re-read). Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
       "Reporting clear success only — not inventing a lamp-off result.";
     log("Step 4/4 — " + successExplain);
     if (typeof api.postClearBrakeLampHint === "function") {
@@ -1400,7 +1670,7 @@ async function resetChassisAid(kind) {
       reason: "reset-ok",
       body:
         label +
-        " accepted by EBCM. Complete the lamp reset now (key off → door → 60s → >10 mph). Tap Lamps still on if telltales remain.",
+        " verified by EBCM. Complete the lamp reset now (key off → door → 60s → >10 mph). Tap Lamps still on if telltales remain.",
       autoStartReset: true,
     });
   });

@@ -138,7 +138,10 @@
   ]);
 
   var J1850_CLEAR_COMMANDS = Object.freeze(["14", "14FFFF00", "14FFFFFF"]);
-  var CAN_CLEAR_COMMANDS = Object.freeze(["14FFFFFF", "14", "14FFFF00"]);
+  // GMW3110 Table 6: ClearDiagnosticInformation is $04 (positive $44) on GMLAN USDT.
+  // UDS $14 / $54 kept as fallbacks — never alone as the first CAN attempt for BCM/EBCM.
+  var GMLAN_CLEAR_COMMANDS = Object.freeze(["04", "14FFFFFF", "14", "14FFFF00"]);
+  var CAN_CLEAR_COMMANDS = GMLAN_CLEAR_COMMANDS;
 
   // FIXD path goes beyond the FIXD app: J1850 VPW first, then pinned CAN.
   var FIXD_EBCM_PROTOCOLS = Object.freeze([
@@ -226,7 +229,8 @@
 
   function ebcmClearCommandsFor(node) {
     if (isJ1850Node(node)) return J1850_CLEAR_COMMANDS;
-    return CAN_CLEAR_COMMANDS;
+    // CAN BCM / EBCM: GMW3110 $04 first, then UDS $14 family.
+    return GMLAN_CLEAR_COMMANDS;
   }
 
   function allAbsClearTargets() {
@@ -1261,7 +1265,7 @@
     return [cra, soft];
   }
 
-  function clearAccepted(reply) {
+  function clearAccepted(reply, expectedResponseId) {
     var text = String(reply || "").toUpperCase();
     if (!text.trim()) return false;
     if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\b\?\b/.test(text)) return false;
@@ -1270,9 +1274,13 @@
     if (/7F14|7F04/.test(compact)) return false;
     // 44 = Mode 04 / GMLAN $04 positive; 54 = service 14 positive.
     // Bare adapter "OK" is COMMAND_TRANSMITTED only — never treat as ECU clear success.
-    // The positive byte must be the SERVICE byte of a reply frame. A substring
-    // match let a 644 header, "05 45" data, or any other byte pair count as success.
-    return clearAcceptFrames(text).length > 0;
+    // When expectedResponseId is set, only that module's accept counts.
+    return clearAcceptFrames(text, expectedResponseId || null).length > 0;
+  }
+
+  function clearAcceptedForNode(reply, node) {
+    var expected = node && (node.response || node.usdtResponse || null);
+    return clearAccepted(reply, expected);
   }
 
   /**
@@ -1468,6 +1476,7 @@
     absBudgetMessage: absBudgetMessage,
     J1850_MODULE_READS: J1850_MODULE_READS,
     J1850_CLEAR_COMMANDS: J1850_CLEAR_COMMANDS,
+    GMLAN_CLEAR_COMMANDS: GMLAN_CLEAR_COMMANDS,
     CAN_CLEAR_COMMANDS: CAN_CLEAR_COMMANDS,
     FIXD_EBCM_PROTOCOLS: FIXD_EBCM_PROTOCOLS,
     CHASSIS_EBCM_PROTOCOLS: CHASSIS_EBCM_PROTOCOLS,
@@ -1529,6 +1538,7 @@
     adapterHeaderSoft: adapterHeaderSoft,
     ebcmHeaderAttempts: ebcmHeaderAttempts,
     clearAccepted: clearAccepted,
+    clearAcceptedForNode: clearAcceptedForNode,
     replyLooksLikeAbs: replyLooksLikeAbs,
     absCodeBadge: absCodeBadge,
     chassisAbsCandidates: chassisAbsCandidates,
