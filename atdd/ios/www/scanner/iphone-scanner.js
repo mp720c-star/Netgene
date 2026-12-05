@@ -72,14 +72,15 @@ function releaseGates() {
 
 function vehicleWritesAllowed() {
   const gates = releaseGates();
-  // Explicit App Store candidate: fail closed unless writes are flipped on.
-  if (gates.channel === "app-store-candidate") {
+  // Probe-only and App Store candidates fail closed unless writes are flipped on.
+  if (gates.channel === "app-store-candidate" || gates.channel === "testflight-probe-only") {
     return gates.allow_unverified_vehicle_writes === true;
   }
-  // TestFlight / missing gates: keep clears available (build 50 behavior).
+  // Explicit flag wins when present (testflight-field and other channels).
   if (Object.prototype.hasOwnProperty.call(gates, "allow_unverified_vehicle_writes")) {
     return gates.allow_unverified_vehicle_writes === true;
   }
+  // Missing gates file: keep clears available (legacy TestFlight / build 50 behavior).
   return true;
 }
 
