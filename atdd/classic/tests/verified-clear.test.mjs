@@ -57,6 +57,14 @@ assert.equal(
   false
 );
 assert.equal(
+  verified.vehicleWritesAllowedFromGates({
+    channel: "testflight-field",
+    allow_unverified_vehicle_writes: true,
+  }),
+  true,
+  "testflight-field with writes flag → clears ON"
+);
+assert.equal(
   verified.vehicleWritesAllowedFromGates({ channel: "mystery-channel" }),
   false,
   "unknown channel without flag → fail closed"

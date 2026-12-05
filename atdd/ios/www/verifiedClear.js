@@ -10,7 +10,8 @@
  * 4. Codes that come straight back are "returned" (active faults), not cleared.
  * 5. Silence after clear is unverifiable — never reported as success.
  *
- * Hardware NOT_TESTED. Writes stay gated off until the owner flips the gate.
+ * Hardware NOT_TESTED. Owner-authorized testflight-field flips writes on;
+ * probe-only / App Store candidates and missing gates stay fail-closed.
  */
 (function (root) {
   "use strict";

@@ -12,19 +12,19 @@ const gatesCtx = { window: {} };
 runInNewContext(gatesSrc, gatesCtx);
 const gates = gatesCtx.window.ATDD_RELEASE_GATES;
 assert.ok(gates, "release-gates.js must set window.ATDD_RELEASE_GATES");
-assert.equal(gates.channel, "testflight-probe-only");
-assert.equal(gates.allow_unverified_vehicle_writes, false);
-assert.equal(gates.allow_mode_04_clear, false);
-assert.equal(gates.allow_module_clears, false);
+assert.equal(gates.channel, "testflight-field");
+assert.equal(gates.allow_unverified_vehicle_writes, true);
+assert.equal(gates.allow_mode_04_clear, true);
+assert.equal(gates.allow_module_clears, true);
 assert.equal(gates.allow_case_relearn, false);
-console.log("release-gates: probe-only channel keeps unverified writes off");
+console.log("release-gates: testflight-field keeps CASE relearn off and enables verified clears");
 
 const bluetooth = fs.readFileSync(path.join(classic, "bluetooth.js"), "utf8");
 assert.match(
   bluetooth,
   /channel === "app-store-candidate" \|\| gates\.channel === "testflight-probe-only"/,
 );
-console.log("release-gates: classic bluetooth fail-closes probe-only");
+console.log("release-gates: classic bluetooth still fail-closes probe-only");
 
 const scanner = fs.readFileSync(iosScanner, "utf8");
 assert.match(
