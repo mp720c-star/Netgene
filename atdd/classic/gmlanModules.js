@@ -22,8 +22,17 @@
  *   until a module answers on that truck. UUDT IDs (541/543) are DERIVED from
  *   the GMW3110 low-byte rule and are also unconfirmed.
  *
- * This file only reads. It never sends a clear, session change, security
- * access, routine, write or programming request.
+ * discoverModules() and readModule() only read. clearModule() is the single
+ * write in this file: GMW3110 ClearDiagnosticInformation $04 to one BCM/EBCM
+ * node, only when the caller asks for it (operator-confirmed Clear button).
+ * Nothing here sends a session change, security access, routine, write by
+ * identifier or programming request.
+ *
+ * Frame format (2026-12-05 field log, 2008 Sierra + FIXD): BCM 241 and EBCM
+ * 243 both answered on 641/643, but $A9 sent as a 4-byte frame got silence.
+ * GM testers send every diagnostic frame with DLC 8, padded with $AA (the
+ * same padding the ECM used in that log). Reads and the clear therefore try
+ * the short frame first (keeps old behaviour) and then the DLC-8 padded frame.
  */
 (function (root) {
   "use strict";
@@ -96,7 +105,20 @@
   // Status mask $12 = currentDTC | historyDTC (GMW3110 §8.18 example).
   var A9_STATUS_MASK = "12";
   var A9_REQUEST_RAW = "03A981" + A9_STATUS_MASK; // PCI 03 + A9 81 12, sent with ATCAF0.
+  var PAD_BYTE = "AA";
   var OBD_SUPPORTED_PIDS = "0100";
+  // GMW3110 ClearDiagnosticInformation: PCI 01 + $04. Positive reply $44.
+  var CLEAR_REQUEST_RAW = "0104";
+  var CLEAR_ROLES = Object.freeze({ ebcm: true, bcm: true });
+
+  /** Pad a raw CAF0 frame (hex) to DLC 8 with $AA. */
+  function padFrame(hex) {
+    var h = String(hex || "").toUpperCase();
+    while (h.length < 16) h += PAD_BYTE;
+    return h;
+  }
+  var A9_REQUEST_PADDED = padFrame(A9_REQUEST_RAW);
+  var CLEAR_REQUEST_PADDED = padFrame(CLEAR_REQUEST_RAW);
 
   var DISCOVERY_AT_COMMANDS = Object.freeze({
     ATH1: true,
@@ -104,6 +126,8 @@
     ATCAF0: true,
     ATCAF1: true,
     ATAR: true,
+    ATAL: true,
+    ATSTFF: true,
     ATSP6: true
   });
 
@@ -129,8 +153,15 @@
     if (DISCOVERY_AT_COMMANDS[c]) return true;
     if (/^AT(?:SH|CRA)[0-9A-F]{3}$/.test(c)) return true;
     if (c === OBD_SUPPORTED_PIDS) return true;
-    if (/^03A981[0-9A-F]{2}$/.test(c)) return true;
+    if (/^03A981[0-9A-F]{2}(?:AA){0,4}$/.test(c)) return true;
     return false;
+  }
+
+  /** Discovery allowlist plus the one GMLAN clear frame ($04, short or padded). */
+  function isAllowedClearCommand(command) {
+    var c = compact(command);
+    if (isAllowedDiscoveryCommand(c)) return true;
+    return c === CLEAR_REQUEST_RAW || c === CLEAR_REQUEST_PADDED;
   }
 
   function assertDiscoveryCommand(command) {
@@ -355,6 +386,217 @@
     };
   }
 
+
+  /** The node answered on its own ID (complete list, partial list, or a 7F negative). */
+  function isPresentState(state) {
+    return state === STATES.CONFIRMED || state === STATES.INCOMPLETE || state === STATES.NEGATIVE;
+  }
+
+  function a9Answered(p) {
+    return !!(p && (p.negative || p.endMarker || p.codes.length || p.foreignIds.length));
+  }
+
+  /**
+   * $A9 $81 for one node with CAF0 already allowed by the caller's allowlist.
+   * Order: short frame on UUDT filter, short on USDT filter (catches 7F),
+   * then DLC-8 padded frame on UUDT and on USDT. Stops at the first reply.
+   * The ATCRA set on entry must already be the node's UUDT ID.
+   */
+  async function readA9WithFallbacks(exchange, node, opts) {
+    var timeout = (opts && opts.a9TimeoutMs) || 3000;
+    await exchange(node, "ATCAF0", 600, "raw frames: UUDT replies carry no ISO-TP PCI");
+    await exchange(node, "ATAL", 600, "allow 8-byte raw frames");
+    var tries = [
+      { cmd: A9_REQUEST_RAW, filter: node.uudtResponse, note: "GMW3110 $A9 $81 mask $12" },
+      { cmd: A9_REQUEST_RAW, filter: node.usdtResponse, note: "GMW3110 $A9 $81 retry for USDT negative" },
+      { cmd: A9_REQUEST_PADDED, filter: node.uudtResponse, note: "$A9 $81 DLC-8 padded ($AA), UUDT filter" },
+      { cmd: A9_REQUEST_PADDED, filter: node.usdtResponse, note: "$A9 $81 DLC-8 padded ($AA), USDT filter" }
+    ];
+    var currentFilter = node.uudtResponse;
+    var last = null;
+    for (var t = 0; t < tries.length; t++) {
+      var tr = tries[t];
+      if (!tr.filter) continue;
+      if (tr.filter !== currentFilter) {
+        var cra = await exchange(node, "ATCRA" + tr.filter, 800, "receive filter " + tr.filter);
+        if (!headerAcknowledged(cra, "ATCRA" + tr.filter)) continue;
+        currentFilter = tr.filter;
+      }
+      var reply = await exchange(node, tr.cmd, timeout, tr.note);
+      var parsed = parseA9Reply(reply, node);
+      parsed.requestUsed = tr.cmd;
+      if (!last) last = parsed;
+      if (a9Answered(parsed)) return parsed;
+    }
+    return last || { codes: [], endMarker: false, availabilityMask: null, negative: null, ownFrames: 0, foreignIds: [], notices: [], requestUsed: null };
+  }
+
+  /** Parse the reply to $04 for one node: only the node's own USDT ID counts. */
+  function parseClearReply(raw, node) {
+    var usdt = upper(node && node.usdtResponse);
+    var accepted = false;
+    var negative = null;
+    var pending = false;
+    var foreignIds = [];
+    parseFrames(raw).forEach(function (f) {
+      if (f.id !== usdt) {
+        if (foreignIds.indexOf(f.id) === -1) foreignIds.push(f.id);
+        return;
+      }
+      var b = serviceBytes(f.bytes);
+      if (b[0] === 0x44) accepted = true;
+      else if (b[0] === 0x7f && b[1] === 0x04) {
+        if (b[2] === 0x78) pending = true;
+        else negative = { service: 0x04, nrc: b[2], meaning: NEGATIVE_RESPONSE_CODES[b[2]] || "unknown" };
+      }
+    });
+    return { accepted: accepted, negative: negative, pending: pending, foreignIds: foreignIds, notices: notices(raw) };
+  }
+
+  function makeExchange(send, log, now, allow) {
+    return async function exchange(node, command, timeoutMs, note) {
+      var cmd = allow(command);
+      var reply = "";
+      try {
+        reply = await send(cmd, timeoutMs);
+      } catch (err) {
+        reply = "(error: " + (err && err.message ? err.message : err) + ")";
+      }
+      log.record({
+        at: now(),
+        role: node ? node.role : null,
+        request: node ? node.request : null,
+        expectedResponse: node ? (node.readKind === "gmlan-a9" ? node.uudtResponse : node.usdtResponse) : null,
+        command: cmd,
+        reply: reply,
+        note: note
+      });
+      return reply == null ? "" : String(reply);
+    };
+  }
+
+  function assertClearCommand(command) {
+    if (!isAllowedClearCommand(command)) {
+      throw new Error("GMLAN clear path refused command " + compact(command));
+    }
+    return compact(command);
+  }
+
+  async function restoreFunctional(exchange, node) {
+    await exchange(node, "ATCAF1", 600, "restore auto-format");
+    await exchange(node, "ATAR", 600, "restore automatic receive");
+    var r = await exchange(node, "ATSH7DF", 600, "restore functional header");
+    return headerAcknowledged(r, "ATSH7DF");
+  }
+
+  /** Resolve a node from the candidate table by role or request ID. */
+  function candidateFor(nodeOrRole) {
+    if (!nodeOrRole) return null;
+    var key = typeof nodeOrRole === "string" ? upper(nodeOrRole) : upper(nodeOrRole.request);
+    var role = typeof nodeOrRole === "string" ? nodeOrRole.toLowerCase() : String(nodeOrRole.role || "").toLowerCase();
+    for (var i = 0; i < GMT900_CANDIDATES.length; i++) {
+      var c = GMT900_CANDIDATES[i];
+      if (c.readKind !== "gmlan-a9") continue;
+      if (c.request === key || c.role === role) return c;
+    }
+    return null;
+  }
+
+  /** True for 11-bit GMLAN BCM/EBCM nodes that must use $A9 / $04, not OBD modes. */
+  function isGmlanA9Node(node) {
+    return !!(node && candidateFor({ request: node.request }) && String(node.request || "").length === 3);
+  }
+
+  /**
+   * Read one GMLAN node's DTCs ($A9 $81). Read-only. Restores functional headers.
+   * Returns { state, present, complete, codes:[{code,...}], negative, requestUsed, rawLog, headersClean }.
+   */
+  async function readModule(send, nodeIn, options) {
+    var opts = options || {};
+    var node = candidateFor(nodeIn) || nodeIn;
+    var log = opts.rawLog || createRawLog();
+    var exchange = makeExchange(send, log, opts.now || function () { return new Date().toISOString(); }, assertDiscoveryCommand);
+    var out = { role: node.role, request: node.request, state: null, present: false, complete: false, codes: [], negative: null, requestUsed: null, rawLog: log, headersClean: true };
+    // Pin HS-GMLAN (11-bit / 500k). With ATSP0 and no prior OBD request the adapter
+    // searches using the ABS header and fails (field log: UNABLE TO CONNECT).
+    if (opts.pinProtocol !== false) await exchange(node, "ATSP6", 1500, "pin CAN 11-bit 500k (HS-GMLAN)");
+    await exchange(node, "ATH1", 600, "headers on");
+    await exchange(node, "ATS1", 600, "spaces on");
+    var sh = await exchange(node, "ATSH" + node.request, 800, "physical header");
+    if (!headerAcknowledged(sh, "ATSH" + node.request)) {
+      out.state = STATES.HEADER_NOT_CONFIRMED;
+      out.headersClean = await restoreFunctional(exchange, node);
+      return out;
+    }
+    var cra = await exchange(node, "ATCRA" + node.uudtResponse, 800, "receive filter on UUDT ID");
+    if (!headerAcknowledged(cra, "ATCRA" + node.uudtResponse)) {
+      out.state = STATES.FILTER_REJECTED;
+      out.headersClean = await restoreFunctional(exchange, node);
+      return out;
+    }
+    var parsed = await readA9WithFallbacks(exchange, node, opts);
+    out.state = classifyRead(node, parsed);
+    out.present = isPresentState(out.state);
+    out.complete = parsed.endMarker;
+    out.codes = parsed.codes;
+    out.negative = parsed.negative;
+    out.requestUsed = parsed.requestUsed;
+    out.headersClean = await restoreFunctional(exchange, node);
+    return out;
+  }
+
+  /**
+   * Clear one GMLAN BCM/EBCM with GMW3110 $04, then re-read with $A9.
+   * Only call after the operator confirmed the clear. Accept = $44 on the
+   * node's own USDT ID; adapter OK or another module's frame never counts.
+   * Returns { accepted, negative, requestUsed, before, after, verifiedClear, rawLog }.
+   */
+  async function clearModule(send, nodeIn, options) {
+    var opts = options || {};
+    var node = candidateFor(nodeIn) || nodeIn;
+    if (!node || !CLEAR_ROLES[String(node.role || "").toLowerCase()] || !node.usdtResponse) {
+      throw new Error("GMLAN clear is limited to the BCM / EBCM candidates");
+    }
+    var log = opts.rawLog || createRawLog();
+    var now = opts.now || function () { return new Date().toISOString(); };
+    var result = { role: node.role, request: node.request, accepted: false, negative: null, pending: false, requestUsed: null, before: null, after: null, verifiedClear: false, rawLog: log, headersClean: true };
+    result.before = opts.skipBefore ? null : await readModule(send, node, { rawLog: log, now: now, a9TimeoutMs: opts.a9TimeoutMs });
+    var exchange = makeExchange(send, log, now, assertClearCommand);
+    if (opts.pinProtocol !== false) await exchange(node, "ATSP6", 1500, "pin CAN 11-bit 500k (HS-GMLAN)");
+    await exchange(node, "ATH1", 600, "headers on");
+    await exchange(node, "ATS1", 600, "spaces on");
+    var sh = await exchange(node, "ATSH" + node.request, 800, "physical header");
+    if (!headerAcknowledged(sh, "ATSH" + node.request)) {
+      result.headersClean = await restoreFunctional(exchange, node);
+      return result;
+    }
+    var cra = await exchange(node, "ATCRA" + node.usdtResponse, 800, "receive filter on USDT ID for $44");
+    if (!headerAcknowledged(cra, "ATCRA" + node.usdtResponse)) {
+      result.headersClean = await restoreFunctional(exchange, node);
+      return result;
+    }
+    await exchange(node, "ATCAF0", 600, "raw frame with explicit PCI");
+    await exchange(node, "ATAL", 600, "allow 8-byte raw frames");
+    var tries = [CLEAR_REQUEST_RAW, CLEAR_REQUEST_PADDED];
+    for (var t = 0; t < tries.length; t++) {
+      var reply = await exchange(node, tries[t], opts.clearTimeoutMs || 4000, "GMW3110 $04 ClearDiagnosticInformation");
+      var parsed = parseClearReply(reply, node);
+      if (parsed.accepted || parsed.negative || parsed.pending) {
+        result.accepted = parsed.accepted;
+        result.negative = parsed.negative;
+        result.pending = parsed.pending && !parsed.accepted;
+        result.requestUsed = tries[t];
+        break;
+      }
+    }
+    result.headersClean = await restoreFunctional(exchange, node);
+    if (result.accepted || result.pending) {
+      result.after = await readModule(send, node, { rawLog: log, now: now, a9TimeoutMs: opts.a9TimeoutMs });
+      result.verifiedClear = !!(result.after && result.after.complete && result.after.codes.length === 0);
+    }
+    return result;
+  }
+
   /**
    * Read-only discovery. `send(command, timeoutMs)` must resolve to the raw
    * adapter reply string. Every command is checked against the read-only
@@ -438,23 +680,10 @@
       }
       var parsed;
       if (node.readKind === "gmlan-a9") {
-        await exchange(node, "ATCAF0", 600, "raw frames: UUDT replies carry no ISO-TP PCI");
-        var a9 = await exchange(node, A9_REQUEST_RAW, opts.a9TimeoutMs || 3000, "GMW3110 $A9 $81 mask $12");
-        parsed = parseA9Reply(a9, node);
-        // UUDT filter (e.g. 543) hides USDT negatives (7F A9 on 643). One retry
-        // with the USDT receive filter surfaces NEGATIVE_RESPONSE instead of a false NO_RESPONSE.
-        if (!parsed.negative && !parsed.endMarker && !parsed.codes.length && !parsed.foreignIds.length && node.usdtResponse) {
-          var craUsdt = await exchange(node, "ATCRA" + node.usdtResponse, 800, "receive filter on USDT ID to catch 7F negatives");
-          if (headerAcknowledged(craUsdt, "ATCRA" + node.usdtResponse)) {
-            var a9b = await exchange(node, A9_REQUEST_RAW, opts.a9TimeoutMs || 3000, "GMW3110 $A9 $81 retry for USDT negative");
-            var parsedUsdt = parseA9Reply(a9b, node);
-            if (parsedUsdt.negative || parsedUsdt.endMarker || parsedUsdt.codes.length || parsedUsdt.foreignIds.length) {
-              parsed = parsedUsdt;
-            }
-          }
-        }
+        parsed = await readA9WithFallbacks(exchange, node, opts);
         result.codes = parsed.endMarker || parsed.codes.length ? parsed.codes.map(function (c) { return c.code; }) : [];
         result.complete = parsed.endMarker;
+        result.requestUsed = parsed.requestUsed || null;
       } else {
         await exchange(node, "ATCAF1", 600, "ISO-TP auto-format for OBD request");
         var p = await exchange(node, OBD_SUPPORTED_PIDS, opts.obdTimeoutMs || 2500, "physical 0100 presence check");
@@ -464,6 +693,7 @@
       result.negative = parsed.negative;
       result.state = classifyRead(node, parsed);
       result.confirmedThisSession = result.state === STATES.CONFIRMED;
+      result.presentThisSession = isPresentState(result.state);
       results.push(result);
       headersClean = await restore(node);
     }
@@ -485,6 +715,17 @@
     decodeDtc: decodeDtc,
     classifyRead: classifyRead,
     createRawLog: createRawLog,
-    discoverModules: discoverModules
+    discoverModules: discoverModules,
+    A9_REQUEST_PADDED: A9_REQUEST_PADDED,
+    CLEAR_REQUEST_RAW: CLEAR_REQUEST_RAW,
+    CLEAR_REQUEST_PADDED: CLEAR_REQUEST_PADDED,
+    padFrame: padFrame,
+    isAllowedClearCommand: isAllowedClearCommand,
+    isPresentState: isPresentState,
+    isGmlanA9Node: isGmlanA9Node,
+    candidateFor: candidateFor,
+    parseClearReply: parseClearReply,
+    readModule: readModule,
+    clearModule: clearModule
   };
 })(typeof window !== "undefined" ? window : globalThis);

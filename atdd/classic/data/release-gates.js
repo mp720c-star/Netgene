@@ -2,14 +2,15 @@
 (function (root) {
   root.ATDD_RELEASE_GATES = {
     marketing_version: "1.2.0",
-    channel: "testflight-probe-only",
-    // Probe-only field candidate after Claude GMLAN module-ID fix: module clears and
-    // CASE relearn stay disabled until the owner confirms module IDs on the 2008 Sierra.
-    allow_unverified_vehicle_writes: false,
-    allow_mode_04_clear: false,
-    allow_module_clears: false,
+    channel: "testflight-field",
+    // Owner-authorized private TestFlight: verified clears / chassis reset / DIC clear
+    // enabled after Build 58 probe-only field report (scan only; no clear/reset/DIC).
+    // Cam / crank CASE relearn stays disabled (GMT900 J1850 path still unverified).
+    allow_unverified_vehicle_writes: true,
+    allow_mode_04_clear: true,
+    allow_module_clears: true,
     allow_case_relearn: false,
     notes:
-      "Probe-only TestFlight candidate: GMLAN read-only discovery enabled; unverified clears/relearns disabled. Re-enable writes only after owner field confirmation of module response IDs.",
+      "Private TestFlight field candidate: verified module clears and chassis/DIC reset enabled. CASE relearn remains disabled until GMT900 Mode AE is verified.",
   };
 })(typeof window !== "undefined" ? window : globalThis);

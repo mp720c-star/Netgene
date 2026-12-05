@@ -1,7 +1,7 @@
 name: atdd-ios-testflight
 
 on:
-  # Push one-shot removed after Probe-only build 58 upload run 47447731978 started.
+  # Push one-shot removed after GMLAN read+clear fix upload run 47576250134 started.
   # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
   workflow_dispatch:
     inputs:

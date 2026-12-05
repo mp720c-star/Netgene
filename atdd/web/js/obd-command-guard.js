@@ -93,7 +93,9 @@ export function assertAllowedObdCommand(command) {
     normalized === "AE04040400000000" ||
     /^AE04[0-9A-F]{12}$/.test(normalized) ||
     // GMLAN ReadDiagnosticInformation $A9 $81 <mask>, sent raw with ATCAF0 (PCI 03). Read-only (GMW3110 §8.18).
-    /^03A981[0-9A-F]{2}$/.test(normalized) ||
+    /^03A981[0-9A-F]{2}(?:AA){0,4}$/.test(normalized) ||
+    // GMLAN ClearDiagnosticInformation $04 with PCI, DLC-8 padded ($AA). Confirmed clear only.
+    normalized === "0104AAAAAAAAAAAA" ||
     /^01[0-9A-F]{2}$/.test(normalized) ||
     /^09[0-9A-F]{2}$/.test(normalized)
   ) {

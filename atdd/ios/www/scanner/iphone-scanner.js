@@ -219,7 +219,43 @@ async function sendOptional(scanner, command, timeoutMs) {
   }
 }
 
-function recordProbeIntoSession(report, hits) {
+function gmlanApi() {
+  return typeof window !== "undefined" ? window.ATDDGmlan : null;
+}
+
+function isGmlanA9Node(node) {
+  const g = gmlanApi();
+  return !!(g && typeof g.isGmlanA9Node === "function" && g.isGmlanA9Node(node));
+}
+
+/** Engine (Mode 03/07) codes into the session report: before until a clear ran, after once one did. */
+function recordEngineCodesIntoSession(codes, phase) {
+  const session = diagSession();
+  if (!session) return;
+  const snap = session.get();
+  const usePhase = phase || (snap.codesAfter.length || snap.chassisCodesAfter.length ? "after" : "before");
+  if (usePhase === "before") {
+    session.setCodesBefore(mergeUnique(snap.codesBefore.slice(), codes || []), snap.chassisCodesBefore);
+  } else {
+    session.setCodesAfter(mergeUnique([], codes || []), snap.chassisCodesAfter);
+  }
+  refreshDiagReportSummary();
+}
+
+/** buildReport + GMLAN $A9 codes, which never appear as Mode 03-style raw sections. */
+function buildProbeReport(sections, hits) {
+  const report = scanApi().buildReport(sections);
+  const extra = (hits && hits.gmlanCodes) || [];
+  if (!extra.length) return report;
+  const unique = mergeUnique((report.uniqueCodes || []).slice(), extra.map((r) => r.code));
+  const chassis = mergeUnique(
+    (report.chassisCodes || []).slice(),
+    extra.filter((r) => r.role === "ebcm" && /^C/.test(r.code)).map((r) => r.code)
+  );
+  return Object.assign({}, report, { uniqueCodes: unique, chassisCodes: chassis, answered: true });
+}
+
+function recordProbeIntoSession(report, hits, phase) {
   const session = diagSession();
   if (!session || !report) return;
   const chassis = report.chassisCodes || [];
@@ -233,10 +269,19 @@ function recordProbeIntoSession(report, hits) {
     }
   });
   const snap = session.get();
-  if (!snap.codesBefore.length && !snap.chassisCodesBefore.length) {
-    session.setCodesBefore(report.uniqueCodes || [], chassis);
+  const usePhase =
+    phase ||
+    (!snap.chassisCodesBefore.length && !snap.codesAfter.length && !snap.chassisCodesAfter.length ? "before" : "after");
+  if (usePhase === "before") {
+    session.setCodesBefore(
+      mergeUnique(snap.codesBefore.slice(), report.uniqueCodes || []),
+      mergeUnique(snap.chassisCodesBefore.slice(), chassis)
+    );
   } else {
-    session.setCodesAfter(report.uniqueCodes || [], chassis);
+    session.setCodesAfter(
+      mergeUnique(snap.codesAfter.slice(), report.uniqueCodes || []),
+      chassis
+    );
   }
   refreshDiagReportSummary();
 }
@@ -323,7 +368,8 @@ async function readModuleStepsSafe(scanner, node, sections, prefix) {
 }
 
 /** ABS/EBCM path: J1850 VPW + CAN. Beyond FIXD-app ABS on the same adapter. */
-async function probeAbsShort(scanner, sections) {
+async function probeAbsShort(scanner, sections, options) {
+  const probeOpts = options || {};
   const api = scanApi();
   const profile = adapterProfile || refreshAdapterProfile();
   const protocols =
@@ -346,7 +392,9 @@ async function probeAbsShort(scanner, sections) {
   const silentLimit = api.ABS_SILENT_NODE_LIMIT || 3;
   const deadline = Date.now() + budgetMs;
   const answered = [];
+  answered.gmlanCodes = [];
   const seen = new Set();
+  const gmlanDone = new Set();
   let timedOut = false;
   log(
     "ABS/EBCM path (" +
@@ -380,6 +428,39 @@ async function probeAbsShort(scanner, sections) {
         break protocolLoop;
       }
       const node = nodes[index];
+      // GMLAN EBCM/BCM: GMW3110 $A9 $81 (UUDT reply), never OBD 03/07 raw bytes.
+      if (isGmlanA9Node(node)) {
+        const key = String(node.request).toUpperCase();
+        if (gmlanDone.has(key)) continue;
+        gmlanDone.add(key);
+        const g = gmlanApi();
+        const prior = (probeOpts.gmlanResults || []).find((r) => String(r.request).toUpperCase() === key);
+        let read = null;
+        if (prior && (prior.presentThisSession || prior.confirmedThisSession)) {
+          read = { present: true, complete: !!prior.complete, codes: (prior.codes || []).map((c) => ({ code: c })), state: prior.state };
+          log("ABS/EBCM " + (node.label || node.request) + " already read by GMLAN discovery → " + prior.state + ".");
+        } else {
+          log("ABS/EBCM " + (node.label || node.request) + " via GMLAN $A9 $81 (UUDT " + (g.candidateFor(node) || {}).uudtResponse + ").");
+          read = await g.readModule((cmd, t) => sendOptional(scanner, cmd, t), node);
+          log("GMLAN " + node.request + " → " + read.state + (read.codes.length ? " codes=" + read.codes.map((c) => c.code).join(",") : ""));
+          const session = diagSession();
+          if (session && typeof session.logEvent === "function") session.logEvent("gmlan-raw-log", read.rawLog.toText());
+          if (read.present) gmlanConfirmedRoles[String((g.candidateFor(node) || {}).role || "ebcm")] = true;
+        }
+        const role = (g.candidateFor(node) || {}).role || "ebcm";
+        read.codes.forEach((c) => answered.gmlanCodes.push({ code: c.code, role }));
+        if (read.present) {
+          consecutiveSilent = 0;
+          if (!seen.has(key)) {
+            seen.add(key);
+            answered.push({ request: node.request, response: node.response, label: node.label || "", bus: node.bus || "can" });
+            rememberNode(node);
+          }
+        } else {
+          consecutiveSilent++;
+        }
+        continue;
+      }
       const attempts =
         typeof api.ebcmHeaderAttempts === "function"
           ? api.ebcmHeaderAttempts(node, profile)
@@ -506,6 +587,7 @@ async function readVehicle() {
 
     await restoreFunctional(scanner);
     log("Emissions read finished. Truck bus left at functional OBD address — no deep module sweep.");
+    recordEngineCodesIntoSession(codes);
 
     if (!codes.length) {
       if (!lastMilOn) {
@@ -535,7 +617,7 @@ async function runGmlanDiscovery(scanner) {
   const outcome = await gmlan.discoverModules((cmd, timeoutMs) => sendOptional(scanner, cmd, timeoutMs));
   const session = diagSession();
   outcome.results.forEach((r) => {
-    if (r.confirmedThisSession || r.state === "RESPONDED_ON_EXPECTED_ID") {
+    if (r.confirmedThisSession || r.presentThisSession || r.state === "RESPONDED_ON_EXPECTED_ID") {
       gmlanConfirmedRoles[String(r.role || "").toLowerCase()] = true;
     }
     log(
@@ -566,11 +648,11 @@ async function probeAbsOnly() {
   await perform(async () => {
     const scanner = active;
     await prepareAdapter(scanner);
-    await runGmlanDiscovery(scanner);
+    const discovery = await runGmlanDiscovery(scanner);
     await prepareAdapter(scanner);
     const sections = [];
-    const hits = await probeAbsShort(scanner, sections);
-    const report = scanApi().buildReport(sections);
+    const hits = await probeAbsShort(scanner, sections, { gmlanResults: discovery ? discovery.results : [] });
+    const report = buildProbeReport(sections, hits);
     recordProbeIntoSession(report, hits);
     if (report.uniqueCodes.length) {
       const existing = field.value.split(/\n+/).map((s) => s.trim()).filter(Boolean);
@@ -859,6 +941,62 @@ async function clearModuleTargets(scanner, api, profile, options) {
   let clearedCount = 0;
   const accepts = [];
   let timedOut = false;
+  // GMLAN BCM/EBCM (241/243): GMW3110 $04 with explicit PCI, accept = $44 on the
+  // node's own USDT ID, then $A9 re-read. The generic loop below would send
+  // UDS $14 to a GMLAN module, which GMLAN does not define.
+  const g = gmlanApi();
+  if (g && typeof g.clearModule === "function") {
+    const gmlanTargets = clearTargets.filter(isGmlanA9Node);
+    for (const node of gmlanTargets) {
+      const idx = clearTargets.indexOf(node);
+      if (idx >= 0) clearTargets.splice(idx, 1);
+      log("GMLAN clear " + (node.label || node.request) + ": $04 to " + node.request + ", expecting $44 on " + (g.candidateFor(node) || {}).usdtResponse + ".");
+      let res;
+      try {
+        res = await g.clearModule((cmd, t) => sendOptional(scanner, cmd, t), node);
+      } catch (error) {
+        log("GMLAN clear refused: " + (error?.message || error));
+        continue;
+      }
+      const session = diagSession();
+      if (session && typeof session.logEvent === "function") session.logEvent("gmlan-raw-log", res.rawLog.toText());
+      if (session && typeof session.logFieldExchange === "function") {
+        session.logFieldExchange({
+          mode: "clear",
+          protocol: "GMLAN",
+          role: res.role,
+          requestId: res.request,
+          responseId: (g.candidateFor(node) || {}).usdtResponse,
+          phase: res.accepted ? "TARGET_MODULE_RESPONDED_CLEAR_ACCEPT" : res.negative ? "NEGATIVE_RESPONSE" : "UNVERIFIED_RESULT",
+          raw: res.negative ? res.negative.meaning : "",
+          parsedCodes: res.after ? res.after.codes.map((c) => c.code) : [],
+        });
+      }
+      if (res.negative) log("GMLAN clear at " + node.request + " refused by module: " + res.negative.meaning + " (engine off, vehicle stopped, key on).");
+      if (res.accepted) {
+        clearedCount++;
+        accepts.push({
+          node,
+          clearCmd: res.requestUsed,
+          reply: "",
+          protocol: "GMLAN",
+          beforeCodes: res.before ? res.before.codes.map((c) => c.code) : [],
+          gmlanResult: res,
+        });
+        log((opts.successLabel || "Module clear") + " accepted at " + (node.label || node.request) + " ($44 on own ID).");
+        if (opts.stopOnFirstAccept !== false) {
+          await restoreFunctional(scanner);
+          return { clearedCount, accepts };
+        }
+      } else if (!res.negative) {
+        log("GMLAN clear at " + node.request + ": no $44 on its own ID.");
+      }
+    }
+    if (!clearTargets.length) {
+      await restoreFunctional(scanner);
+      return { clearedCount, accepts };
+    }
+  }
   for (const command of setup) await sendOptional(scanner, command, 2000);
   outer: for (const protocol of protocols) {
     if (api.budgetExceeded ? api.budgetExceeded(deadline) : Date.now() >= deadline) {
@@ -981,7 +1119,14 @@ async function clearModuleTargets(scanner, api, profile, options) {
 async function verifyAcceptedClears(scanner, api, accepts, label) {
   const verdicts = [];
   for (const acc of accepts || []) {
-    const after = await readModuleCodesForVerifiedClear(scanner, api, acc.node);
+    const gr = acc.gmlanResult;
+    const after = gr
+      ? {
+          codes: gr.after ? gr.after.codes.map((c) => c.code) : [],
+          reReadOk: !!(gr.after && gr.after.complete),
+          replies: [],
+        }
+      : await readModuleCodesForVerifiedClear(scanner, api, acc.node);
     const verdict = evaluateModuleClearVerdict({
       moduleLabel: (acc.node && (acc.node.label || acc.node.request)) || label || "module",
       accepted: true,
@@ -1042,6 +1187,8 @@ async function clearEcm() {
       reReadOk,
     });
     log(verdict.message);
+    recordEngineCodesIntoSession(mergeUnique(beforeStored.codes.slice(), beforePending.codes), "before");
+    recordEngineCodesIntoSession(afterCodes, "after");
     showCodes(
       afterCodes,
       [afterStored.reply, afterPending.reply].filter(Boolean).join("\n"),
@@ -1479,8 +1626,8 @@ async function resetChassisAid(kind) {
     }
     const beforeSections = [];
     const beforeHits = await probeAbsShort(scanner, beforeSections);
-    const beforeReport = api.buildReport(beforeSections);
-    recordProbeIntoSession(beforeReport, beforeHits);
+    const beforeReport = buildProbeReport(beforeSections, beforeHits);
+    recordProbeIntoSession(beforeReport, beforeHits, "before");
     if (beforeReport.uniqueCodes.length) {
       const existing = field.value.split(/\n+/).map((s) => s.trim()).filter(Boolean);
       showCodes(
@@ -1530,8 +1677,8 @@ async function resetChassisAid(kind) {
     const verified = await verifyAcceptedClears(scanner, api, absCleared.accepts, label);
     const afterSections = [];
     const afterHits = await probeAbsShort(scanner, afterSections);
-    const afterReport = api.buildReport(afterSections);
-    recordProbeIntoSession(afterReport, afterHits);
+    const afterReport = buildProbeReport(afterSections, afterHits);
+    recordProbeIntoSession(afterReport, afterHits, "after");
     if (afterReport.uniqueCodes.length) {
       showCodes(
         afterReport.uniqueCodes,

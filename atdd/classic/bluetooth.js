@@ -774,6 +774,13 @@
           break protocolLoop;
         }
         const node = nodes[index];
+        // GMLAN EBCM/BCM (243/241) are read by GMW3110 $A9 in runReadOnlyModuleDiscovery below.
+        // Sending OBD 03/07 raw bytes to them only produced malformed-frame negatives.
+        const gmlanNodeApi = global.ATDDGmlan;
+        if (gmlanNodeApi && typeof gmlanNodeApi.isGmlanA9Node === "function" && gmlanNodeApi.isGmlanA9Node(node)) {
+          log("ABS/EBCM " + (node.label || node.request) + " → GMLAN $A9 discovery (below).");
+          continue;
+        }
         const attempts =
           typeof scan.ebcmHeaderAttempts === "function"
             ? scan.ebcmHeaderAttempts(node, profile)
@@ -888,10 +895,36 @@
       }
     }
     const moduleDiscovery = await runReadOnlyModuleDiscovery(scan, profile);
+    const gmlanCodes = [];
+    moduleDiscovery.forEach(function (item) {
+      if (item.protocol !== "GMLAN") return;
+      (item.codes || []).forEach(function (code) {
+        gmlanCodes.push({ code: code, role: item.role });
+      });
+      if (item.present && (item.role === "ebcm" || item.role === "bcm")) {
+        const key = String(item.requestId || "").toUpperCase();
+        if (!seenAnswer.has(key)) {
+          seenAnswer.add(key);
+          answered.push({ request: item.requestId, response: item.usdtResponse, label: "GMLAN " + item.role.toUpperCase() + " " + item.requestId, role: item.role, bus: "can" });
+        }
+      }
+    });
     answeredNodes = answered;
     for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 350);
     await sendOptional("ATH0", 400);
-    const report = scan.buildReport(sections);
+    const baseReport = scan.buildReport(sections);
+    const report = gmlanCodes.length
+      ? Object.assign({}, baseReport, {
+          uniqueCodes: Array.from(new Set((baseReport.uniqueCodes || []).concat(gmlanCodes.map((r) => r.code)))),
+          chassisCodes: Array.from(
+            new Set(
+              (baseReport.chassisCodes || []).concat(
+                gmlanCodes.filter((r) => r.role === "ebcm" && /^C/.test(r.code)).map((r) => r.code)
+              )
+            )
+          )
+        })
+      : baseReport;
     const session = diagSession();
     if (session) {
       const chassis = report.chassisCodes || [];
@@ -1028,7 +1061,7 @@
       gmlanConfirmedRoles = Object.create(null);
       const g = await gmlan.discoverModules((cmd, waitMs) => sendOptional(cmd, waitMs));
       g.results.forEach((r) => {
-        if (r.confirmedThisSession || r.state === "RESPONDED_ON_EXPECTED_ID") {
+        if (r.confirmedThisSession || r.presentThisSession || r.state === "RESPONDED_ON_EXPECTED_ID") {
           gmlanConfirmedRoles[String(r.role || "").toLowerCase()] = true;
         }
         logFieldExchange({
@@ -1041,7 +1074,16 @@
           raw: (r.negative && r.negative.meaning) || "",
           parsedCodes: r.codes
         });
-        out.push({ role: r.role, protocol: "GMLAN", requestId: r.request, responseId: r.expectedResponse, state: r.state });
+        out.push({
+          role: r.role,
+          protocol: "GMLAN",
+          requestId: r.request,
+          responseId: r.expectedResponse,
+          usdtResponse: (gmlan.candidateFor && (gmlan.candidateFor(r.role) || {}).usdtResponse) || null,
+          state: r.state,
+          present: !!(r.presentThisSession || r.confirmedThisSession),
+          codes: r.codes || []
+        });
         log(
           "GMLAN " +
             String(r.role || "?").toUpperCase() +
@@ -1173,10 +1215,56 @@
         Math.round(budgetMs / 1000) +
         "s."
     );
-    for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
     let clearedCount = 0;
     const accepts = [];
     let timedOut = false;
+    // GMLAN BCM/EBCM: GMW3110 $04, accept only $44 on the node's own USDT ID, then $A9 re-read.
+    const gmlan = global.ATDDGmlan;
+    if (gmlan && typeof gmlan.clearModule === "function") {
+      for (const node of nodes.filter((n) => gmlan.isGmlanA9Node(n))) {
+        nodes.splice(nodes.indexOf(node), 1);
+        let res;
+        try {
+          res = await gmlan.clearModule((cmd, waitMs) => sendOptional(cmd, waitMs), node);
+        } catch (err) {
+          log("GMLAN clear refused: " + (err && err.message ? err.message : err));
+          continue;
+        }
+        log("GMLAN clear raw log:\n" + res.rawLog.toText());
+        logFieldExchange({
+          mode: "clear",
+          protocol: "GMLAN",
+          role: res.role,
+          requestId: res.request,
+          responseId: (gmlan.candidateFor(node) || {}).usdtResponse || null,
+          phase: res.accepted ? "TARGET_MODULE_RESPONDED_CLEAR_ACCEPT" : res.negative ? "NEGATIVE_RESPONSE" : "UNVERIFIED_RESULT",
+          raw: res.negative ? res.negative.meaning : ""
+        });
+        if (res.negative) log("GMLAN clear at " + node.request + " refused: " + res.negative.meaning + " (engine off, vehicle stopped).");
+        if (res.accepted) {
+          clearedCount++;
+          accepts.push({ node, clearCmd: res.requestUsed, reply: "", protocol: "GMLAN", gmlanResult: res });
+          log(
+            (opts.successLabel || "Module clear") +
+              " accepted at " +
+              (node.label || node.request) +
+              " ($44 on own ID)." +
+              (res.after
+                ? " Re-read: " + (res.after.codes.length ? res.after.codes.map((c) => c.code).join(", ") + " returned" : res.after.complete ? "no codes" : "incomplete")
+                : "")
+          );
+          if (opts.stopOnFirstAccept !== false) {
+            for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
+            return { clearedCount, accepts };
+          }
+        }
+      }
+      if (!nodes.length) {
+        for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
+        return { clearedCount, accepts };
+      }
+    }
+    for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
     outer: for (const protocol of protocols) {
       if (scan.budgetExceeded ? scan.budgetExceeded(deadline) : Date.now() >= deadline) {
         timedOut = true;

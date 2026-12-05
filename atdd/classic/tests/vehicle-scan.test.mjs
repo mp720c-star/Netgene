@@ -149,7 +149,7 @@ assert.ok(scan.FIXD_EBCM_PROTOCOLS.some((step) => step.command === "ATSP6"));
 assert.ok(scan.FIXD_EBCM_PROTOCOLS.some((step) => step.command === "ATSP7"));
 assert.ok(scan.CHASSIS_EBCM_PROTOCOLS.some((step) => step.command === "ATSP6"));
 assert.ok(scan.GM_J1850_NODES.some((node) => node.request === "6C29F1"));
-assert.deepEqual(list(scan.CHASSIS_EBCM_SETUP), ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+assert.deepEqual(list(scan.CHASSIS_EBCM_SETUP), ["ATH1", "ATAL", "ATCAF1", "ATSTFF"]);
 assert.equal(scan.classifyAdapter("OBDLink CX", "STN2120").id, "chassis");
 assert.equal(scan.classifyAdapter("Vgate iCar Pro", "").id, "chassis");
 assert.equal(scan.classifyAdapter("FIXD", "ELM327").id, "fixd");
@@ -171,8 +171,8 @@ assert.deepEqual(
   list(scan.ebcmHeaderAttempts({ request: "241", response: "641" }, { id: "chassis" })[0].commands),
   ["ATSH241", "ATCRA641", "ATFCSH241", "ATFCSD300000", "ATFCSM1"]
 );
-assert.deepEqual(list(scan.ebcmSetupFor({ id: "chassis" })), ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
-assert.deepEqual(list(scan.ebcmSetupFor({ id: "fixd" })), ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]);
+assert.deepEqual(list(scan.ebcmSetupFor({ id: "chassis" })), ["ATH1", "ATAL", "ATCAF1", "ATSTFF"]);
+assert.deepEqual(list(scan.ebcmSetupFor({ id: "fixd" })), ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF1"]);
 assert.equal(scan.protocolBus({ command: "ATTP2" }), "j1850");
 assert.equal(scan.ebcmNodesFor({ command: "ATSP2", bus: "j1850" })[0].request, "6C29F1");
 assert.deepEqual(list(scan.ebcmClearCommandsFor({ request: "6C29F1", bus: "j1850" })), ["14", "14FFFF00", "14FFFFFF"]);
