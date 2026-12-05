@@ -1,10 +1,8 @@
 name: atdd-ios-testflight
 
 on:
-  # One-shot: owner-authorized GMLAN EBCM/BCM read+clear fix private TestFlight. Remove after run starts.
-  push:
-    branches:
-      - cursor/atdd-clears-enabled-tf-8625
+  # Push one-shot removed after GMLAN read+clear fix upload run 47576250134 started.
+  # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
   workflow_dispatch:
     inputs:
       upload:
