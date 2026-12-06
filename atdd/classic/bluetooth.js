@@ -727,8 +727,8 @@
     const setup =
       (typeof scan.ebcmSetupFor === "function" && scan.ebcmSetupFor(profile)) ||
       (profile && profile.id === "fixd"
-        ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
-        : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+        ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF1"]
+        : ["ATH1", "ATAL", "ATCAF1", "ATSTFF"]);
     const looksAbs =
       typeof scan.replyLooksLikeAbs === "function" ? scan.replyLooksLikeAbs : scan.replyHasVehicleData;
     const sections = [];
@@ -1200,8 +1200,8 @@
       opts.setup ||
       (typeof scan.ebcmSetupFor === "function" && scan.ebcmSetupFor(profile)) ||
       (profile && profile.id === "fixd"
-        ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
-        : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+        ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF1"]
+        : ["ATH1", "ATAL", "ATCAF1", "ATSTFF"]);
     const budgetMs = opts.budgetMs || scan.ABS_CLEAR_BUDGET_MS || 90000;
     const silentLimit = scan.ABS_SILENT_NODE_LIMIT || 3;
     const silent =

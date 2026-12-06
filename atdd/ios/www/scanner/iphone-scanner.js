@@ -296,6 +296,7 @@ async function prepareAdapter(scanner) {
 
 async function restoreFunctional(scanner) {
   const api = scanApi();
+  // RESTORE_HEADER includes ATCAF1 so Mode 03/07 keep ISO-TP framing after GMLAN ATCAF0.
   for (const command of api.RESTORE_HEADER) await sendOptional(scanner, command, 2500);
   await sendOptional(scanner, "ATH0", 2500);
 }
@@ -639,7 +640,14 @@ async function runGmlanDiscovery(scanner) {
     }
   });
   if (session && typeof session.logEvent === "function") session.logEvent("gmlan-raw-log", outcome.rawLog.toText());
-  if (!outcome.headersClean) log("GMLAN discovery stopped: functional header could not be restored. Reconnect before further reads.");
+  if (!outcome.headersClean) {
+    log("GMLAN discovery stopped: functional header could not be restored. Resetting adapter before further reads.");
+    try {
+      await prepareAdapter(scanner);
+    } catch (_) {
+      /* reconnect still required if ATZ fails */
+    }
+  }
   return outcome;
 }
 
@@ -870,8 +878,9 @@ async function readModuleCodesForVerifiedClear(scanner, api, node) {
   if (
     gmlan &&
     typeof gmlan.parseA9Reply === "function" &&
+    typeof gmlan.isGmlanA9Node === "function" &&
     node &&
-    (node.role === "ebcm" || node.role === "bcm" || /243|241/i.test(String(node.request || "")))
+    gmlan.isGmlanA9Node(node)
   ) {
     try {
       const hdr = attempts[0] && attempts[0].commands ? attempts[0].commands : ["ATSH" + node.request];
@@ -894,6 +903,11 @@ async function readModuleCodesForVerifiedClear(scanner, api, node) {
       }
     } catch (_) {
       /* discovery helper optional */
+    } finally {
+      // Never leave ATCAF0 sticky — Mode 03/07 "scan" dies without the PCI byte.
+      await sendOptional(scanner, "ATCAF1", 1500);
+      await sendOptional(scanner, "ATAR", 1500);
+      await sendOptional(scanner, "ATSH7DF", 2000);
     }
   }
   return { codes: parsed.codes.slice(), reReadOk: reReadOk, replies };

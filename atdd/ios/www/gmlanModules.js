@@ -397,9 +397,19 @@
   }
 
   /**
+   * Adapter is stuck searching / cannot open the bus. Further $A9 frame-shape
+   * retries under the same protocol only burn the Probe budget (field log:
+   * ATSP0 + physical ABS header → SEARCHING / UNABLE TO CONNECT).
+   */
+  function isBusSearchFailure(reply) {
+    return /\bUNABLE TO CONNECT\b|\bBUS INIT\b|\bSEARCHING\b|\(error:/i.test(String(reply == null ? "" : reply));
+  }
+
+  /**
    * $A9 $81 for one node with CAF0 already allowed by the caller's allowlist.
    * Order: short frame on UUDT filter, short on USDT filter (catches 7F),
    * then DLC-8 padded frame on UUDT and on USDT. Stops at the first reply.
+   * Aborts remaining tries on bus-search / transport failure.
    * The ATCRA set on entry must already be the node's UUDT ID.
    */
   async function readA9WithFallbacks(exchange, node, opts) {
@@ -427,6 +437,12 @@
       parsed.requestUsed = tr.cmd;
       if (!last) last = parsed;
       if (a9Answered(parsed)) return parsed;
+      if (isBusSearchFailure(reply)) {
+        if (parsed.notices && parsed.notices.indexOf("bus-search-abort") === -1) {
+          parsed.notices = (parsed.notices || []).concat(["bus-search-abort"]);
+        }
+        return parsed;
+      }
     }
     return last || { codes: [], endMarker: false, availabilityMask: null, negative: null, ownFrames: 0, foreignIds: [], notices: [], requestUsed: null };
   }
@@ -639,6 +655,12 @@
       return headerAcknowledged(r, "ATSH7DF");
     }
 
+    // Pin HS-GMLAN before any physical header. Without this, prepareAdapter's
+    // ATSP0 + ATSH241/243 makes the adapter SEARCH and hang Probe ABS / Clear
+    // BCM (field log: UNABLE TO CONNECT). readModule / clearModule already pin.
+    if (opts.pinProtocol !== false) {
+      await exchange(null, "ATSP6", 1500, "pin CAN 11-bit 500k (HS-GMLAN) before discovery");
+    }
     await exchange(null, "ATH1", 600, "headers on so every reply carries its CAN ID");
     await exchange(null, "ATS1", 600, "spaces on");
 
@@ -716,6 +738,7 @@
     classifyRead: classifyRead,
     createRawLog: createRawLog,
     discoverModules: discoverModules,
+    isBusSearchFailure: isBusSearchFailure,
     A9_REQUEST_PADDED: A9_REQUEST_PADDED,
     CLEAR_REQUEST_RAW: CLEAR_REQUEST_RAW,
     CLEAR_REQUEST_PADDED: CLEAR_REQUEST_PADDED,
