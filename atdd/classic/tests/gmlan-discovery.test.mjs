@@ -104,6 +104,7 @@ const fixedNow = () => "2026-12-04T23:00:00.000Z";
   // read-only: nothing outside the allowlist was ever sent
   assert.ok(a.sent.every((s) => G.isAllowedDiscoveryCommand(s.cmd)), "only allowlisted commands sent");
   assert.ok(!a.sent.some((s) => /^(04|14|10|27|2E|3B|31|34|36|A5|AE)/.test(s.cmd)), "no clear/session/write");
+  assert.equal(a.sent[0].cmd, "ATSP6", "discovery pins HS-GMLAN before ATH1 / physical headers");
   // A9 was sent on the EBCM header with a filter on its UUDT ID and auto-format off
   const idx = a.sent.findIndex((s) => s.header === "243" && s.cmd === "03A98112");
   assert.ok(idx > 0);

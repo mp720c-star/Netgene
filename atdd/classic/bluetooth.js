@@ -673,6 +673,9 @@
     if (!writeChar) throw new Error("Connect a scanner first.");
     const scan = global.ATDDVehicleScan;
     log("Quick emissions read for " + primaryVehicleLabel() + ". Key on, engine off. ABS is a separate button.");
+    // ATZ before Mode 03 so a prior Probe/Clear cannot leave ATCAF0 sticky
+    // (field log: "03" without PCI → 7F FF 11 and Code scan looks dead).
+    await resetFunctionalAddressing(scan);
     if (!scan) {
       log("Reading Mode 03 DTCs…");
       const reply = await sendCommand("03", 1500);
@@ -727,8 +730,8 @@
     const setup =
       (typeof scan.ebcmSetupFor === "function" && scan.ebcmSetupFor(profile)) ||
       (profile && profile.id === "fixd"
-        ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
-        : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+        ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF1"]
+        : ["ATH1", "ATAL", "ATCAF1", "ATSTFF"]);
     const looksAbs =
       typeof scan.replyLooksLikeAbs === "function" ? scan.replyLooksLikeAbs : scan.replyHasVehicleData;
     const sections = [];
@@ -1200,8 +1203,8 @@
       opts.setup ||
       (typeof scan.ebcmSetupFor === "function" && scan.ebcmSetupFor(profile)) ||
       (profile && profile.id === "fixd"
-        ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
-        : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
+        ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF1"]
+        : ["ATH1", "ATAL", "ATCAF1", "ATSTFF"]);
     const budgetMs = opts.budgetMs || scan.ABS_CLEAR_BUDGET_MS || 90000;
     const silentLimit = scan.ABS_SILENT_NODE_LIMIT || 3;
     const silent =

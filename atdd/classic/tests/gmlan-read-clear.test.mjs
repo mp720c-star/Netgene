@@ -182,6 +182,23 @@ await assert.rejects(() => G.clearModule(fakeTruck().send, { request: "7E0", rol
   assert.equal(r.ebcm.state, G.STATES.CONFIRMED);
   assert.deepEqual(plain(r.ebcm.codes), ["C0035", "C0561"]);
   assert.equal(r.ebcm.requestUsed, "03A98112AAAAAAAA");
+  assert.equal(t.sent[0].cmd, "ATSP6", "discovery pins HS-GMLAN before physical headers");
+}
+
+// 9b) bus-search failure aborts remaining $A9 frame-shape retries
+{
+  let a9 = 0;
+  const send = async (cmd) => {
+    if (cmd.startsWith("03A981")) {
+      a9 += 1;
+      return "SEARCHING...\rUNABLE TO CONNECT\r\r>";
+    }
+    return "OK\r\r>";
+  };
+  const out = await G.discoverModules(send, { now, nodes: [ebcm] });
+  assert.equal(out.results[0].state, G.STATES.NO_RESPONSE);
+  assert.equal(a9, 1, "do not burn 4× retries under UNABLE TO CONNECT");
+  assert.equal(G.isBusSearchFailure("UNABLE TO CONNECT"), true);
 }
 
 // 10) iPhone build routes GMLAN nodes through these helpers and records engine codes in the report
@@ -189,8 +206,14 @@ await assert.rejects(() => G.clearModule(fakeTruck().send, { request: "7E0", rol
   const src = fs.readFileSync(path.join(atdd, "ios/www/scanner/iphone-scanner.js"), "utf8");
   assert.match(src, /g\.clearModule\(/, "Clear ABS uses GMLAN $04 helper");
   assert.match(src, /g\.readModule\(/, "Probe ABS uses GMLAN $A9 helper");
+  assert.match(src, /gmlan\.isGmlanA9Node\(node\)/, "verified-clear A9 path gated on GMLAN nodes only");
+  assert.match(src, /Never leave ATCAF0 sticky/, "verified-clear restores ATCAF1 after A9");
   assert.match(src, /recordEngineCodesIntoSession\(mergeUnique\(beforeStored/, "Clear ECM writes codes before into the report");
   assert.match(src, /recordEngineCodesIntoSession\(codes\)/, "Read codes writes codes into the report");
+  assert.ok(!/ATCAF0"\s*\]/.test(src) && !/ATCAF0", "ATSTFF"/.test(src), "iPhone EBCM fallbacks must not force ATCAF0");
+  assert.deepEqual(plain(S.RESTORE_HEADER), ["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF"]);
+  const classicBt = fs.readFileSync(path.join(classic, "bluetooth.js"), "utf8");
+  assert.match(classicBt, /async function readCodesLive[\s\S]*?await resetFunctionalAddressing\(scan\)/, "classic Code scan ATZ-resets before Mode 03");
   for (const f of ["obdVehicleScan.js", "gmlanModules.js", "bluetooth.js"]) {
     assert.equal(
       fs.readFileSync(path.join(atdd, "ios/www", f), "utf8"),

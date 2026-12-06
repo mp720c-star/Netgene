@@ -924,7 +924,9 @@
     { command: "090A", timeoutMs: 2500, label: "module name" }
   ]);
 
-  var RESTORE_HEADER = Object.freeze(["ATFCSM0", "ATAR", "ATSH7DF"]);
+  // ATCAF1 must be restored after any GMLAN ATCAF0 path. Without it, Mode 03/07
+  // go out missing the ISO-TP length byte (field log: 7F FF 11) and "scan" looks dead.
+  var RESTORE_HEADER = Object.freeze(["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF"]);
   var CLEAR_EMISSIONS = "04";
   var CLEAR_MODULE = "14FFFFFF";
   var EXTENDED_SESSION = "1003";
