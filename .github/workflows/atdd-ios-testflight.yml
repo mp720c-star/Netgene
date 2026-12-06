@@ -1,8 +1,10 @@
 name: atdd-ios-testflight
 
 on:
-  # Push one-shot removed after GMLAN read+clear fix upload run 47576250134 started.
-  # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
+  # One-shot: owner-authorized Build 60 scan hang / sticky ATCAF0 fix private TestFlight. Remove after run starts.
+  push:
+    branches:
+      - cursor/atdd-dim-light-scan-afe8
   workflow_dispatch:
     inputs:
       upload:
