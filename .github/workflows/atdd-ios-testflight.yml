@@ -1,10 +1,8 @@
 name: atdd-ios-testflight
 
 on:
-  # One-shot: owner-authorized Build 60 scan hang / sticky ATCAF0 fix private TestFlight. Remove after run starts.
-  push:
-    branches:
-      - cursor/atdd-dim-light-scan-afe8
+  # Push one-shot removed after dim-light scan hang fix upload run 47637196202 started.
+  # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
   workflow_dispatch:
     inputs:
       upload:
