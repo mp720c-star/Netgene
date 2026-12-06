@@ -381,9 +381,9 @@ async function probeAbsShort(scanner, sections, options) {
   const setup =
     (typeof api.ebcmSetupFor === "function" && api.ebcmSetupFor(profile)) ||
     (profile && profile.id === "fixd"
-      ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
-      : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
-  const looksAbs =
+      ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF1"]
+      : ["ATH1", "ATAL", "ATCAF1", "ATSTFF"]);
+    const looksAbs =
     typeof api.replyLooksLikeAbs === "function" ? api.replyLooksLikeAbs : api.replyHasVehicleData;
   const silent =
     typeof api.isSilentBusReply === "function"
@@ -937,9 +937,9 @@ async function clearModuleTargets(scanner, api, profile, options) {
     opts.setup ||
     (typeof api.ebcmSetupFor === "function" && api.ebcmSetupFor(profile)) ||
     (profile && profile.id === "fixd"
-      ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF0"]
-      : ["ATH1", "ATAL", "ATCAF0", "ATSTFF"]);
-  const budgetMs = opts.budgetMs || api.ABS_CLEAR_BUDGET_MS || 90000;
+      ? ["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF1"]
+      : ["ATH1", "ATAL", "ATCAF1", "ATSTFF"]);
+    const budgetMs = opts.budgetMs || api.ABS_CLEAR_BUDGET_MS || 90000;
   const silentLimit = api.ABS_SILENT_NODE_LIMIT || 3;
   const silent =
     typeof api.isSilentBusReply === "function"

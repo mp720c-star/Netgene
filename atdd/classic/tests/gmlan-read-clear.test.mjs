@@ -210,7 +210,10 @@ await assert.rejects(() => G.clearModule(fakeTruck().send, { request: "7E0", rol
   assert.match(src, /Never leave ATCAF0 sticky/, "verified-clear restores ATCAF1 after A9");
   assert.match(src, /recordEngineCodesIntoSession\(mergeUnique\(beforeStored/, "Clear ECM writes codes before into the report");
   assert.match(src, /recordEngineCodesIntoSession\(codes\)/, "Read codes writes codes into the report");
+  assert.ok(!/ATCAF0"\s*\]/.test(src) && !/ATCAF0", "ATSTFF"/.test(src), "iPhone EBCM fallbacks must not force ATCAF0");
   assert.deepEqual(plain(S.RESTORE_HEADER), ["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF"]);
+  const classicBt = fs.readFileSync(path.join(classic, "bluetooth.js"), "utf8");
+  assert.match(classicBt, /async function readCodesLive[\s\S]*?await resetFunctionalAddressing\(scan\)/, "classic Code scan ATZ-resets before Mode 03");
   for (const f of ["obdVehicleScan.js", "gmlanModules.js", "bluetooth.js"]) {
     assert.equal(
       fs.readFileSync(path.join(atdd, "ios/www", f), "utf8"),

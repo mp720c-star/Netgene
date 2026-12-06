@@ -673,6 +673,9 @@
     if (!writeChar) throw new Error("Connect a scanner first.");
     const scan = global.ATDDVehicleScan;
     log("Quick emissions read for " + primaryVehicleLabel() + ". Key on, engine off. ABS is a separate button.");
+    // ATZ before Mode 03 so a prior Probe/Clear cannot leave ATCAF0 sticky
+    // (field log: "03" without PCI → 7F FF 11 and Code scan looks dead).
+    await resetFunctionalAddressing(scan);
     if (!scan) {
       log("Reading Mode 03 DTCs…");
       const reply = await sendCommand("03", 1500);
