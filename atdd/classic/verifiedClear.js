@@ -46,7 +46,8 @@
    * @param {boolean} opts.accepted — attributed clear-accept for THIS module
    * @param {string[]} [opts.beforeCodes]
    * @param {string[]} [opts.afterCodes]
-   * @param {boolean} opts.reReadOk — module answered the post-clear re-read on its own ID
+   * @param {boolean} opts.reReadOk — module answered with a complete positive DTC-list re-read
+   * @param {boolean} [opts.negativeResponse] — post-clear re-read was a negative ECU response
    * @param {string} [opts.moduleLabel]
    */
   function evaluateVerifiedClear(opts) {
@@ -56,6 +57,7 @@
     var before = normalizeCodes(opts.beforeCodes);
     var after = normalizeCodes(opts.afterCodes);
     var reReadOk = opts.reReadOk === true;
+    var negativeResponse = opts.negativeResponse === true;
 
     if (!accepted) {
       return Object.freeze({
@@ -68,13 +70,25 @@
         afterCodes: after
       });
     }
+    if (negativeResponse) {
+      return Object.freeze({
+        ok: false,
+        status: "negative",
+        message:
+          label +
+          " clear-accept was seen, but the post-clear re-read returned a negative ECU response (7F…). Not reporting success.",
+        returnedCodes: after.slice(),
+        beforeCodes: before,
+        afterCodes: after
+      });
+    }
     if (!reReadOk) {
       return Object.freeze({
         ok: false,
         status: "unverifiable",
         message:
           label +
-          " clear-accept was seen, but the module did not answer the post-clear re-read on its expected ID. Not reporting success.",
+          " clear-accept was seen, but the module did not return a complete positive DTC-list on post-clear re-read (NO DATA / STOPPED / CAN ERROR / OK / echo / malformed are not success). Not reporting success.",
         returnedCodes: after.slice(),
         beforeCodes: before,
         afterCodes: after
@@ -105,21 +119,48 @@
     });
   }
 
+  function isRejectedClearReadText(text) {
+    var raw = String(text || "");
+    if (!raw.trim()) return true;
+    if (typeof globalThis !== "undefined" && globalThis.ATDDVehicleScan) {
+      var api = globalThis.ATDDVehicleScan;
+      if (typeof api.isNonDiagnosticAdapterReply === "function" && api.isNonDiagnosticAdapterReply(raw)) {
+        return true;
+      }
+    }
+    var upper = raw.toUpperCase().replace(/>/g, " ").replace(/\s+/g, " ").trim();
+    if (!upper || upper === "?" || upper === "OK" || /^OK( OK)*$/.test(upper)) return true;
+    if (/^SEARCHING/.test(upper)) return true;
+    if (/^(AT[A-Z0-9]+)$/.test(upper.replace(/\s+/g, ""))) return true;
+    return /\bNO DATA\b|\bSTOPPED\b|\bCAN ERROR\b|\bBUS INIT\b|\bUNABLE TO CONNECT\b|\bBUFFER FULL\b/.test(
+      upper
+    );
+  }
+
   /**
    * Extract DTC strings from Mode 03/07-style or UDS/J1850 clear-path replies
    * using ATDDVehicleScan parsers when available.
+   * Never treats NO DATA / STOPPED / CAN ERROR / OK / echoes / negatives as codes.
    */
   function codesFromClearReadReplies(api, replies) {
     var codes = [];
     var sawData = false;
+    var sawNegative = false;
+    var sawValidDtcList = false;
     (replies || []).forEach(function (raw) {
       var text = String(raw || "");
       if (!text.trim()) return;
-      if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\b\?\b/i.test(text) && !/[0-9A-F]{2}/i.test(text.replace(/\s+/g, ""))) {
-        return;
+      if (isRejectedClearReadText(text)) return;
+      if (api && typeof api.replyHasNegativeResponse === "function" && api.replyHasNegativeResponse(text)) {
+        sawNegative = true;
+      }
+      if (api && typeof api.isValidPostClearModuleRead === "function" && api.isValidPostClearModuleRead(text)) {
+        sawValidDtcList = true;
+        sawData = true;
       }
       if (api && typeof api.parseMode03StyleCodes === "function") {
         var parsed = api.parseMode03StyleCodes(text);
+        if (parsed && parsed.sawNegative) sawNegative = true;
         if (parsed && parsed.codes && parsed.codes.length) {
           sawData = true;
           parsed.codes.forEach(function (c) {
@@ -127,19 +168,35 @@
           });
           return;
         }
+        if (parsed && parsed.endOfListSeen) {
+          sawData = true;
+          sawValidDtcList = true;
+        }
       }
       if (api && typeof api.parseElmReply === "function" && typeof api.interpretPayload === "function") {
         api.parseElmReply(text).forEach(function (message) {
           if (message.kind !== "data") return;
-          sawData = true;
           var interpreted = api.interpretPayload(message.bytes);
           if (!interpreted) return;
+          if (interpreted.type === "negative") {
+            sawNegative = true;
+            return;
+          }
+          sawData = true;
           if (interpreted.type === "dtc" && interpreted.codes) {
+            sawValidDtcList = true;
             interpreted.codes.forEach(function (c) {
               if (codes.indexOf(c) === -1) codes.push(c);
             });
           }
+          if (interpreted.type === "uds" && interpreted.records) {
+            sawValidDtcList = true;
+            interpreted.records.forEach(function (row) {
+              if (row && row.code && codes.indexOf(row.code) === -1) codes.push(row.code);
+            });
+          }
           if (interpreted.type === "module" && interpreted.records) {
+            sawValidDtcList = true;
             interpreted.records.forEach(function (row) {
               if (row && row.code && codes.indexOf(row.code) === -1) codes.push(row.code);
             });
@@ -147,7 +204,48 @@
         });
       }
     });
-    return Object.freeze({ codes: Object.freeze(codes.slice()), sawData: sawData });
+    return Object.freeze({
+      codes: Object.freeze(codes.slice()),
+      sawData: sawData,
+      sawNegative: sawNegative,
+      sawValidDtcList: sawValidDtcList
+    });
+  }
+
+  /**
+   * Aggregate per-module verdicts so one success cannot conceal another failure.
+   */
+  function summarizeModuleClearResults(moduleVerdicts) {
+    var rows = (moduleVerdicts || []).map(function (row) {
+      var verdict = row && row.verdict ? row.verdict : row;
+      return Object.freeze({
+        module: (row && (row.module || row.moduleLabel)) || (verdict && verdict.moduleLabel) || "module",
+        ok: !!(verdict && verdict.ok),
+        status: (verdict && verdict.status) || "unverifiable",
+        message: (verdict && verdict.message) || ""
+      });
+    });
+    var allOk = rows.length > 0 && rows.every(function (r) {
+      return r.ok;
+    });
+    var anyOk = rows.some(function (r) {
+      return r.ok;
+    });
+    var failures = rows.filter(function (r) {
+      return !r.ok;
+    });
+    return Object.freeze({
+      modules: Object.freeze(rows),
+      allCleared: allOk,
+      anyCleared: anyOk,
+      partial: anyOk && failures.length > 0,
+      failures: Object.freeze(failures),
+      summary: rows
+        .map(function (r) {
+          return r.module + ": " + r.status;
+        })
+        .join("; ")
+    });
   }
 
   /**
@@ -173,6 +271,8 @@
     evaluateVerifiedClear: evaluateVerifiedClear,
     normalizeCodes: normalizeCodes,
     codesFromClearReadReplies: codesFromClearReadReplies,
-    attributedClearAccepted: attributedClearAccepted
+    attributedClearAccepted: attributedClearAccepted,
+    isRejectedClearReadText: isRejectedClearReadText,
+    summarizeModuleClearResults: summarizeModuleClearResults
   };
 })(typeof window !== "undefined" ? window : globalThis);

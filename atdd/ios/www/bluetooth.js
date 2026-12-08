@@ -1175,10 +1175,12 @@
       const moduleLabel = node.label || node.request || label || "module";
       let afterCodes = [];
       let reReadOk = false;
+      let negativeResponse = false;
       const gr = acc.gmlanResult;
       if (gr && gr.after) {
         afterCodes = (gr.after.codes || []).map((c) => (c && c.code ? c.code : c)).filter(Boolean);
         reReadOk = !!gr.after.complete;
+        negativeResponse = !!(gr.after.negative || (gr.after.state && /NEG/i.test(String(gr.after.state))));
       } else if (scan) {
         const headers =
           (typeof scan.ebcmHeaderAttempts === "function" && scan.ebcmHeaderAttempts(node, adapterProfile)) ||
@@ -1196,16 +1198,24 @@
         for (const step of steps) {
           const reply = await sendOptional(step.command, Math.min(step.timeoutMs || 2500, 4000));
           replies.push(reply);
-          if (scan.replyHasVehicleData && scan.replyHasVehicleData(reply)) reReadOk = true;
-          else if (reply && String(reply).trim() && !/\bNO DATA\b|\bUNABLE TO CONNECT\b|\b\?\b/i.test(String(reply))) {
-            reReadOk = true;
+          if (typeof scan.isValidPostClearModuleRead === "function") {
+            if (scan.isValidPostClearModuleRead(reply)) reReadOk = true;
+          } else if (typeof scan.replyHasPositiveDtcList === "function") {
+            if (scan.replyHasPositiveDtcList(reply)) reReadOk = true;
+          }
+          if (typeof scan.replyHasNegativeResponse === "function" && scan.replyHasNegativeResponse(reply)) {
+            negativeResponse = true;
           }
         }
         if (helper && typeof helper.codesFromClearReadReplies === "function") {
-          afterCodes = helper.codesFromClearReadReplies(scan, replies).codes.slice();
+          const parsed = helper.codesFromClearReadReplies(scan, replies);
+          afterCodes = parsed.codes.slice();
+          if (parsed.sawNegative) negativeResponse = true;
+          if (parsed.sawValidDtcList) reReadOk = true;
         } else if (typeof scan.parseMode03StyleCodes === "function") {
           replies.forEach((raw) => {
             const parsed = scan.parseMode03StyleCodes(raw);
+            if (parsed && parsed.sawNegative) negativeResponse = true;
             (parsed.codes || []).forEach((c) => {
               if (c && afterCodes.indexOf(c) === -1) afterCodes.push(c);
             });
@@ -1220,7 +1230,8 @@
               accepted: true,
               beforeCodes: acc.beforeCodes || [],
               afterCodes,
-              reReadOk,
+              reReadOk: reReadOk && !negativeResponse,
+              negativeResponse,
             })
           : {
               ok: false,
@@ -1229,13 +1240,25 @@
               returnedCodes: afterCodes,
             };
       log(verdict.message);
-      verdicts.push({ accept: acc, verdict, afterCodes });
+      verdicts.push({ accept: acc, module: moduleLabel, moduleLabel, verdict, afterCodes });
     }
+    const summary =
+      helper && typeof helper.summarizeModuleClearResults === "function"
+        ? helper.summarizeModuleClearResults(verdicts)
+        : null;
+    if (summary && summary.summary) log("Module clear results — " + summary.summary);
     return {
       verdicts,
+      summary,
       anyCleared: verdicts.some((v) => v.verdict.ok),
+      allCleared: verdicts.length > 0 && verdicts.every((v) => v.verdict.ok),
       anyReturned: verdicts.some((v) => v.verdict.status === "returned"),
-      anyUnverifiable: verdicts.some((v) => v.verdict.status === "unverifiable" || v.verdict.status === "no-accept"),
+      anyUnverifiable: verdicts.some(
+        (v) =>
+          v.verdict.status === "unverifiable" ||
+          v.verdict.status === "no-accept" ||
+          v.verdict.status === "negative"
+      ),
     };
   }
 
@@ -1612,11 +1635,23 @@
     await resetFunctionalAddressing(scan);
     const afterStored = await sendCommand("03", 2500);
     const afterPending = await sendOptional("07", 2000);
-    const afterCodes =
+    const afterParsed =
       helper && typeof helper.codesFromClearReadReplies === "function"
-        ? helper.codesFromClearReadReplies(scan, [afterStored, afterPending]).codes.slice()
-        : parseMode03Response(afterStored);
-    const reReadOk = Boolean(afterStored && String(afterStored).trim());
+        ? helper.codesFromClearReadReplies(scan, [afterStored, afterPending])
+        : { codes: parseMode03Response(afterStored), sawNegative: false, sawValidDtcList: false };
+    const afterCodes = afterParsed.codes.slice();
+    const negativeResponse = !!(
+      afterParsed.sawNegative ||
+      (scan &&
+        typeof scan.replyHasNegativeResponse === "function" &&
+        (scan.replyHasNegativeResponse(afterStored) || scan.replyHasNegativeResponse(afterPending)))
+    );
+    const reReadOk = !!(
+      afterParsed.sawValidDtcList ||
+      (scan &&
+        typeof scan.isValidPostClearModuleRead === "function" &&
+        (scan.isValidPostClearModuleRead(afterStored) || scan.isValidPostClearModuleRead(afterPending)))
+    );
     const verdict =
       helper && typeof helper.evaluateVerifiedClear === "function"
         ? helper.evaluateVerifiedClear({
@@ -1624,7 +1659,8 @@
             accepted: ecmAccept,
             beforeCodes,
             afterCodes,
-            reReadOk,
+            reReadOk: reReadOk && !negativeResponse,
+            negativeResponse,
           })
         : { ok: false, status: "unverifiable", message: "ECM clear unverifiable.", returnedCodes: afterCodes };
     log(verdict.message);
@@ -1828,7 +1864,14 @@
     const bcmCleared = await runBcmClearCore(scan, profile);
     let bcmVerified = null;
     if (!bcmCleared.clearedCount) {
-      log("Clear BCM (DIC): no BCM accept on this adapter pass.");
+      log("Clear BCM (DIC): no BCM accept on this adapter pass. Reporting BCM failure separately.");
+      bcmVerified = {
+        anyCleared: false,
+        allCleared: false,
+        anyReturned: false,
+        anyUnverifiable: true,
+        verdicts: [{ module: "BCM", verdict: { ok: false, status: "no-accept", message: "BCM: no clear-accept." } }],
+      };
     } else {
       log("Clear BCM (DIC) accept(s) seen — verifying with BCM re-read.");
       bcmVerified = await verifyAcceptedClearsLive(scan, bcmCleared.accepts, "BCM");
@@ -1837,41 +1880,70 @@
       else log("Clear BCM (DIC): accept not verified on module re-read.");
     }
     const absCleared = await runAbsClearCore(scan, profile);
+    let absVerified = null;
     if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
-      showStabilitrakPanel({
-        reason: "clear-miss",
-        body:
-          "DIC / ABS clear did not get EBCM clear-accept (54). Message-center and Stabilitrak lamps usually stay on until EBCM accepts. Probe ABS / EBCM and try again, or use StabiliTrak / Traction → Lamps still on.",
-      });
-      return;
+      absVerified = {
+        anyCleared: false,
+        allCleared: false,
+        anyReturned: false,
+        anyUnverifiable: true,
+        verdicts: [
+          {
+            module: "ABS / EBCM",
+            verdict: { ok: false, status: "no-accept", message: "ABS / EBCM: no clear-accept." },
+          },
+        ],
+      };
+    } else {
+      log("Clear ABS / EBCM accept(s) seen after DIC — re-reading EBCM.");
+      absVerified = await verifyAcceptedClearsLive(scan, absCleared.accepts, "ABS / EBCM");
     }
-    log("Clear ABS / EBCM accept(s) seen after DIC — re-reading EBCM.");
-    const absVerified = await verifyAcceptedClearsLive(scan, absCleared.accepts, "ABS / EBCM");
-    if (absVerified.anyCleared) {
-      log("Clear DIC / dash + ABS verified clear on EBCM.");
+    const helper = global.ATDDVerifiedClear;
+    const combined =
+      helper && typeof helper.summarizeModuleClearResults === "function"
+        ? helper.summarizeModuleClearResults([
+            ...(bcmVerified && bcmVerified.verdicts ? bcmVerified.verdicts : []),
+            ...(absVerified && absVerified.verdicts ? absVerified.verdicts : []),
+          ])
+        : null;
+    const bcmOk = !!(bcmVerified && bcmVerified.anyCleared);
+    const absOk = !!(absVerified && absVerified.anyCleared);
+    const moduleLine =
+      (combined && combined.summary) ||
+      ("BCM: " + (bcmOk ? "cleared" : (bcmVerified && bcmVerified.verdicts && bcmVerified.verdicts[0] && bcmVerified.verdicts[0].verdict.status) || "failed") +
+        "; ABS/EBCM: " +
+        (absOk ? "cleared" : (absVerified && absVerified.verdicts && absVerified.verdicts[0] && absVerified.verdicts[0].verdict.status) || "failed"));
+    log("DIC individual module results — " + moduleLine);
+    if (bcmOk && absOk) {
+      log("Clear DIC / dash + ABS verified on BCM and ABS / EBCM.");
       if (scan && typeof scan.postClearBrakeLampHint === "function") log(scan.postClearBrakeLampHint());
       showStabilitrakPanel({
         reason: "clear-ok",
         body:
-          "DIC / dash + ABS verified (accept + zero codes on EBCM re-read). Tap Turn ON / re-enable for Stabilitrak / Traction (key off → door → 60s → drive >10 mph). Codes may return if the DIY repair is still open — that is expected.",
+          "DIC / dash + ABS verified on both BCM and EBCM (" +
+          moduleLine +
+          "). Tap Turn ON / re-enable for Stabilitrak / Traction (key off → door → 60s → drive >10 mph). Codes may return if the DIY repair is still open — that is expected.",
         autoStartReset: true,
       });
-    } else if (absVerified.anyReturned) {
+    } else if (absVerified && absVerified.anyReturned) {
       log("Clear DIC / ABS: EBCM codes returned — active faults need repair first.");
       showStabilitrakPanel({
         reason: "clear-returned",
         body:
-          "EBCM accepted the clear, but chassis codes came straight back. Repair the circuit, then Probe ABS and clear again. BCM verify: " +
-          (bcmVerified && bcmVerified.anyCleared ? "ok" : "not verified"),
+          "Individual results — " +
+          moduleLine +
+          ". EBCM codes returned after clear-accept. Repair the circuit, then Probe ABS and clear again. One module success does not conceal another failure.",
         autoStartReset: false,
       });
     } else {
-      log("Clear DIC / ABS: EBCM accept not verified on module re-read.");
+      log("Clear DIC / dash + ABS incomplete — not reporting overall success.");
       showStabilitrakPanel({
-        reason: "clear-unverifiable",
+        reason: bcmOk || absOk ? "clear-partial" : "clear-miss",
         body:
-          "A clear-accept was seen, but EBCM did not answer the post-clear re-read. Not reporting success. Probe ABS / EBCM and export the report.",
+          "Individual results — " +
+          moduleLine +
+          ". Overall DIC clear is not success unless BCM and ABS / EBCM both verify. Probe the failed module and export the report.",
         autoStartReset: false,
       });
     }

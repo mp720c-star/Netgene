@@ -535,12 +535,70 @@
     );
   }
 
+  /**
+   * Adapter chatter that must never count as a module diagnostic response.
+   * Includes NO DATA / STOPPED / CAN ERROR / OK / ?, SEARCHING, and bare AT echoes.
+   */
+  function isNonDiagnosticAdapterReply(reply) {
+    var text = String(reply || "")
+      .toUpperCase()
+      .replace(/>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text) return true;
+    if (text === "?" || text === "OK" || /^OK( OK)*$/.test(text)) return true;
+    if (/^SEARCHING/.test(text)) return true;
+    if (/^(AT[A-Z0-9]+)$/.test(text.replace(/\s+/g, ""))) return true;
+    if (
+      /\bNO DATA\b|\bSTOPPED\b|\bCAN ERROR\b|\bBUS INIT\b|\bUNABLE TO CONNECT\b|\bBUFFER FULL\b/.test(
+        text
+      )
+    ) {
+      return true;
+    }
+    // Lone ERROR (not embedded in a hex frame line).
+    if (/^ERROR$/.test(text) || /^ERROR /.test(text)) return true;
+    return false;
+  }
+
+  function replyHasNegativeResponse(raw) {
+    return parseElmReply(raw).some(function (message) {
+      if (message.kind !== "data") return false;
+      var interpreted = interpretPayload(message.bytes);
+      return !!(interpreted && interpreted.type === "negative");
+    });
+  }
+
+  /** Positive Mode 03/07/0A or service $19 DTC-list payload (empty list still counts). */
+  function replyHasPositiveDtcList(raw) {
+    return parseElmReply(raw).some(function (message) {
+      if (message.kind !== "data") return false;
+      var bytes = message.bytes || [];
+      if (!bytes.length || bytes[0] === 0x7f) return false;
+      return bytes[0] === 0x43 || bytes[0] === 0x47 || bytes[0] === 0x4a || bytes[0] === 0x59;
+    });
+  }
+
+  /**
+   * Post-clear re-read is valid only when the intended module returns a complete
+   * positive DTC-list response. NO DATA / STOPPED / CAN ERROR / OK / echoes /
+   * negatives / malformed frames never qualify.
+   */
+  function isValidPostClearModuleRead(reply) {
+    if (isNonDiagnosticAdapterReply(reply)) return false;
+    if (replyHasNegativeResponse(reply)) return false;
+    return replyHasPositiveDtcList(reply);
+  }
+
   function isSilentBusReply(reply) {
     var text = String(reply || "").toUpperCase().trim();
     if (!text) return true;
+    if (isNonDiagnosticAdapterReply(reply)) return true;
+    if (replyHasPositiveDtcList(reply)) return false;
+    if (replyHasNegativeResponse(reply)) return false;
     if (replyHasVehicleData(reply)) return false;
     if (typeof replyLooksLikeAbs === "function" && replyLooksLikeAbs(reply)) return false;
-    return /\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\bSTOPPED\b|\b\?\b/.test(text);
+    return /\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\bSTOPPED\b|\?/.test(text);
   }
 
   function budgetExceeded(deadlineMs) {
@@ -1289,10 +1347,15 @@
   function clearAccepted(reply, expectedResponseId) {
     var text = String(reply || "").toUpperCase();
     if (!text.trim()) return false;
-    if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\b\?\b/.test(text)) return false;
+    if (isNonDiagnosticAdapterReply(reply)) return false;
+    if (/\bNO DATA\b|\bSTOPPED\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\?/.test(text)) {
+      return false;
+    }
     var compact = text.replace(/[^0-9A-F]/g, "");
-    // Negative response to service 14 / Mode 04 is never a clear accept.
-    if (/7F14|7F04/.test(compact)) return false;
+    // Any negative ECU response is never a clear accept (not only 7F14/7F04).
+    if (replyHasNegativeResponse(reply) || /^7F/.test(compact) || /7F14|7F04/.test(compact)) {
+      return false;
+    }
     // 44 = Mode 04 / GMLAN $04 positive; 54 = service 14 positive.
     // Bare adapter "OK" is COMMAND_TRANSMITTED only — never treat as ECU clear success.
     // When expectedResponseId is set, only that module's accept counts.
@@ -1367,6 +1430,7 @@
     var messages = parseElmReply(raw);
     var codes = [];
     var endOfListSeen = false;
+    var sawNegative = false;
     function pushPair(a, b) {
       if (a === 0 && b === 0) {
         endOfListSeen = true;
@@ -1377,8 +1441,22 @@
       return true;
     }
     if (!messages.length) {
-      // Fallback for ATH0 single-line 43 XX …
+      // Fallback for ATH0 single-line 43 XX … — never for 7F negatives or adapter chatter.
+      if (isNonDiagnosticAdapterReply(raw)) {
+        return Object.freeze({
+          codes: Object.freeze([]),
+          endOfListSeen: false,
+          sawNegative: false
+        });
+      }
       var text = String(raw || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+      if (/^7F/.test(text)) {
+        return Object.freeze({
+          codes: Object.freeze([]),
+          endOfListSeen: false,
+          sawNegative: true
+        });
+      }
       var idx = text.indexOf("43");
       if (idx < 0) idx = text.indexOf("47");
       if (idx < 0) idx = text.indexOf("4A");
@@ -1394,14 +1472,38 @@
       messages.forEach(function (message) {
         if (message.kind !== "data") return;
         var bytes = message.bytes || [];
+        if (!bytes.length) return;
+        // Negative ECU responses (7F SID) must never be decoded as trouble codes.
+        if (bytes[0] === 0x7f) {
+          sawNegative = true;
+          return;
+        }
         var start = 0;
-        if (bytes[0] === 0x43 || bytes[0] === 0x47 || bytes[0] === 0x4a) start = 1;
+        if (bytes[0] === 0x43 || bytes[0] === 0x47 || bytes[0] === 0x4a) {
+          start = 1;
+        } else if (bytes[0] === 0x59) {
+          var interpreted = interpretPayload(bytes);
+          if (interpreted && interpreted.type === "uds" && interpreted.records) {
+            interpreted.records.forEach(function (row) {
+              if (row && row.code && codes.indexOf(row.code) === -1) codes.push(row.code);
+            });
+            return;
+          }
+          start = 1;
+        } else {
+          // Unknown / non-DTC service — do not invent codes from arbitrary bytes.
+          return;
+        }
         for (var j = start; j + 1 < bytes.length; j += 2) {
           if (!pushPair(bytes[j], bytes[j + 1])) break;
         }
       });
     }
-    return Object.freeze({ codes: Object.freeze(codes.slice()), endOfListSeen: endOfListSeen });
+    return Object.freeze({
+      codes: Object.freeze(codes.slice()),
+      endOfListSeen: endOfListSeen,
+      sawNegative: sawNegative
+    });
   }
 
   function attributeReplyToModule(node, reply) {
@@ -1588,7 +1690,10 @@
 
   function replyHasVehicleData(raw) {
     return parseElmReply(raw).some(function (message) {
-      return message.kind === "data" && interpretPayload(message.bytes);
+      if (message.kind !== "data") return false;
+      var interpreted = interpretPayload(message.bytes);
+      // Negatives prove the module answered, but are not diagnostic "data success".
+      return !!(interpreted && interpreted.type !== "negative");
     });
   }
 
@@ -1683,6 +1788,10 @@
     absCodeBadge: absCodeBadge,
     chassisAbsCandidates: chassisAbsCandidates,
     needsExtendedSession: needsExtendedSession,
+    isNonDiagnosticAdapterReply: isNonDiagnosticAdapterReply,
+    replyHasNegativeResponse: replyHasNegativeResponse,
+    replyHasPositiveDtcList: replyHasPositiveDtcList,
+    isValidPostClearModuleRead: isValidPostClearModuleRead,
     replyHasVehicleData: replyHasVehicleData,
     allProbeNodes: allProbeNodes,
     GM_TCM_NODES: GM_TCM_NODES,

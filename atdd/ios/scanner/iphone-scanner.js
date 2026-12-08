@@ -22,6 +22,8 @@ const resetStabilitrakBtn = el("btnBtResetStabilitrak");
 const tpmsRelearnBtn = el("btnBtTpmsRelearn");
 const diagReportBtn = el("btnBtDiagReport");
 const exportDiagReportBtn = el("btnBtExportDiagReport");
+const probeReportBtn = el("btnBtProbeReport");
+const exportProbeReportBtn = el("btnBtExportProbeReport");
 const relearnBtn = el("btnBtCamCrankRelearn");
 const disconnect = el("btnBtDisconnect");
 const scanAll = el("btnBtScanAll");
@@ -936,9 +938,15 @@ function clearAccepted(reply, nodeOrExpectedId) {
   if (api && typeof api.clearAccepted === "function") return api.clearAccepted(reply, expected || null);
   const text = String(reply || "").toUpperCase();
   if (!text.trim()) return false;
-  if (/\bNO DATA\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\b\?\b/.test(text)) return false;
+  if (api && typeof api.isNonDiagnosticAdapterReply === "function" && api.isNonDiagnosticAdapterReply(reply)) {
+    return false;
+  }
+  if (/\bNO DATA\b|\bSTOPPED\b|\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\?/.test(text)) return false;
+  if (api && typeof api.replyHasNegativeResponse === "function" && api.replyHasNegativeResponse(reply)) {
+    return false;
+  }
   const compact = text.replace(/[^0-9A-F]/g, "");
-  if (/7F14|7F04/.test(compact)) return false;
+  if (/7F14|7F04|^7F/.test(compact)) return false;
   // Fallback without the shared API still requires a service-byte frame — never bare OK.
   if (api && typeof api.clearAcceptFrames === "function") {
     return api.clearAcceptFrames(text, expected || null).length > 0;
@@ -965,10 +973,6 @@ function evaluateModuleClearVerdict(opts) {
 
 /** Read DTCs from one cleared module (same node), not a functional Mode 03/07 spray. */
 async function readModuleCodesForVerifiedClear(scanner, api, node) {
-  const silent =
-    typeof api.isSilentBusReply === "function"
-      ? api.isSilentBusReply
-      : (reply) => !String(reply || "").trim() || /\bNO DATA\b|\bUNABLE TO CONNECT\b|\b\?\b/i.test(String(reply));
   const attempts =
     typeof api.ebcmHeaderAttempts === "function"
       ? api.ebcmHeaderAttempts(node, adapterProfile || refreshAdapterProfile())
@@ -982,12 +986,20 @@ async function readModuleCodesForVerifiedClear(scanner, api, node) {
     ];
   const replies = [];
   let reReadOk = false;
+  let negativeResponse = false;
   for (const attempt of attempts) {
     for (const command of attempt.commands || []) await sendOptional(scanner, command, 2000);
     for (const step of steps) {
       const reply = await sendOptional(scanner, step.command, Math.min(step.timeoutMs || 3000, 5000));
       replies.push(reply);
-      if (!silent(reply)) reReadOk = true;
+      if (typeof api.isValidPostClearModuleRead === "function") {
+        if (api.isValidPostClearModuleRead(reply)) reReadOk = true;
+      } else if (typeof api.replyHasPositiveDtcList === "function") {
+        if (api.replyHasPositiveDtcList(reply)) reReadOk = true;
+      }
+      if (typeof api.replyHasNegativeResponse === "function" && api.replyHasNegativeResponse(reply)) {
+        negativeResponse = true;
+      }
     }
     if (reReadOk) break;
   }
@@ -995,8 +1007,9 @@ async function readModuleCodesForVerifiedClear(scanner, api, node) {
   const parsed =
     helper && typeof helper.codesFromClearReadReplies === "function"
       ? helper.codesFromClearReadReplies(api, replies)
-      : { codes: [], sawData: reReadOk };
-  if (parsed.sawData) reReadOk = true;
+      : { codes: [], sawData: reReadOk, sawNegative: negativeResponse, sawValidDtcList: reReadOk };
+  if (parsed.sawValidDtcList) reReadOk = true;
+  if (parsed.sawNegative) negativeResponse = true;
   // GMLAN $A9 path when the discovery helper is loaded (BCM/EBCM candidates).
   const gmlan = typeof window !== "undefined" ? window.ATDDGmlan : null;
   if (
@@ -1034,7 +1047,12 @@ async function readModuleCodesForVerifiedClear(scanner, api, node) {
       await sendOptional(scanner, "ATSH7DF", 2000);
     }
   }
-  return { codes: parsed.codes.slice(), reReadOk: reReadOk, replies };
+  return {
+    codes: parsed.codes.slice(),
+    reReadOk: reReadOk && !negativeResponse,
+    negativeResponse,
+    replies,
+  };
 }
 
 async function clearModuleTargets(scanner, api, profile, options) {
@@ -1259,28 +1277,40 @@ async function clearModuleTargets(scanner, api, profile, options) {
 async function verifyAcceptedClears(scanner, api, accepts, label) {
   const verdicts = [];
   for (const acc of accepts || []) {
+    const moduleLabel = (acc.node && (acc.node.label || acc.node.request)) || label || "module";
     const gr = acc.gmlanResult;
     const after = gr
       ? {
           codes: gr.after ? gr.after.codes.map((c) => c.code) : [],
           reReadOk: !!(gr.after && gr.after.complete),
+          negativeResponse: !!(gr.after && gr.after.negative),
           replies: [],
         }
       : await readModuleCodesForVerifiedClear(scanner, api, acc.node);
     const verdict = evaluateModuleClearVerdict({
-      moduleLabel: (acc.node && (acc.node.label || acc.node.request)) || label || "module",
+      moduleLabel,
       accepted: true,
       beforeCodes: acc.beforeCodes || [],
       afterCodes: after.codes,
-      reReadOk: after.reReadOk,
+      reReadOk: !!after.reReadOk && !after.negativeResponse,
+      negativeResponse: !!after.negativeResponse,
     });
     log(verdict.message);
-    verdicts.push({ accept: acc, verdict, after });
+    verdicts.push({ accept: acc, module: moduleLabel, moduleLabel, verdict, after });
   }
+  const helper = verifiedClearApi();
+  const summary =
+    helper && typeof helper.summarizeModuleClearResults === "function"
+      ? helper.summarizeModuleClearResults(verdicts)
+      : null;
+  if (summary && summary.summary) log("Module clear results — " + summary.summary);
   const anyCleared = verdicts.some((v) => v.verdict.ok);
+  const allCleared = verdicts.length > 0 && verdicts.every((v) => v.verdict.ok);
   const anyReturned = verdicts.some((v) => v.verdict.status === "returned");
-  const anyUnverifiable = verdicts.some((v) => v.verdict.status === "unverifiable");
-  return { verdicts, anyCleared, anyReturned, anyUnverifiable };
+  const anyUnverifiable = verdicts.some(
+    (v) => v.verdict.status === "unverifiable" || v.verdict.status === "negative" || v.verdict.status === "no-accept"
+  );
+  return { verdicts, summary, anyCleared, allCleared, anyReturned, anyUnverifiable };
 }
 
 async function clearEcm() {
@@ -1317,14 +1347,37 @@ async function clearEcm() {
     await prepareAdapter(scanner);
     const afterStored = await readModeFamily(scanner, "03", "stored codes after clear", 10000);
     const afterPending = await readModeFamily(scanner, "07", "pending codes after clear", 8000);
-    const afterCodes = mergeUnique(afterStored.codes.slice(), afterPending.codes);
-    const reReadOk = Boolean(afterStored.reply || afterPending.reply);
+    const helper = verifiedClearApi();
+    const afterParsed =
+      helper && typeof helper.codesFromClearReadReplies === "function"
+        ? helper.codesFromClearReadReplies(api, [afterStored.reply, afterPending.reply])
+        : {
+            codes: mergeUnique(afterStored.codes.slice(), afterPending.codes),
+            sawNegative: false,
+            sawValidDtcList: false,
+          };
+    const afterCodes = afterParsed.codes.length
+      ? afterParsed.codes.slice()
+      : mergeUnique(afterStored.codes.slice(), afterPending.codes);
+    const negativeResponse = !!(
+      afterParsed.sawNegative ||
+      (api &&
+        typeof api.replyHasNegativeResponse === "function" &&
+        (api.replyHasNegativeResponse(afterStored.reply) || api.replyHasNegativeResponse(afterPending.reply)))
+    );
+    const reReadOk = !!(
+      afterParsed.sawValidDtcList ||
+      (api &&
+        typeof api.isValidPostClearModuleRead === "function" &&
+        (api.isValidPostClearModuleRead(afterStored.reply) || api.isValidPostClearModuleRead(afterPending.reply)))
+    );
     const verdict = evaluateModuleClearVerdict({
       moduleLabel: "ECM",
       accepted: ecmAccept,
       beforeCodes: mergeUnique(beforeStored.codes.slice(), beforePending.codes),
       afterCodes,
-      reReadOk,
+      reReadOk: reReadOk && !negativeResponse,
+      negativeResponse,
     });
     log(verdict.message);
     recordEngineCodesIntoSession(mergeUnique(beforeStored.codes.slice(), beforePending.codes), "before");
@@ -1516,10 +1569,19 @@ async function clearDicDash() {
       alsoPhysical04: false,
       useProtocolFilter: false,
     });
-    if (!bcmCleared.clearedCount) log("Clear BCM (DIC): no BCM accept on this adapter pass.");
-    else {
+    let bcmVerified = null;
+    if (!bcmCleared.clearedCount) {
+      log("Clear BCM (DIC): no BCM accept on this adapter pass. Reporting BCM failure separately.");
+      bcmVerified = {
+        anyCleared: false,
+        allCleared: false,
+        anyReturned: false,
+        anyUnverifiable: true,
+        verdicts: [{ module: "BCM", verdict: { ok: false, status: "no-accept", message: "BCM: no clear-accept." } }],
+      };
+    } else {
       log("Clear BCM (DIC) accept(s) — verifying BCM re-read.");
-      await verifyAcceptedClears(scanner, api, bcmCleared.accepts, "BCM");
+      bcmVerified = await verifyAcceptedClears(scanner, api, bcmCleared.accepts, "BCM");
     }
 
     const clearTargets = [];
@@ -1547,37 +1609,65 @@ async function clearDicDash() {
       successLabel: "Clear ABS / EBCM",
       alsoPhysical04: false,
     });
+    let absVerified = null;
     if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
-      showStabilitrakPanel({
-        reason: "clear-miss",
-        body:
-          "DIC / ABS clear did not get an attributed EBCM clear-accept (44/54). Message-center and Stabilitrak lamps usually stay on until EBCM accepts. Probe ABS / EBCM and try again, or use StabiliTrak / Traction → Lamps still on.",
-      });
-      return;
+      absVerified = {
+        anyCleared: false,
+        allCleared: false,
+        anyReturned: false,
+        anyUnverifiable: true,
+        verdicts: [
+          {
+            module: "ABS / EBCM",
+            verdict: { ok: false, status: "no-accept", message: "ABS / EBCM: no clear-accept." },
+          },
+        ],
+      };
+    } else {
+      log("Clear ABS after DIC — verifying EBCM re-read (not Mode 03/07 alone).");
+      absVerified = await verifyAcceptedClears(scanner, api, absCleared.accepts, "ABS / EBCM");
     }
-    log("Clear ABS after DIC — verifying EBCM re-read (not Mode 03/07 alone).");
-    const verified = await verifyAcceptedClears(scanner, api, absCleared.accepts, "ABS / EBCM");
-    if (verified.anyCleared) {
+    const helper = verifiedClearApi();
+    const combined =
+      helper && typeof helper.summarizeModuleClearResults === "function"
+        ? helper.summarizeModuleClearResults([
+            ...(bcmVerified && bcmVerified.verdicts ? bcmVerified.verdicts : []),
+            ...(absVerified && absVerified.verdicts ? absVerified.verdicts : []),
+          ])
+        : null;
+    const bcmOk = !!(bcmVerified && bcmVerified.anyCleared);
+    const absOk = !!(absVerified && absVerified.anyCleared);
+    const moduleLine =
+      (combined && combined.summary) ||
+      ("BCM: " + (bcmOk ? "cleared" : "failed") + "; ABS/EBCM: " + (absOk ? "cleared" : "failed"));
+    log("DIC individual module results — " + moduleLine);
+    if (bcmOk && absOk) {
       if (typeof api.postClearBrakeLampHint === "function") log(api.postClearBrakeLampHint());
       showStabilitrakPanel({
         reason: "clear-ok",
         body:
-          "DIC / dash + ABS clear verified. Tap Turn ON / re-enable to finish Stabilitrak / Traction (key off → door → 60s → drive >10 mph). Codes may return if the DIY repair is still open — that is expected.",
+          "DIC / dash + ABS verified on both BCM and EBCM (" +
+          moduleLine +
+          "). Tap Turn ON / re-enable to finish Stabilitrak / Traction (key off → door → 60s → drive >10 mph). Codes may return if the DIY repair is still open — that is expected.",
         autoStartReset: true,
       });
-    } else if (verified.anyReturned) {
+    } else if (absVerified && absVerified.anyReturned) {
       showStabilitrakPanel({
         reason: "clear-returned",
         body:
-          "DIC / ABS clear-accept seen, but chassis codes returned on EBCM re-read. Repair the active fault first, then Probe ABS and clear again.",
+          "Individual results — " +
+          moduleLine +
+          ". Chassis codes returned on EBCM re-read. Repair the active fault first, then Probe ABS and clear again. One module success does not conceal another failure.",
         autoStartReset: false,
       });
     } else {
       showStabilitrakPanel({
-        reason: "clear-unverifiable",
+        reason: bcmOk || absOk ? "clear-partial" : "clear-miss",
         body:
-          "DIC / ABS clear-accept was not verified on EBCM re-read. Probe ABS / EBCM and export the report.",
+          "Individual results — " +
+          moduleLine +
+          ". Overall DIC clear is not success unless BCM and ABS / EBCM both verify. Probe the failed module and export the report.",
         autoStartReset: false,
       });
     }
@@ -2382,6 +2472,60 @@ function exportDiagnosticReport() {
   log("Diagnostic report export started (" + a.download + ").");
 }
 
+async function copyProbeReport() {
+  const session = diagSession();
+  const text = session && typeof session.toProbeOnlyText === "function" ? session.toProbeOnlyText() : "";
+  const reportPanel = el("diagReportPanel");
+  const preview = el("diagReportPreview");
+  if (reportPanel) reportPanel.hidden = false;
+  if (preview) {
+    preview.hidden = false;
+    preview.textContent = text || "(empty probe report — run Probe ABS / EBCM first)";
+  }
+  if (!text) {
+    log("Probe-only report is empty.");
+    return;
+  }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      log("Probe-only report copied to clipboard.");
+      return;
+    }
+  } catch (_) {
+    /* fall through */
+  }
+  log("Clipboard unavailable. Probe-only report is shown in the Diagnostic report panel.");
+}
+
+function exportProbeReport() {
+  const session = diagSession();
+  const text = session && typeof session.toProbeOnlyText === "function" ? session.toProbeOnlyText() : "";
+  const reportPanel = el("diagReportPanel");
+  const preview = el("diagReportPreview");
+  if (reportPanel) reportPanel.hidden = false;
+  if (preview) {
+    preview.hidden = false;
+    preview.textContent = text || "(empty probe report)";
+  }
+  if (!text) {
+    log("Nothing to export from probe-only report yet.");
+    return;
+  }
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "dummy-diagnostics-probe-report-" + Date.now() + ".txt";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () {
+    URL.revokeObjectURL(url);
+  }, 1000);
+  log("Probe-only report export started (" + a.download + ").");
+}
+
 function wireScannerUi() {
   if (!panel) return;
   const lead = panel.querySelector(".lead");
@@ -2441,6 +2585,8 @@ function wireScannerUi() {
   if (tpmsRelearnBtn) setText(tpmsRelearnBtn, "TPMS — Tire Pressure Sensor Relearn");
   if (diagReportBtn) setText(diagReportBtn, "Copy diagnostic report");
   if (exportDiagReportBtn) setText(exportDiagReportBtn, "Export diagnostic report");
+  if (probeReportBtn) setText(probeReportBtn, "Copy probe-only report");
+  if (exportProbeReportBtn) setText(exportProbeReportBtn, "Export probe-only report");
   const stabilitrakBtn = el("btnBtStabilitrak");
   if (stabilitrakBtn) setText(stabilitrakBtn, "StabiliTrak / Traction");
   if (scanAll) scanAll.hidden = false;
@@ -2487,6 +2633,8 @@ function wireScannerUi() {
   if (cancelScanBtn) cancelScanBtn.onclick = () => requestScanCancel();
   if (diagReportBtn) diagReportBtn.onclick = () => void copyDiagnosticReport();
   if (exportDiagReportBtn) exportDiagReportBtn.onclick = () => exportDiagnosticReport();
+  if (probeReportBtn) probeReportBtn.onclick = () => void copyProbeReport();
+  if (exportProbeReportBtn) exportProbeReportBtn.onclick = () => exportProbeReport();
   bindStabilitrakUi();
   bindTpmsUi();
   bindAdapterReachUi();
