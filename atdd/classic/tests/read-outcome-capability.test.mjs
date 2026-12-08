@@ -99,6 +99,17 @@ const classicBt = fs.readFileSync(path.join(classic, "bluetooth.js"), "utf8");
 assert.match(classicBt, /btnBtCancelScan/);
 assert.match(classicBt, /throwIfScanCancelled/);
 assert.match(classicBt, /restoreAfterOperation/);
+assert.match(classicBt, /verifyAcceptedClearsLive/);
+assert.match(classicBt, /caseRelearn/);
+assert.match(classicBt, /Clear ECM Mode 04 accept seen — verifying/);
+assert.equal(
+  JSON.stringify(Array.from(scan.RESTORE_HEADER || [])),
+  JSON.stringify(["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF", "ATSP6"])
+);
+assert.equal(
+  JSON.stringify(Array.from(scan.RESTORE_BETWEEN_NODES || [])),
+  JSON.stringify(["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF"])
+);
 
 const wwwHtml = fs.readFileSync(path.join(atdd, "ios/www/index.html"), "utf8");
 assert.match(wwwHtml, /id="btnBtCancelScan"/);

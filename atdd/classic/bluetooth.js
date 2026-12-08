@@ -702,10 +702,35 @@
     field.focus();
   }
 
-  function showLiveScanReadout(reply, codes, ok) {
+  function showLiveScanReadout(reply, codes, opts) {
     const api = global.ATDDScanReadout;
-    if (!api) return;
-    api.showScanReadout({ ok: !!ok, codes: codes || [], reply });
+    const scan = global.ATDDVehicleScan;
+    const list = codes || [];
+    const options = typeof opts === "boolean" ? { ok: opts } : opts || {};
+    let outcome = null;
+    if (scan && typeof scan.classifyReadOutcome === "function") {
+      outcome = scan.classifyReadOutcome({
+        codes: list,
+        reply,
+        moduleResponded: options.moduleResponded === true,
+        endOfListSeen: options.endOfListSeen === true,
+        adapterConnected: true,
+        commandSent: true,
+      });
+    }
+    const ok = outcome ? outcome.ok === true : options.ok === true || list.length > 0;
+    if (api) {
+      api.showScanReadout({
+        ok,
+        codes: list,
+        reply,
+        readKind: outcome ? outcome.kind : undefined,
+        phase: outcome ? outcome.phase : undefined,
+      });
+    }
+    if (!list.length && outcome && outcome.kind !== "GENUINE_ZERO_CODES") {
+      log("Read outcome: " + outcome.summary);
+    }
   }
 
   /** Default Read: emissions only. Long module thrash upset key-on GMT900 trucks mid-scan. */
@@ -722,7 +747,10 @@
       log(reply || "(empty Mode 03 reply)");
       const codes = parseMode03Response(reply);
       applyCodesToScanner(codes);
-      showLiveScanReadout(reply, codes, /43/i.test(String(reply)));
+      showLiveScanReadout(reply, codes, {
+        moduleResponded: /43/i.test(String(reply)),
+        endOfListSeen: /43/i.test(String(reply)),
+      });
       return;
     }
     const sections = [];
@@ -733,6 +761,7 @@
       { command: "0101", timeoutMs: 6000, label: "check-engine light and code count" },
     ];
     for (const step of quick) {
+      throwIfScanCancelled();
       log("Requesting " + step.label + ".");
       const reply = await sendCommand(step.command, Math.min(step.timeoutMs, 4000));
       log(reply || "(no reply)");
@@ -743,12 +772,37 @@
     const report = scan.buildReport(sections);
     applyCodesToScanner(report.uniqueCodes);
     const reply = sections.map((section) => section.raw).join("\n");
-    const api = global.ATDDScanReadout;
-    if (api) api.showScanReadout({ ok: true, codes: report.uniqueCodes, reply, report });
+    const moduleResponded = sections.some(
+      (section) => section.raw && scan.replyHasVehicleData && scan.replyHasVehicleData(section.raw)
+    );
+    showLiveScanReadout(reply, report.uniqueCodes, {
+      moduleResponded,
+      endOfListSeen: moduleResponded && !report.uniqueCodes.length,
+      report,
+    });
     if (!report.uniqueCodes.length) {
-      log(
-        "No engine codes returned. If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear (DUMMY DIAGNOSTICS uses J1850 + CAN on FIXD)."
-      );
+      const outcome =
+        typeof scan.classifyReadOutcome === "function"
+          ? scan.classifyReadOutcome({
+              codes: [],
+              reply,
+              moduleResponded,
+              endOfListSeen: moduleResponded,
+              adapterConnected: true,
+              commandSent: true,
+            })
+          : null;
+      if (outcome && outcome.kind === "GENUINE_ZERO_CODES") {
+        log(
+          "No engine codes (module answered). If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear."
+        );
+      } else if (outcome) {
+        log(outcome.summary + " If ABS light is on, tap Probe ABS / EBCM.");
+      } else {
+        log(
+          "No engine codes returned. If the brake / ABS light is on, tap Probe ABS / EBCM, then Clear (DUMMY DIAGNOSTICS uses J1850 + CAN on FIXD)."
+        );
+      }
     } else {
       log("Tap Clear ECM for Mode 04, Clear BCM for body codes, or Clear ABS / EBCM for brake / traction.");
     }
@@ -1091,9 +1145,98 @@
   function moduleStateFromPhases(phases) {
     const set = new Set((phases || []).map((p) => String(p || "").toUpperCase()));
     if (set.has("TARGET_MODULE_RESPONDED") || set.has("TARGET_MODULE_RESPONDED_CLEAR_ACCEPT")) return "responding";
-    if (set.has("ADAPTER_LIMITATION") || set.has("UNSUPPORTED_REQUEST")) return "unsupported";
-    if (set.has("TIMEOUT") || set.has("NO_RESPONSE") || set.has("VEHICLE_COMM_FAILURE")) return "no-response";
+    if (
+      set.has("ADAPTER_LIMITATION") ||
+      set.has("UNSUPPORTED_REQUEST") ||
+      set.has("UNSUPPORTED_OR_NO_DATA")
+    ) {
+      return "unsupported";
+    }
+    if (
+      set.has("TIMEOUT") ||
+      set.has("COMM_TIMEOUT") ||
+      set.has("NO_RESPONSE") ||
+      set.has("VEHICLE_COMM_FAILURE")
+    ) {
+      return "no-response";
+    }
     return "unverified";
+  }
+
+  /**
+   * Post-clear module re-read. Accept alone is never success for BCM/ABS/DIC.
+   * Mirrors iphone-scanner verifyAcceptedClears.
+   */
+  async function verifyAcceptedClearsLive(scan, accepts, label) {
+    const helper = global.ATDDVerifiedClear;
+    const verdicts = [];
+    for (const acc of accepts || []) {
+      const node = acc.node || {};
+      const moduleLabel = node.label || node.request || label || "module";
+      let afterCodes = [];
+      let reReadOk = false;
+      const gr = acc.gmlanResult;
+      if (gr && gr.after) {
+        afterCodes = (gr.after.codes || []).map((c) => (c && c.code ? c.code : c)).filter(Boolean);
+        reReadOk = !!gr.after.complete;
+      } else if (scan) {
+        const headers =
+          (typeof scan.ebcmHeaderAttempts === "function" && scan.ebcmHeaderAttempts(node, adapterProfile)) ||
+          [{ commands: ["ATSH" + String(node.request || "")] }];
+        const steps =
+          (typeof scan.ebcmReadsFor === "function" && scan.ebcmReadsFor(node)) ||
+          scan.MODULE_READS_SAFE ||
+          [
+            { command: "03", timeoutMs: 2500 },
+            { command: "07", timeoutMs: 2500 },
+          ];
+        const attempt = headers[0] || { commands: [] };
+        for (const command of attempt.commands || []) await sendOptional(command, 500);
+        const replies = [];
+        for (const step of steps) {
+          const reply = await sendOptional(step.command, Math.min(step.timeoutMs || 2500, 4000));
+          replies.push(reply);
+          if (scan.replyHasVehicleData && scan.replyHasVehicleData(reply)) reReadOk = true;
+          else if (reply && String(reply).trim() && !/\bNO DATA\b|\bUNABLE TO CONNECT\b|\b\?\b/i.test(String(reply))) {
+            reReadOk = true;
+          }
+        }
+        if (helper && typeof helper.codesFromClearReadReplies === "function") {
+          afterCodes = helper.codesFromClearReadReplies(scan, replies).codes.slice();
+        } else if (typeof scan.parseMode03StyleCodes === "function") {
+          replies.forEach((raw) => {
+            const parsed = scan.parseMode03StyleCodes(raw);
+            (parsed.codes || []).forEach((c) => {
+              if (c && afterCodes.indexOf(c) === -1) afterCodes.push(c);
+            });
+          });
+        }
+        for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
+      }
+      const verdict =
+        helper && typeof helper.evaluateVerifiedClear === "function"
+          ? helper.evaluateVerifiedClear({
+              moduleLabel,
+              accepted: true,
+              beforeCodes: acc.beforeCodes || [],
+              afterCodes,
+              reReadOk,
+            })
+          : {
+              ok: false,
+              status: "unverifiable",
+              message: moduleLabel + " clear could not be verified (verifiedClear helper missing).",
+              returnedCodes: afterCodes,
+            };
+      log(verdict.message);
+      verdicts.push({ accept: acc, verdict, afterCodes });
+    }
+    return {
+      verdicts,
+      anyCleared: verdicts.some((v) => v.verdict.ok),
+      anyReturned: verdicts.some((v) => v.verdict.status === "returned"),
+      anyUnverifiable: verdicts.some((v) => v.verdict.status === "unverifiable" || v.verdict.status === "no-accept"),
+    };
   }
 
   async function runReadOnlyModuleDiscovery(scan, profile) {
@@ -1452,15 +1595,44 @@
       return;
     }
     const scan = global.ATDDVehicleScan;
+    const helper = global.ATDDVerifiedClear;
     const accept = clearAcceptFn(scan);
     log("Clear ECM for " + primaryVehicleLabel() + " — Mode 04 only.");
     await resetFunctionalAddressing(scan);
+    const beforeReply = await sendCommand("03", 2500);
+    const beforeCodes =
+      helper && typeof helper.codesFromClearReadReplies === "function"
+        ? helper.codesFromClearReadReplies(scan, [beforeReply]).codes.slice()
+        : parseMode03Response(beforeReply);
     const emissions = await sendCommand(scan ? scan.CLEAR_EMISSIONS : "04", 2500);
     log(emissions || "(no Mode 04 reply)");
-    if (accept(emissions)) log("Clear ECM accepted (Mode 04).");
+    const ecmAccept = accept(emissions);
+    if (ecmAccept) log("Clear ECM Mode 04 accept seen — verifying with Mode 03/07 re-read.");
     else log("Clear ECM inconclusive — Mode 04 did not return a clear accept.");
-    log("Rescanning emissions after Clear ECM.");
-    await readCodesLive();
+    await resetFunctionalAddressing(scan);
+    const afterStored = await sendCommand("03", 2500);
+    const afterPending = await sendOptional("07", 2000);
+    const afterCodes =
+      helper && typeof helper.codesFromClearReadReplies === "function"
+        ? helper.codesFromClearReadReplies(scan, [afterStored, afterPending]).codes.slice()
+        : parseMode03Response(afterStored);
+    const reReadOk = Boolean(afterStored && String(afterStored).trim());
+    const verdict =
+      helper && typeof helper.evaluateVerifiedClear === "function"
+        ? helper.evaluateVerifiedClear({
+            moduleLabel: "ECM",
+            accepted: ecmAccept,
+            beforeCodes,
+            afterCodes,
+            reReadOk,
+          })
+        : { ok: false, status: "unverifiable", message: "ECM clear unverifiable.", returnedCodes: afterCodes };
+    log(verdict.message);
+    applyCodesToScanner(afterCodes);
+    showLiveScanReadout([afterStored, afterPending].filter(Boolean).join("\n"), afterCodes, {
+      moduleResponded: reReadOk,
+      endOfListSeen: reReadOk && !afterCodes.length,
+    });
   }
 
   async function clearBcmLive() {
@@ -1490,10 +1662,15 @@
       alsoPhysical04: false,
       useProtocolFilter: false,
     });
-    if (!cleared.clearedCount) log("Clear BCM: no BCM accept on this adapter pass.");
-    else log("Clear BCM path accepted (" + cleared.clearedCount + " attributed).");
-    log("Rescanning emissions after Clear BCM.");
-    await readCodesLive();
+    if (!cleared.clearedCount) {
+      log("Clear BCM: no BCM accept on this adapter pass.");
+      return;
+    }
+    log("Clear BCM accept(s) seen — verifying with BCM re-read (not Mode 03/07 alone).");
+    const verified = await verifyAcceptedClearsLive(scan, cleared.accepts, "BCM");
+    if (verified.anyCleared) log("Clear BCM verified clear.");
+    else if (verified.anyReturned) log("Clear BCM: codes returned — repair active faults first.");
+    else log("Clear BCM: accept not verified on module re-read.");
   }
 
   async function clearVehicleLive() {
@@ -1547,20 +1724,36 @@
         body:
           "Clear ABS did not return clear-accept (54). ABS / BRAKE / Stabilitrak lamps usually stay on until EBCM accepts a clear. Tap Lamps still on for the checklist, or Probe ABS / EBCM and try Clear again.",
       });
-    } else {
-      log("Clear ABS / EBCM path accepted.");
-      if (scan && typeof scan.postClearBrakeLampHint === "function") {
-        log(scan.postClearBrakeLampHint());
-      }
+      return;
+    }
+    log("Clear ABS / EBCM accept(s) seen — re-reading EBCM (not Mode 03/07 alone).");
+    const verified = await verifyAcceptedClearsLive(scan, absCleared.accepts, "ABS / EBCM");
+    if (verified.anyCleared) {
+      log("Clear ABS / EBCM verified clear.");
+      if (scan && typeof scan.postClearBrakeLampHint === "function") log(scan.postClearBrakeLampHint());
       showStabilitrakPanel({
         reason: "clear-ok",
         body:
-          "Clear accepted. If ABS / BRAKE / Stabilitrak / Traction Control Off are still lit, they will not drop until you finish the lamp reset (key off → door → 60s → drive >10 mph). Tap Lamps still on — start reset.",
+          "Clear verified (accept + zero codes on EBCM re-read). If ABS / BRAKE / Stabilitrak / Traction Control Off are still lit, finish the lamp reset (key off → door → 60s → drive >10 mph). Tap Lamps still on — start reset.",
         autoStartReset: true,
       });
+    } else if (verified.anyReturned) {
+      log("Clear ABS / EBCM: codes returned — active faults need repair first.");
+      showStabilitrakPanel({
+        reason: "clear-returned",
+        body:
+          "EBCM accepted the clear, but chassis codes came straight back on re-read. Repair the circuit, then Probe ABS and clear again.",
+        autoStartReset: false,
+      });
+    } else {
+      log("Clear ABS / EBCM: accept not verified on module re-read.");
+      showStabilitrakPanel({
+        reason: "clear-unverifiable",
+        body:
+          "A clear-accept was seen, but EBCM did not answer the post-clear re-read on its expected ID. Not reporting success. Probe ABS / EBCM and export the report.",
+        autoStartReset: false,
+      });
     }
-    log("Rescanning emissions after Clear ABS / EBCM.");
-    await readCodesLive();
   }
 
   async function runBcmClearCore(scan, profile) {
@@ -1633,8 +1826,16 @@
     );
     await resetFunctionalAddressing(scan);
     const bcmCleared = await runBcmClearCore(scan, profile);
-    if (!bcmCleared.clearedCount) log("Clear BCM (DIC): no BCM accept on this adapter pass.");
-    else log("Clear BCM (DIC / body messages) path accepted (" + bcmCleared.clearedCount + " attributed).");
+    let bcmVerified = null;
+    if (!bcmCleared.clearedCount) {
+      log("Clear BCM (DIC): no BCM accept on this adapter pass.");
+    } else {
+      log("Clear BCM (DIC) accept(s) seen — verifying with BCM re-read.");
+      bcmVerified = await verifyAcceptedClearsLive(scan, bcmCleared.accepts, "BCM");
+      if (bcmVerified.anyCleared) log("Clear BCM (DIC) verified clear.");
+      else if (bcmVerified.anyReturned) log("Clear BCM (DIC): codes returned — repair active faults first.");
+      else log("Clear BCM (DIC): accept not verified on module re-read.");
+    }
     const absCleared = await runAbsClearCore(scan, profile);
     if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
@@ -1643,38 +1844,73 @@
         body:
           "DIC / ABS clear did not get EBCM clear-accept (54). Message-center and Stabilitrak lamps usually stay on until EBCM accepts. Probe ABS / EBCM and try again, or use StabiliTrak / Traction → Lamps still on.",
       });
-    } else {
-      log("Clear ABS / EBCM path accepted after DIC clear.");
+      return;
+    }
+    log("Clear ABS / EBCM accept(s) seen after DIC — re-reading EBCM.");
+    const absVerified = await verifyAcceptedClearsLive(scan, absCleared.accepts, "ABS / EBCM");
+    if (absVerified.anyCleared) {
+      log("Clear DIC / dash + ABS verified clear on EBCM.");
       if (scan && typeof scan.postClearBrakeLampHint === "function") log(scan.postClearBrakeLampHint());
       showStabilitrakPanel({
         reason: "clear-ok",
         body:
-          "DIC / dash + ABS clear accepted. Tap Turn ON / re-enable to finish Stabilitrak / Traction (key off → door → 60s → drive >10 mph). Codes may return if the DIY repair is still open — that is expected.",
+          "DIC / dash + ABS verified (accept + zero codes on EBCM re-read). Tap Turn ON / re-enable for Stabilitrak / Traction (key off → door → 60s → drive >10 mph). Codes may return if the DIY repair is still open — that is expected.",
         autoStartReset: true,
       });
+    } else if (absVerified.anyReturned) {
+      log("Clear DIC / ABS: EBCM codes returned — active faults need repair first.");
+      showStabilitrakPanel({
+        reason: "clear-returned",
+        body:
+          "EBCM accepted the clear, but chassis codes came straight back. Repair the circuit, then Probe ABS and clear again. BCM verify: " +
+          (bcmVerified && bcmVerified.anyCleared ? "ok" : "not verified"),
+        autoStartReset: false,
+      });
+    } else {
+      log("Clear DIC / ABS: EBCM accept not verified on module re-read.");
+      showStabilitrakPanel({
+        reason: "clear-unverifiable",
+        body:
+          "A clear-accept was seen, but EBCM did not answer the post-clear re-read. Not reporting success. Probe ABS / EBCM and export the report.",
+        autoStartReset: false,
+      });
     }
-    log("Rescanning emissions after Clear DIC / dash + ABS.");
-    await readCodesLive();
   }
 
   async function camCrankRelearnLive() {
     if (!writeChar) throw new Error("Connect a scanner first.");
-    // GMT900 2008 Sierra DLC has no J1850 pin 2; CASE $AE J1850 relearn stays disabled until a verified CAN path exists.
-    log(
-      "Cam / crank relearn disabled on this Probe-only candidate: GMT900 CASE learn over J1850 is unverified for the 2008 Sierra DLC (no pin 2). No AE command was sent."
-    );
-    const session = diagSession();
-    if (session && typeof session.recordOutcome === "function") {
-      session.recordOutcome("Cam / crank relearn", false, "Disabled — unverified GMT900 CASE path");
+    const scan = global.ATDDVehicleScan;
+    const profile = adapterProfile || refreshAdapterProfile();
+    const vehicleLabel =
+      (typeof primaryVehicleLabel === "function" && primaryVehicleLabel()) ||
+      (global.ATDD_PRIMARY_VEHICLE && global.ATDD_PRIMARY_VEHICLE.label) ||
+      "";
+    const avail =
+      scan && typeof scan.featureAvailability === "function"
+        ? scan.featureAvailability({
+            gates: global.ATDD_TESTFLIGHT_FIELD_GATES || global.ATDD_RELEASE_GATES || null,
+            profile: profile,
+            vehicleLabel: vehicleLabel,
+          })
+        : null;
+    const caseInfo = avail && avail.caseRelearn ? avail.caseRelearn : null;
+    if (!caseInfo || caseInfo.available !== true) {
+      const reason =
+        (caseInfo && caseInfo.reason) ||
+        "CASE relearn unavailable for this vehicle/scanner (gate off or unverified path).";
+      log("Cam / crank relearn unavailable: " + reason + " No AE command was sent.");
+      if (avail && avail.tpms) log("TPMS: " + (avail.tpms.reason || "guide-only on ELM/FIXD."));
+      const session = diagSession();
+      if (session && typeof session.recordOutcome === "function") {
+        session.recordOutcome("Cam / crank relearn", false, reason);
+      }
+      return;
     }
-    return;
     const accepted = await confirmClear("relearn");
     if (!accepted) {
       log("Cam / crank relearn cancelled. Nothing was sent to the vehicle.");
       return;
     }
-    const scan = global.ATDDVehicleScan;
-    const profile = adapterProfile || refreshAdapterProfile();
     const accept = clearAcceptFn(scan);
     const enable = (scan && scan.CASE_LEARN_ENABLE) || "AE04040400000000";
     const keepMs = (scan && scan.CASE_LEARN_KEEPALIVE_MS) || 1800;

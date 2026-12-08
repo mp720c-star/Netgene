@@ -211,9 +211,20 @@ await assert.rejects(() => G.clearModule(fakeTruck().send, { request: "7E0", rol
   assert.match(src, /recordEngineCodesIntoSession\(mergeUnique\(beforeStored/, "Clear ECM writes codes before into the report");
   assert.match(src, /recordEngineCodesIntoSession\(codes\)/, "Read codes writes codes into the report");
   assert.ok(!/ATCAF0"\s*\]/.test(src) && !/ATCAF0", "ATSTFF"/.test(src), "iPhone EBCM fallbacks must not force ATCAF0");
-  assert.deepEqual(plain(S.RESTORE_HEADER), ["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF"]);
+  assert.deepEqual(
+    plain(S.RESTORE_HEADER),
+    ["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF", "ATSP6"],
+    "RESTORE_HEADER must re-pin ATSP6 after ATSP0 bus-search sticky state"
+  );
+  assert.deepEqual(
+    plain(S.RESTORE_BETWEEN_NODES),
+    ["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF"],
+    "RESTORE_BETWEEN_NODES must keep ATCAF1 between physical nodes"
+  );
   const classicBt = fs.readFileSync(path.join(classic, "bluetooth.js"), "utf8");
   assert.match(classicBt, /async function readCodesLive[\s\S]*?await resetFunctionalAddressing\(scan\)/, "classic Code scan ATZ-resets before Mode 03");
+  assert.match(classicBt, /verifyAcceptedClearsLive/, "classic Clear paths require verified re-read");
+  assert.match(classicBt, /UNSUPPORTED_OR_NO_DATA/, "classic moduleState maps UNSUPPORTED_OR_NO_DATA");
   for (const f of ["obdVehicleScan.js", "gmlanModules.js", "bluetooth.js"]) {
     assert.equal(
       fs.readFileSync(path.join(atdd, "ios/www", f), "utf8"),

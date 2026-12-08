@@ -8,11 +8,11 @@ Upload: **blocked** until Mike one-line OK. Workflow stays `workflow_dispatch` w
 ## Incorporated since Build 61
 
 1. Tip already contained `070a05d`; this candidate stacks correction-order hardening on top.
-2. Protocol restore after every Probe / Read / Clear (`RESTORE_HEADER` + `ATSP6` recovery on cancel/error).
+2. Protocol restore after every Probe / Read / Clear (`RESTORE_HEADER` includes `ATCAF1`+`ATSP6`; `RESTORE_BETWEEN_NODES` keeps `ATCAF1`).
 3. ABS freeze controls: existing wall-clock budgets + **Stop scan** cancel + connection recovery.
-4. False-success prevention unchanged + reinforced via verified-clear + `classifyReadOutcome` (no “zero codes” on bus failure).
-5. Read taxonomy: `CODES_PRESENT` | `GENUINE_ZERO_CODES` | `COMM_FAILURE` | `UNSUPPORTED_OR_NO_DATA` | `INCONCLUSIVE`.
-6. TPMS / CASE availability from `featureAvailability(gates, profile, vehicle)` — CASE remains off for GMT900 / `allow_case_relearn=false`.
+4. False-success prevention: classic Clear ECM/BCM/ABS/DIC now require `verifyAcceptedClearsLive` (accept alone is not success); iOS scanner already used `verifyAcceptedClears`.
+5. Read taxonomy: `CODES_PRESENT` | `GENUINE_ZERO_CODES` | `COMM_FAILURE` | `UNSUPPORTED_OR_NO_DATA` | `INCONCLUSIVE` (`moduleStateFromPhases` maps `UNSUPPORTED_OR_NO_DATA` + `COMM_TIMEOUT`).
+6. TPMS / CASE availability from `featureAvailability(gates, profile, vehicle)` — CASE remains off for GMT900 / `allow_case_relearn=false`; classic cam/crank button uses that helper.
 
 ## Not claimed
 

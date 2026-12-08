@@ -122,7 +122,8 @@
 
   // Restore functional addressing between physical module probes so a prior
   // ATSH/ATCRA cannot leak ECM replies into ABS/BCM attribution.
-  var RESTORE_BETWEEN_NODES = Object.freeze(["ATFCSM0", "ATAR", "ATSH7DF"]);
+  // Between physical nodes: keep ATCAF1 so Mode 03/07 framing cannot go sticky-off mid-probe.
+  var RESTORE_BETWEEN_NODES = Object.freeze(["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF"]);
 
   // GM Mode $AE device-control frame that enables CASE / CKP variation learn on
   // many VPW PCMs (pre-GMLAN and residual Class-2). Keep alive ~every 2s while
@@ -926,7 +927,9 @@
 
   // ATCAF1 must be restored after any GMLAN ATCAF0 path. Without it, Mode 03/07
   // go out missing the ISO-TP length byte (field log: 7F FF 11) and "scan" looks dead.
-  var RESTORE_HEADER = Object.freeze(["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF"]);
+  // ATSP6 re-pins HS-GMLAN/CAN so the next Read/Probe does not inherit ATSP0 bus-search.
+  // ATZ stays in prepare/reset only (too heavy between nodes).
+  var RESTORE_HEADER = Object.freeze(["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF", "ATSP6"]);
   var CLEAR_EMISSIONS = "04";
   var CLEAR_MODULE = "14FFFFFF";
   var EXTENDED_SESSION = "1003";
