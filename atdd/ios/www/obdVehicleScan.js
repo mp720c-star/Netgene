@@ -1423,6 +1423,122 @@
     });
   }
 
+  /**
+   * Distinguish genuine empty DTC lists from bus failures and unsupported modules.
+   * Never report "no codes" when the module did not actually answer a DTC list.
+   */
+  function classifyReadOutcome(context) {
+    var ctx = context || {};
+    var codes = Array.isArray(ctx.codes) ? ctx.codes.slice() : [];
+    var reply = String(ctx.reply == null ? "" : ctx.reply);
+    var phase = classifyCommPhase({
+      adapterConnected: ctx.adapterConnected !== false,
+      commandSent: ctx.commandSent !== false,
+      reply: reply,
+      codes: codes,
+      moduleResponded: ctx.moduleResponded === true
+    });
+    if (codes.length) {
+      return Object.freeze({
+        kind: "CODES_PRESENT",
+        ok: true,
+        codes: Object.freeze(codes),
+        phase: phase.phase,
+        summary: "Module returned " + codes.length + " diagnostic code(s).",
+        uiLabel: "Codes from the vehicle"
+      });
+    }
+    if (
+      phase.phase === "VEHICLE_COMM_FAILURE" ||
+      phase.phase === "COMM_TIMEOUT" ||
+      phase.phase === "COMMAND_TRANSMITTED"
+    ) {
+      return Object.freeze({
+        kind: "COMM_FAILURE",
+        ok: false,
+        codes: Object.freeze([]),
+        phase: phase.phase,
+        summary: phase.summary + " Not a genuine zero-code result.",
+        uiLabel: "Communication failure — not a clear / empty list"
+      });
+    }
+    if (phase.phase === "UNSUPPORTED_OR_NO_DATA" || phase.phase === "NEGATIVE_MODULE_RESPONSE") {
+      return Object.freeze({
+        kind: "UNSUPPORTED_OR_NO_DATA",
+        ok: false,
+        codes: Object.freeze([]),
+        phase: phase.phase,
+        summary: phase.summary + " Do not treat as proven zero codes.",
+        uiLabel: "Unsupported / no data from module"
+      });
+    }
+    if (phase.phase === "NO_DIAGNOSTIC_CODES_PRESENT" || ctx.endOfListSeen === true || ctx.moduleResponded === true) {
+      return Object.freeze({
+        kind: "GENUINE_ZERO_CODES",
+        ok: true,
+        codes: Object.freeze([]),
+        phase: "NO_DIAGNOSTIC_CODES_PRESENT",
+        summary: "Module responded with an empty DTC list (genuine zero codes).",
+        uiLabel: "No fault codes (module answered)"
+      });
+    }
+    return Object.freeze({
+      kind: "INCONCLUSIVE",
+      ok: false,
+      codes: Object.freeze([]),
+      phase: phase.phase || "UNVERIFIED_RESULT",
+      summary: "Inconclusive read — not reporting zero codes or success.",
+      uiLabel: "Inconclusive read"
+    });
+  }
+
+  /**
+   * Honest TPMS + CASE availability from release gates, adapter profile, and vehicle.
+   */
+  function featureAvailability(context) {
+    var ctx = context || {};
+    var gates = ctx.gates && typeof ctx.gates === "object" ? ctx.gates : {};
+    var profile = ctx.profile || {};
+    var vehicle = String(ctx.vehicleLabel || "");
+    var matrix = scannerCapabilityMatrix(profile);
+    // Fail closed when gates are missing — mirrors ATDDVerifiedClear.vehicleWritesAllowedFromGates.
+    var writes = false;
+    if (gates && typeof gates === "object" && Object.keys(gates).length) {
+      if (gates.channel === "app-store-candidate" || gates.channel === "testflight-probe-only") {
+        writes = gates.allow_unverified_vehicle_writes === true;
+      } else if (Object.prototype.hasOwnProperty.call(gates, "allow_unverified_vehicle_writes")) {
+        writes = gates.allow_unverified_vehicle_writes === true;
+      }
+    }
+    var caseAllowed = writes && gates.allow_case_relearn === true;
+    var gmt900 = /SIERRA|SILVERADO|AVALANCHE|TAHOE|SUBURBAN|YUKON|ESCALADE|200[789]|201[0-3]/i.test(vehicle);
+    var caseReason = !writes
+      ? "Vehicle writes gated off — CASE relearn unavailable."
+      : gates.allow_case_relearn !== true
+        ? "CASE / cam-crank relearn disabled by ATDD_RELEASE_GATES.allow_case_relearn=false (GMT900 J1850 Mode AE still unverified)."
+        : gmt900
+          ? "CASE relearn gate ON, but 2008 Sierra DLC has no J1850 pin 2 — Mode AE over J1850 remains UNVERIFIED for this truck."
+          : "CASE relearn gate ON for this vehicle — still require attributed $EE accept; never treat adapter OK as learn success.";
+    return Object.freeze({
+      channel: gates.channel || "unknown",
+      vehicleWrites: writes,
+      caseRelearn: Object.freeze({
+        available: caseAllowed && !gmt900,
+        gateEnabled: gates.allow_case_relearn === true,
+        reason: caseReason
+      }),
+      tpms: Object.freeze({
+        keyFobDicGuideAvailable: matrix.tpmsRelearnGuide === true,
+        elmSensorProgramming: matrix.tpmsSensorProgramming === true,
+        reason:
+          matrix.tpmsSensorProgramming === true
+            ? "TPMS sensor programming claimed supported — unexpected for ELM/FIXD builds."
+            : "TPMS: key-fob / DIC relearn guide available. ELM327 / FIXD cannot program new sensor IDs."
+      }),
+      scanner: matrix
+    });
+  }
+
   function replyLooksLikeAbs(raw) {
     if (replyHasVehicleData(raw)) return true;
     var text = String(raw || "").toUpperCase();
@@ -1529,6 +1645,8 @@
     classifyDiagnosticFailure: classifyDiagnosticFailure,
     assertNoFalseSuccess: assertNoFalseSuccess,
     classifyCommPhase: classifyCommPhase,
+    classifyReadOutcome: classifyReadOutcome,
+    featureAvailability: featureAvailability,
     CHASSIS_RESET_KINDS: CHASSIS_RESET_KINDS,
     chassisResetLabel: chassisResetLabel,
     chassisResetExplain: chassisResetExplain,

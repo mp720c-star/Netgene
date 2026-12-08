@@ -88,8 +88,26 @@ function vehicleWritesAllowed() {
   return false;
 }
 
+function caseRelearnAllowed() {
+  const gates = releaseGates();
+  if (!vehicleWritesAllowed()) return false;
+  if (gates.allow_case_relearn !== true) return false;
+  const scan = scanApi();
+  if (scan && typeof scan.featureAvailability === "function") {
+    const info = scan.featureAvailability({
+      gates,
+      profile: adapterProfile || { id: "generic" },
+      vehicleLabel: primaryVehicleLabel(),
+    });
+    return info.caseRelearn && info.caseRelearn.available === true;
+  }
+  return false;
+}
+
 function buttons() {
   const writes = vehicleWritesAllowed();
+  const caseOk = caseRelearnAllowed();
+  const cancelScanBtn = el("btnBtCancelScan");
   if (connect) connect.disabled = busy || !available || Boolean(active);
   if (scanAll) scanAll.disabled = busy || !available || Boolean(active);
   if (read) read.disabled = busy || !ready;
@@ -101,7 +119,14 @@ function buttons() {
   if (resetAbsBtn) resetAbsBtn.disabled = busy || !ready || !writes;
   if (resetTractionBtn) resetTractionBtn.disabled = busy || !ready || !writes;
   if (resetStabilitrakBtn) resetStabilitrakBtn.disabled = busy || !ready || !writes;
-  if (relearnBtn) relearnBtn.disabled = busy || !ready || !writes;
+  if (relearnBtn) {
+    relearnBtn.disabled = busy || !ready || !caseOk;
+    relearnBtn.hidden = !caseOk;
+  }
+  if (cancelScanBtn) {
+    cancelScanBtn.disabled = !busy;
+    cancelScanBtn.hidden = !busy;
+  }
   if (disconnect) disconnect.disabled = busy || !ready;
 }
 
@@ -178,16 +203,65 @@ async function release(scanner) {
   if (scanner) await scanner.disconnect();
 }
 
+let opCancelRequested = false;
+
+function requestScanCancel() {
+  if (!busy) return;
+  opCancelRequested = true;
+  log("Cancel requested — stopping after the current adapter command and restoring protocol.");
+}
+
+function scanCancelled() {
+  return opCancelRequested === true;
+}
+
+function throwIfScanCancelled() {
+  if (scanCancelled()) {
+    const err = new Error("Scan cancelled — adapter protocol will be restored.");
+    err.code = "ATDD_SCAN_CANCELLED";
+    throw err;
+  }
+}
+
+async function recoverScannerSession(scanner) {
+  if (!scanner || active !== scanner) return;
+  try {
+    await prepareAdapter(scanner);
+    await restoreFunctional(scanner);
+    await sendOptional(scanner, "ATSP6", 2000);
+  } catch (_) {
+    /* reconnect still required if ATZ fails */
+  }
+}
+
 async function perform(action) {
   if (busy) return;
   busy = true;
+  opCancelRequested = false;
   buttons();
+  const scanner = active;
   try {
     await action();
   } catch (error) {
-    log(error?.message || String(error));
-    await release(active);
+    if (error && error.code === "ATDD_SCAN_CANCELLED") {
+      log(error.message || "Scan cancelled.");
+    } else {
+      log(error?.message || String(error));
+    }
+    if (scanner && active === scanner) {
+      await recoverScannerSession(scanner);
+    } else {
+      await release(active);
+    }
   } finally {
+    if (scanner && active === scanner) {
+      try {
+        await restoreFunctional(scanner);
+      } catch (_) {
+        /* best-effort restore after Probe/Read/Clear */
+      }
+    }
+    opCancelRequested = false;
     busy = false;
     buttons();
   }
@@ -301,18 +375,64 @@ async function restoreFunctional(scanner) {
   await sendOptional(scanner, "ATH0", 2500);
 }
 
-function showCodes(codes, reply, label) {
+function showCodes(codes, reply, label, options) {
+  const opts = options || {};
   const list = Array.from(new Set((codes || []).filter(Boolean)));
   field.value = list.join("\n");
   field.dispatchEvent(new Event("input", { bubbles: true }));
+  const scan = scanApi();
+  const outcome =
+    scan && typeof scan.classifyReadOutcome === "function"
+      ? scan.classifyReadOutcome({
+          codes: list,
+          reply: reply,
+          moduleResponded: opts.moduleResponded === true,
+          endOfListSeen: opts.endOfListSeen === true,
+          adapterConnected: true,
+          commandSent: true,
+        })
+      : null;
+  const ok = outcome ? outcome.ok === true : list.length > 0 || opts.moduleResponded === true;
   const api = readout();
-  if (api) api.showScanReadout({ ok: true, codes: list, reply });
+  if (api) {
+    api.showScanReadout({
+      ok: ok,
+      codes: list,
+      reply,
+      readKind: outcome ? outcome.kind : undefined,
+      phase: outcome ? outcome.phase : undefined,
+    });
+  }
   if (list.length) {
     log((label || "Codes") + " from the vehicle: " + list.join(", ") + ".");
+  } else if (outcome && outcome.kind === "GENUINE_ZERO_CODES") {
+    log((label || "The vehicle") + ": " + outcome.summary);
+  } else if (outcome) {
+    log((label || "Read") + ": " + outcome.summary);
   } else {
-    log((label || "The vehicle") + " reported no fault codes.");
+    log((label || "Read") + ": inconclusive — not reporting zero codes without a module answer.");
   }
   return list;
+}
+
+function logFeatureAvailability() {
+  const scan = scanApi();
+  if (!scan || typeof scan.featureAvailability !== "function") return;
+  const info = scan.featureAvailability({
+    gates: releaseGates(),
+    profile: adapterProfile || refreshAdapterProfile(),
+    vehicleLabel: primaryVehicleLabel(),
+  });
+  log(
+    "Capability — writes=" +
+      (info.vehicleWrites ? "ON" : "OFF") +
+      "; CASE relearn=" +
+      (info.caseRelearn.available ? "AVAILABLE" : "UNAVAILABLE") +
+      " (" +
+      info.caseRelearn.reason +
+      "); TPMS=" +
+      info.tpms.reason
+  );
 }
 
 function mergeUnique(target, more) {
@@ -410,6 +530,7 @@ async function probeAbsShort(scanner, sections, options) {
   );
   for (const command of setup) await sendOptional(scanner, command, 2000);
   protocolLoop: for (let p = 0; p < protocols.length; p++) {
+    throwIfScanCancelled();
     if (api.budgetExceeded ? api.budgetExceeded(deadline) : Date.now() >= deadline) {
       timedOut = true;
       break;
@@ -424,6 +545,7 @@ async function probeAbsShort(scanner, sections, options) {
     await sendOptional(scanner, protocol.command, 4000);
     let consecutiveSilent = 0;
     for (let index = 0; index < nodes.length; index++) {
+      throwIfScanCancelled();
       if (api.budgetExceeded ? api.budgetExceeded(deadline) : Date.now() >= deadline) {
         timedOut = true;
         break protocolLoop;
@@ -564,7 +686,9 @@ async function readVehicle() {
     if (stored.error && !stored.codes.length && /incomplete|did not reply|rejected/i.test(stored.error.message || stored.error)) {
       throw new Error(stored.error.message || String(stored.error));
     }
-    let codes = showCodes(stored.codes, stored.reply, "Stored codes");
+    let codes = showCodes(stored.codes, stored.reply, "Stored codes", {
+      moduleResponded: Boolean(stored.reply && String(stored.reply).trim()),
+    });
 
     const pending = await readModeFamily(scanner, "07", "pending codes", 10000);
     codes = showCodes(mergeUnique(codes, pending.codes), [stored.reply, pending.reply].filter(Boolean).join("\n"), "Stored/pending codes");
@@ -1013,6 +1137,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
   }
   for (const command of setup) await sendOptional(scanner, command, 2000);
   outer: for (const protocol of protocols) {
+    throwIfScanCancelled();
     if (api.budgetExceeded ? api.budgetExceeded(deadline) : Date.now() >= deadline) {
       timedOut = true;
       break;
@@ -1029,6 +1154,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
     await sendOptional(scanner, protocol.command, 4000);
     let consecutiveSilent = 0;
     for (const node of useNodes) {
+      throwIfScanCancelled();
       if (api.budgetExceeded ? api.budgetExceeded(deadline) : Date.now() >= deadline) {
         timedOut = true;
         break outer;
@@ -1460,15 +1586,25 @@ async function clearDicDash() {
 
 async function camCrankRelearn() {
   if (!ready) return;
-  // GMT900 2008 Sierra DLC has no J1850 pin 2; CASE $AE over J1850 stays disabled for Probe-only.
-  log(
-    "Cam / crank relearn disabled on this Probe-only candidate: GMT900 CASE learn over J1850 is unverified for the 2008 Sierra DLC (no pin 2). No AE command was sent."
-  );
-  const session = diagSession();
-  if (session && typeof session.recordOutcome === "function") {
-    session.recordOutcome("Cam / crank relearn", false, "Disabled — unverified GMT900 CASE path");
+  const avail =
+    scanApi() && typeof scanApi().featureAvailability === "function"
+      ? scanApi().featureAvailability({
+          gates: releaseGates(),
+          profile: adapterProfile || refreshAdapterProfile(),
+          vehicleLabel: primaryVehicleLabel(),
+        })
+      : null;
+  if (!avail || !avail.caseRelearn.available) {
+    const reason =
+      (avail && avail.caseRelearn && avail.caseRelearn.reason) ||
+      "CASE / cam-crank relearn unavailable for this vehicle/scanner/gates combination.";
+    log(reason + " No AE command was sent.");
+    const session = diagSession();
+    if (session && typeof session.recordOutcome === "function") {
+      session.recordOutcome("Cam / crank relearn", false, reason);
+    }
+    return;
   }
-  return;
   const accepted = await confirmClear("relearn");
   if (!accepted) {
     log("Cam / crank relearn cancelled. Nothing was sent to the vehicle.");
@@ -2347,6 +2483,8 @@ function wireScannerUi() {
   if (resetTractionBtn) resetTractionBtn.onclick = () => void resetChassisAid("traction");
   if (resetStabilitrakBtn) resetStabilitrakBtn.onclick = () => void resetChassisAid("stabilitrak");
   if (relearnBtn) relearnBtn.onclick = camCrankRelearn;
+  const cancelScanBtn = el("btnBtCancelScan");
+  if (cancelScanBtn) cancelScanBtn.onclick = () => requestScanCancel();
   if (diagReportBtn) diagReportBtn.onclick = () => void copyDiagnosticReport();
   if (exportDiagReportBtn) exportDiagReportBtn.onclick = () => exportDiagnosticReport();
   bindStabilitrakUi();
@@ -2466,6 +2604,7 @@ async function choose() {
     if (caps && caps.unsupported && caps.unsupported.length) {
       log("Unsupported on this scanner class: " + caps.unsupported.join("; "));
     }
+    logFeatureAvailability();
     refreshDiagReportSummary();
   });
 }

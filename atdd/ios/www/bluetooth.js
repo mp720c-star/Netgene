@@ -58,6 +58,7 @@
   let notifyChar = null;
   let replyBuffer = "";
   let busy = false;
+  let opCancelRequested = false;
   let answeredNodes = [];
   let adapterProfile = null;
   let adapterIdentity = "";
@@ -106,8 +107,34 @@
       ". Tap Copy / Export for the full report.";
   }
 
+  function requestScanCancel() {
+    if (!busy) return;
+    opCancelRequested = true;
+    log("Cancel requested — stopping after the current adapter command and restoring protocol.");
+  }
+
+  function throwIfScanCancelled() {
+    if (!opCancelRequested) return;
+    const err = new Error("Scan cancelled — adapter protocol will be restored.");
+    err.code = "ATDD_SCAN_CANCELLED";
+    throw err;
+  }
+
+  async function restoreAfterOperation() {
+    const scan = global.ATDDVehicleScan;
+    try {
+      if (scan && scan.RESTORE_HEADER) {
+        for (const command of scan.RESTORE_HEADER) await sendOptional(command, 500);
+      }
+      await sendOptional("ATSP6", 800);
+    } catch (_) {
+      /* best-effort */
+    }
+  }
+
   function setBusy(next) {
     busy = next;
+    if (!next) opCancelRequested = false;
     const connect = byId("btnBtConnect");
     const scanAll = byId("btnBtScanAll");
     const read = byId("btnBtReadCodes");
@@ -120,8 +147,14 @@
     const resetTraction = byId("btnBtResetTraction");
     const resetStabilitrak = byId("btnBtResetStabilitrak");
     const relearn = byId("btnBtCamCrankRelearn");
+    const cancelScan = byId("btnBtCancelScan");
     const disc = byId("btnBtDisconnect");
     const webOk = webBluetoothAvailable();
+    const gates = (global.ATDD_RELEASE_GATES) || {};
+    const caseOk =
+      !!writeChar &&
+      gates.allow_case_relearn === true &&
+      gates.allow_unverified_vehicle_writes === true;
     if (connect) connect.disabled = busy || !webOk;
     if (scanAll) scanAll.disabled = busy || !webOk;
     if (read) read.disabled = busy || !writeChar;
@@ -133,7 +166,14 @@
     if (resetAbs) resetAbs.disabled = busy || !writeChar;
     if (resetTraction) resetTraction.disabled = busy || !writeChar;
     if (resetStabilitrak) resetStabilitrak.disabled = busy || !writeChar;
-    if (relearn) relearn.disabled = busy || !writeChar;
+    if (relearn) {
+      relearn.disabled = busy || !caseOk;
+      relearn.hidden = !caseOk;
+    }
+    if (cancelScan) {
+      cancelScan.disabled = !busy;
+      cancelScan.hidden = !busy;
+    }
     if (disc) disc.disabled = busy || !device;
   }
 
@@ -758,6 +798,7 @@
     );
     for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
     protocolLoop: for (let p = 0; p < protocols.length; p++) {
+      throwIfScanCancelled();
       if (scan.budgetExceeded ? scan.budgetExceeded(deadline) : Date.now() >= deadline) {
         timedOut = true;
         break;
@@ -772,6 +813,7 @@
       await sendOptional(protocol.command, 1400);
       let consecutiveSilent = 0;
       for (let index = 0; index < nodes.length; index++) {
+        throwIfScanCancelled();
         if (scan.budgetExceeded ? scan.budgetExceeded(deadline) : Date.now() >= deadline) {
           timedOut = true;
           break protocolLoop;
@@ -2443,12 +2485,15 @@
     if (read) {
       read.onclick = async () => {
         if (busy) return;
+        opCancelRequested = false;
         setBusy(true);
         try {
           await readCodesLive();
         } catch (err) {
-          log("Read codes failed: " + (err && err.message ? err.message : err));
+          if (err && err.code === "ATDD_SCAN_CANCELLED") log(err.message);
+          else log("Read codes failed: " + (err && err.message ? err.message : err));
         } finally {
+          await restoreAfterOperation();
           setBusy(false);
         }
       };
@@ -2457,12 +2502,15 @@
     if (probeAbs) {
       probeAbs.onclick = async () => {
         if (busy) return;
+        opCancelRequested = false;
         setBusy(true);
         try {
           await probeAbsShortLive();
         } catch (err) {
-          log("Probe ABS failed: " + (err && err.message ? err.message : err));
+          if (err && err.code === "ATDD_SCAN_CANCELLED") log(err.message);
+          else log("Probe ABS failed: " + (err && err.message ? err.message : err));
         } finally {
+          await restoreAfterOperation();
           setBusy(false);
         }
       };
@@ -2472,16 +2520,21 @@
       if (!button) return;
       button.onclick = async () => {
         if (busy) return;
+        opCancelRequested = false;
         setBusy(true);
         try {
           await runner();
         } catch (err) {
-          log(label + " failed: " + (err && err.message ? err.message : err));
+          if (err && err.code === "ATDD_SCAN_CANCELLED") log(err.message);
+          else log(label + " failed: " + (err && err.message ? err.message : err));
         } finally {
+          await restoreAfterOperation();
           setBusy(false);
         }
       };
     }
+    const cancelScanBtn = byId("btnBtCancelScan");
+    if (cancelScanBtn) cancelScanBtn.onclick = () => requestScanCancel();
     bindClear("btnBtClearEcm", clearEcmLive, "Clear ECM");
     bindClear("btnBtClearBcm", clearBcmLive, "Clear BCM");
     bindClear("btnBtClearVehicle", clearVehicleLive, "Clear ABS / EBCM");
