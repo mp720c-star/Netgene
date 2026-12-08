@@ -1080,7 +1080,15 @@ async function clearModuleTargets(scanner, api, profile, options) {
   }
   (opts.seedNodes || []).forEach(addTarget);
   (opts.targets || []).forEach(addTarget);
-  const emptyResult = { clearedCount: 0, accepts: [] };
+  const plannedTargets = clearTargets.slice();
+  const emptyResult = {
+    clearedCount: 0,
+    accepts: [],
+    attempted: [],
+    stoppedEarly: false,
+    timedOut: false,
+    targetStatuses: null,
+  };
   if (!clearTargets.length) return emptyResult;
   const protocols =
     opts.protocols ||
@@ -1109,7 +1117,32 @@ async function clearModuleTargets(scanner, api, profile, options) {
   );
   let clearedCount = 0;
   const accepts = [];
+  const attempted = [];
+  function markAttempted(node) {
+    const key = String(node?.request || "").toUpperCase();
+    if (!key || attempted.some((n) => String(n.request || "").toUpperCase() === key)) return;
+    attempted.push(node);
+  }
   let timedOut = false;
+  let stoppedEarly = false;
+  function finishClearResult() {
+    const helper = verifiedClearApi();
+    const targetStatuses =
+      helper && typeof helper.classifyClearTargetStatuses === "function"
+        ? helper.classifyClearTargetStatuses({
+            targets: plannedTargets,
+            accepts,
+            attempted,
+            stoppedEarly,
+            timedOut,
+          })
+        : null;
+    if (targetStatuses && targetStatuses.notAttemptedCount) {
+      targetStatuses.notAttempted.forEach((row) => log(row.message));
+    }
+    if (targetStatuses && targetStatuses.summary) log("Clear target statuses — " + targetStatuses.summary);
+    return { clearedCount, accepts, attempted, stoppedEarly, timedOut, targetStatuses };
+  }
   // GMLAN BCM/EBCM (241/243): GMW3110 $04 with explicit PCI, accept = $44 on the
   // node's own USDT ID, then $A9 re-read. The generic loop below would send
   // UDS $14 to a GMLAN module, which GMLAN does not define.
@@ -1118,6 +1151,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
     const gmlanTargets = clearTargets.filter(isGmlanA9Node);
     for (const node of gmlanTargets) {
       throwIfScanCancelled();
+      markAttempted(node);
       const idx = clearTargets.indexOf(node);
       if (idx >= 0) clearTargets.splice(idx, 1);
       log("GMLAN clear " + (node.label || node.request) + ": $04 to " + node.request + ", expecting $44 on " + (g.candidateFor(node) || {}).usdtResponse + ".");
@@ -1156,8 +1190,9 @@ async function clearModuleTargets(scanner, api, profile, options) {
         });
         log((opts.successLabel || "Module clear") + " accepted at " + (node.label || node.request) + " ($44 on own ID).");
         if (opts.stopOnFirstAccept !== false) {
+          stoppedEarly = true;
           await restoreFunctional(scanner);
-          return { clearedCount, accepts };
+          return finishClearResult();
         }
       } else if (!res.negative) {
         log("GMLAN clear at " + node.request + ": no $44 on its own ID.");
@@ -1165,7 +1200,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
     }
     if (!clearTargets.length) {
       await restoreFunctional(scanner);
-      return { clearedCount, accepts };
+      return finishClearResult();
     }
   }
   for (const command of setup) await sendOptional(scanner, command, 2000);
@@ -1192,6 +1227,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
         timedOut = true;
         break outer;
       }
+      markAttempted(node);
       const attempts =
         typeof api.ebcmHeaderAttempts === "function"
           ? api.ebcmHeaderAttempts(node, profile)
@@ -1243,7 +1279,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
                 (node.response || node.usdtResponse || node.request) +
                 ")."
             );
-            if (opts.stopOnFirstAccept !== false) break outer;
+            if (opts.stopOnFirstAccept !== false) { stoppedEarly = true; break outer; }
           }
         }
         // alsoPhysical04 is legacy; GMW3110 $04 is already first in GMLAN_CLEAR_COMMANDS.
@@ -1259,7 +1295,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
               beforeCodes: [],
             });
             log("Physical Mode 04 accepted at " + (node.label || node.request) + ".");
-            if (opts.stopOnFirstAccept !== false) break outer;
+            if (opts.stopOnFirstAccept !== false) { stoppedEarly = true; break outer; }
           }
         }
         if (nodeAccepted) break;
@@ -1285,7 +1321,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
   if (timedOut && !clearedCount) {
     log(typeof api.absBudgetMessage === "function" ? api.absBudgetMessage("clear") : "Clear ABS timed out with no accept.");
   }
-  return { clearedCount, accepts };
+  return finishClearResult();
 }
 
 /** Post-clear: re-read each accepted module and only claim success when codes are gone. */

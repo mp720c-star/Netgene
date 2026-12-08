@@ -1595,6 +1595,25 @@
     var ctx = context || {};
     var codes = Array.isArray(ctx.codes) ? ctx.codes.slice() : [];
     var reply = String(ctx.reply == null ? "" : ctx.reply);
+    // Partial / timeout / cancelled scans must never present as genuine zero codes.
+    if (
+      ctx.incomplete === true ||
+      ctx.timedOut === true ||
+      ctx.scanIncomplete === true ||
+      ctx.partial === true ||
+      ctx.cancelled === true
+    ) {
+      return Object.freeze({
+        kind: "INCOMPLETE_SCAN",
+        ok: false,
+        codes: Object.freeze(codes),
+        phase: ctx.timedOut === true ? "COMM_TIMEOUT" : "INCOMPLETE_SCAN",
+        summary:
+          "Incomplete or timed-out scan — not a genuine zero-code result" +
+          (codes.length ? " (partial codes may be listed separately)." : "."),
+        uiLabel: "Incomplete scan — not zero codes"
+      });
+    }
     var phase = classifyCommPhase({
       adapterConnected: ctx.adapterConnected !== false,
       commandSent: ctx.commandSent !== false,

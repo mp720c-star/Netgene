@@ -300,4 +300,66 @@ console.log("post-clear-verification: TPMS/CASE unsupported paths stay explicit"
 }
 console.log("post-clear-verification: mixed replies keep real codes and drop negatives");
 
+// --- Incomplete/timeout scans never present as genuine zero ---
+{
+  assert.equal(
+    scan.classifyReadOutcome({
+      codes: [],
+      reply: "43 00",
+      moduleResponded: true,
+      endOfListSeen: true,
+      timedOut: true,
+    }).kind,
+    "INCOMPLETE_SCAN"
+  );
+  assert.equal(
+    scan.classifyReadOutcome({
+      codes: [],
+      reply: "43 00",
+      moduleResponded: true,
+      incomplete: true,
+    }).kind,
+    "INCOMPLETE_SCAN"
+  );
+  assert.equal(
+    scan.classifyReadOutcome({
+      codes: ["C0035"],
+      reply: "43 01 30 35",
+      timedOut: true,
+    }).ok,
+    false
+  );
+  assert.equal(
+    scan.classifyReadOutcome({
+      codes: ["C0035"],
+      reply: "43 01 30 35",
+      timedOut: true,
+    }).kind,
+    "INCOMPLETE_SCAN"
+  );
+}
+console.log("post-clear-verification: incomplete/timeout never genuine-zero success");
+
+// --- Skipped clear targets are NOT_ATTEMPTED (not success) ---
+{
+  const statuses = verified.classifyClearTargetStatuses({
+    targets: [
+      { request: "241", label: "BCM" },
+      { request: "243", label: "ABS / EBCM" },
+    ],
+    accepts: [{ node: { request: "243", label: "ABS / EBCM" } }],
+    attempted: [{ request: "243", label: "ABS / EBCM" }],
+    stoppedEarly: true,
+  });
+  assert.equal(statuses.anyCleared, true);
+  assert.equal(statuses.allCleared, false);
+  assert.equal(statuses.overallOk, false);
+  assert.equal(statuses.notAttemptedCount, 1);
+  assert.equal(statuses.notAttempted[0].status, "NOT_ATTEMPTED");
+  assert.equal(statuses.notAttempted[0].ok, false);
+  assert.match(statuses.summary, /BCM: NOT_ATTEMPTED/);
+  assert.match(statuses.summary, /ABS \/ EBCM: CLEARED/);
+}
+console.log("post-clear-verification: skipped clear targets are NOT_ATTEMPTED");
+
 console.log("post-clear-verification.test.mjs passed (SYNTHETIC)");

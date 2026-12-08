@@ -249,6 +249,86 @@
   }
 
   /**
+   * Per-target clear statuses. Skipped targets (stop-on-first-accept / timeout /
+   * cancel) are NOT_ATTEMPTED — never CLEARED / never success.
+   */
+  function classifyClearTargetStatuses(options) {
+    var opts = options || {};
+    var targets = Array.isArray(opts.targets) ? opts.targets : [];
+    var accepts = Array.isArray(opts.accepts) ? opts.accepts : [];
+    var attempted = Array.isArray(opts.attempted) ? opts.attempted : [];
+    var acceptKeys = Object.create(null);
+    accepts.forEach(function (acc) {
+      var node = acc && acc.node ? acc.node : acc;
+      var key = String((node && node.request) || "").toUpperCase();
+      if (key) acceptKeys[key] = true;
+    });
+    var attemptedKeys = Object.create(null);
+    attempted.forEach(function (node) {
+      var key = String((node && node.request) || (typeof node === "string" ? node : "")).toUpperCase();
+      if (key) attemptedKeys[key] = true;
+    });
+    // Accepted targets were attempted.
+    Object.keys(acceptKeys).forEach(function (key) {
+      attemptedKeys[key] = true;
+    });
+    var rows = targets.map(function (node) {
+      var key = String((node && node.request) || "").toUpperCase();
+      var label = (node && (node.label || node.request)) || key || "module";
+      if (acceptKeys[key]) {
+        return Object.freeze({
+          module: label,
+          request: key,
+          status: "CLEARED",
+          ok: true,
+          message: label + " clear accepted."
+        });
+      }
+      if (attemptedKeys[key]) {
+        return Object.freeze({
+          module: label,
+          request: key,
+          status: "FAILED_OR_NO_ACCEPT",
+          ok: false,
+          message: label + " was attempted but did not clear-verify."
+        });
+      }
+      return Object.freeze({
+        module: label,
+        request: key,
+        status: "NOT_ATTEMPTED",
+        ok: false,
+        message:
+          label +
+          " was NOT_ATTEMPTED (early stop, timeout, or cancel) — not a clear success."
+      });
+    });
+    var notAttempted = rows.filter(function (r) {
+      return r.status === "NOT_ATTEMPTED";
+    });
+    var cleared = rows.filter(function (r) {
+      return r.status === "CLEARED";
+    });
+    return Object.freeze({
+      modules: Object.freeze(rows),
+      clearedCount: cleared.length,
+      notAttemptedCount: notAttempted.length,
+      notAttempted: Object.freeze(notAttempted),
+      allCleared: rows.length > 0 && cleared.length === rows.length,
+      anyCleared: cleared.length > 0,
+      // One CLEARED sibling must never imply overall success when others were skipped.
+      overallOk: rows.length > 0 && cleared.length === rows.length && notAttempted.length === 0,
+      stoppedEarly: opts.stoppedEarly === true,
+      timedOut: opts.timedOut === true,
+      summary: rows
+        .map(function (r) {
+          return r.module + ": " + r.status;
+        })
+        .join("; ")
+    });
+  }
+
+  /**
    * True when a clear-accept frame is attributed to the expected module response ID.
    * Falls back to unattributed clearAccepted only when no expected ID is known.
    */
@@ -273,6 +353,7 @@
     codesFromClearReadReplies: codesFromClearReadReplies,
     attributedClearAccepted: attributedClearAccepted,
     isRejectedClearReadText: isRejectedClearReadText,
-    summarizeModuleClearResults: summarizeModuleClearResults
+    summarizeModuleClearResults: summarizeModuleClearResults,
+    classifyClearTargetStatuses: classifyClearTargetStatuses
   };
 })(typeof window !== "undefined" ? window : globalThis);

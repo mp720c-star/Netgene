@@ -730,6 +730,10 @@
         reply,
         moduleResponded: options.moduleResponded === true,
         endOfListSeen: options.endOfListSeen === true,
+        incomplete: options.incomplete === true,
+        timedOut: options.timedOut === true,
+        cancelled: options.cancelled === true,
+        partial: options.partial === true,
         adapterConnected: true,
         commandSent: true,
       });
@@ -1414,7 +1418,17 @@
     }
     (opts.seedNodes || []).forEach(addNode);
     (opts.targets || []).forEach(addNode);
-    if (!nodes.length) return { clearedCount: 0, accepts: [] };
+    const plannedTargets = nodes.slice();
+    if (!nodes.length) {
+      return {
+        clearedCount: 0,
+        accepts: [],
+        attempted: [],
+        stoppedEarly: false,
+        timedOut: false,
+        targetStatuses: null,
+      };
+    }
     const protocols =
       opts.protocols ||
       (typeof scan.ebcmProtocolsFor === "function" && scan.ebcmProtocolsFor(profile)) ||
@@ -1442,13 +1456,48 @@
     );
     let clearedCount = 0;
     const accepts = [];
+    const attempted = [];
+    function markAttempted(node) {
+      const key = String(node?.request || "").toUpperCase();
+      if (!key || attempted.some((n) => String(n.request || "").toUpperCase() === key)) return;
+      attempted.push(node);
+    }
     let timedOut = false;
+    let stoppedEarly = false;
+    function finishClearResult() {
+      const helper = global.ATDDVerifiedClear;
+      const targetStatuses =
+        helper && typeof helper.classifyClearTargetStatuses === "function"
+          ? helper.classifyClearTargetStatuses({
+              targets: plannedTargets,
+              accepts,
+              attempted,
+              stoppedEarly,
+              timedOut,
+            })
+          : null;
+      if (targetStatuses && targetStatuses.notAttemptedCount) {
+        targetStatuses.notAttempted.forEach((row) => log(row.message));
+      }
+      if (targetStatuses && targetStatuses.summary) {
+        log("Clear target statuses — " + targetStatuses.summary);
+      }
+      return {
+        clearedCount,
+        accepts,
+        attempted,
+        stoppedEarly,
+        timedOut,
+        targetStatuses,
+      };
+    }
     // GMLAN BCM/EBCM: GMW3110 $04, accept only $44 on the node's own USDT ID, then $A9 re-read.
     const gmlan = global.ATDDGmlan;
     if (gmlan && typeof gmlan.clearModule === "function") {
       for (const node of nodes.filter((n) => gmlan.isGmlanA9Node(n))) {
         throwIfScanCancelled();
         nodes.splice(nodes.indexOf(node), 1);
+        markAttempted(node);
         let res;
         try {
           res = await gmlan.clearModule((cmd, waitMs) => sendOptional(cmd, waitMs), node);
@@ -1481,14 +1530,15 @@
                 : "")
           );
           if (opts.stopOnFirstAccept !== false) {
+            stoppedEarly = true;
             for (const command of restoreHeaderList(scan)) await sendOptional(command, 400);
-            return { clearedCount, accepts };
+            return finishClearResult();
           }
         }
       }
       if (!nodes.length) {
         for (const command of restoreHeaderList(scan)) await sendOptional(command, 400);
-        return { clearedCount, accepts };
+        return finishClearResult();
       }
     }
     for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
@@ -1515,6 +1565,7 @@
           timedOut = true;
           break outer;
         }
+        markAttempted(node);
         const attempts =
           typeof scan.ebcmHeaderAttempts === "function"
             ? scan.ebcmHeaderAttempts(node, profile)
@@ -1578,7 +1629,10 @@
                   protocol.command +
                   " (attributed)."
               );
-              if (opts.stopOnFirstAccept !== false) break outer;
+              if (opts.stopOnFirstAccept !== false) {
+                stoppedEarly = true;
+                break outer;
+              }
             } else if (cleared && /\bOK\b/i.test(cleared) && !accept(cleared, node)) {
               log(
                 "Adapter OK at " +
@@ -1595,7 +1649,10 @@
               clearedCount++;
               accepts.push({ node, clearCmd: scan.CLEAR_EMISSIONS, reply: physical04, protocol: protocol.command });
               log("Physical Mode 04 accepted at " + (node.label || node.request) + ".");
-              if (opts.stopOnFirstAccept !== false) break outer;
+              if (opts.stopOnFirstAccept !== false) {
+                stoppedEarly = true;
+                break outer;
+              }
             }
           }
           if (nodeAccepted) break;
@@ -1626,7 +1683,7 @@
           : "Clear ABS timed out with no accept."
       );
     }
-    return { clearedCount, accepts };
+    return finishClearResult();
   }
 
   async function clearEcmLive() {
