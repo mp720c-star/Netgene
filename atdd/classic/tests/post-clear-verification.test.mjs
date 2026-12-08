@@ -7,7 +7,7 @@
  * - Negative ECU responses never decode as DTCs
  * - Per-module results; one success cannot conceal another failure
  * - Zero codes vs unsupported vs comm failure vs incomplete
- * - Protocol restore contract (RESTORE_HEADER includes ATSP6)
+ * - Protocol restore contract (RESTORE_HEADER default ATSP6; restoreHeaderCommands uses negotiated ATDP)
  * - TPMS / CASE remain explicitly unsupported when gated
  */
 import assert from "node:assert/strict";
@@ -215,6 +215,40 @@ console.log("post-clear-verification: clear accepts stay attributed to the targe
   assert.deepEqual(Array.from(scan.RESTORE_BETWEEN_NODES), ["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF"]);
 }
 console.log("post-clear-verification: RESTORE_HEADER re-pins ATCAF1 + ATSP6");
+
+// --- Negotiated protocol restore (older vehicles) + taxonomy spoof guard ---
+{
+  assert.equal(scan.protocolForceCommandFromLabel("ISO 15765-4 (CAN 11/500)"), "ATSP6");
+  assert.equal(scan.protocolForceCommandFromLabel("SAE J1850 VPW"), "ATSP2");
+  assert.equal(scan.protocolForceCommandFromLabel("ISO 9141-2"), "ATSP3");
+  assert.equal(scan.protocolForceCommandFromLabel("ATSP7"), "ATSP7");
+  assert.deepEqual(
+    Array.from(scan.restoreHeaderCommands("SAE J1850 VPW")),
+    ["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF", "ATSP2"]
+  );
+  assert.deepEqual(
+    Array.from(scan.restoreHeaderCommands("")),
+    ["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF", "ATSP6"]
+  );
+  // Spoofed moduleResponded + adapter OK must NOT become genuine zero.
+  assert.equal(
+    scan.classifyReadOutcome({ codes: [], reply: "OK", moduleResponded: true, commandSent: true }).kind,
+    "COMM_FAILURE"
+  );
+  assert.equal(
+    scan.classifyCommPhase({
+      reply: "OK",
+      codes: [],
+      moduleResponded: true,
+      commandSent: true,
+      adapterConnected: true,
+    }).phase,
+    "COMMAND_TRANSMITTED"
+  );
+}
+console.log("post-clear-verification: negotiated restore + OK/moduleResponded taxonomy guard");
+
+
 
 // --- Interrupted / disconnect style replies stay non-success ---
 {

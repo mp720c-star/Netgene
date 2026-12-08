@@ -418,6 +418,36 @@
         summary: "Negative response from module (7F…) — not success."
       });
     }
+    // Adapter chatter (OK / STOPPED / NO DATA / echoes) must win over a spoofed
+    // moduleResponded flag — never invent an empty DTC list from non-diagnostic text.
+    if (typeof isNonDiagnosticAdapterReply === "function" && isNonDiagnosticAdapterReply(reply)) {
+      if (/\bOK\b/.test(reply) && !/[0-9A-F]{2}/.test(compact.replace(/OK/g, ""))) {
+        return Object.freeze({
+          phase: "COMMAND_TRANSMITTED",
+          success: false,
+          summary: "Adapter acknowledged AT/command (OK) — not ECU diagnostic success."
+        });
+      }
+      if (/\bUNABLE TO CONNECT\b|\bBUS INIT\b|\bCAN ERROR\b|\bSTOPPED\b/.test(reply)) {
+        return Object.freeze({
+          phase: "VEHICLE_COMM_FAILURE",
+          success: false,
+          summary: "Bus/init failure — not a module diagnostic success."
+        });
+      }
+      if (/\bNO DATA\b/.test(reply) || reply.trim() === "?" || !reply.trim()) {
+        return Object.freeze({
+          phase: "UNSUPPORTED_OR_NO_DATA",
+          success: false,
+          summary: "Unsupported request or no data from target module."
+        });
+      }
+      return Object.freeze({
+        phase: "COMMAND_TRANSMITTED",
+        success: false,
+        summary: "Non-diagnostic adapter reply — not ECU module success."
+      });
+    }
     if (ctx.expectClear && /54|44/.test(compact)) {
       return Object.freeze({
         phase: "TARGET_MODULE_RESPONDED_CLEAR_ACCEPT",
@@ -985,13 +1015,42 @@
 
   // ATCAF1 must be restored after any GMLAN ATCAF0 path. Without it, Mode 03/07
   // go out missing the ISO-TP length byte (field log: 7F FF 11) and "scan" looks dead.
-  // ATSP6 re-pins HS-GMLAN/CAN so the next Read/Probe does not inherit ATSP0 bus-search.
+  // Default tip ends with ATSP6 (HS-GMLAN/CAN). Prefer restoreHeaderCommands(atdp)
+  // so older J1850/ISO vehicles re-pin their negotiated bus instead of always CAN.
   // ATZ stays in prepare/reset only (too heavy between nodes).
   var RESTORE_HEADER = Object.freeze(["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF", "ATSP6"]);
   var CLEAR_EMISSIONS = "04";
   var CLEAR_MODULE = "14FFFFFF";
   var EXTENDED_SESSION = "1003";
   var DEFAULT_SESSION = "1001";
+
+  /**
+   * Map ATDP / session protocol labels (and ATSP/ATTP tokens) to an ELM force command.
+   * Falls back to ATSP6 for blank/unknown modern CAN sessions.
+   */
+  function protocolForceCommandFromLabel(label) {
+    var t = String(label || "").toUpperCase().replace(/\s+/g, " ").trim();
+    if (!t) return "ATSP6";
+    var direct = t.match(/^AT(?:SP|TP)([0-9A])$/);
+    if (direct) return "ATSP" + direct[1];
+    var embedded = t.match(/\bAT(?:SP|TP)([0-9A])\b/);
+    if (embedded) return "ATSP" + embedded[1];
+    if (/J1850\s*VPW|SAE J1850 VPW|PROTOCOL_?2\b/.test(t)) return "ATSP2";
+    if (/J1850\s*PWM|SAE J1850 PWM|PROTOCOL_?1\b/.test(t)) return "ATSP1";
+    if (/ISO\s*9141|PROTOCOL_?3\b/.test(t)) return "ATSP3";
+    if (/ISO\s*14230|KWP|PROTOCOL_?4\b|PROTOCOL_?5\b/.test(t)) return "ATSP4";
+    if (/29[\s-]?BIT|CAN 29|PROTOCOL_?7\b|PROTOCOL_?8\b|PROTOCOL_?9\b|PROTOCOL_?A\b/.test(t)) return "ATSP7";
+    // AUTO/ATSP0 means bus-search — after an operation re-pin HS-CAN (ATSP6) instead of
+    // restarting search, unless ATDP clearly named a non-CAN bus above.
+    if (/AUTO|PROTOCOL_?0\b/.test(t)) return "ATSP6";
+    if (/CAN|ISO 15765|HS-?CAN|GMLAN|PROTOCOL_?6\b/.test(t)) return "ATSP6";
+    return "ATSP6";
+  }
+
+  function restoreHeaderCommands(negotiatedProtocolLabel) {
+    var force = protocolForceCommandFromLabel(negotiatedProtocolLabel);
+    return Object.freeze(["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF", force]);
+  }
 
   function decodeDtcPair(a, b) {
     if (a == null || b == null || (a === 0 && b === 0)) return null;
@@ -1577,7 +1636,14 @@
         uiLabel: "Unsupported / no data from module"
       });
     }
-    if (phase.phase === "NO_DIAGNOSTIC_CODES_PRESENT" || ctx.endOfListSeen === true || ctx.moduleResponded === true) {
+    // Genuine zero requires a real empty DTC-list answer (phase or end-of-list),
+    // never a bare moduleResponded flag on adapter OK / non-diagnostic chatter.
+    if (
+      phase.phase === "NO_DIAGNOSTIC_CODES_PRESENT" ||
+      (ctx.endOfListSeen === true &&
+        !(typeof isNonDiagnosticAdapterReply === "function" && isNonDiagnosticAdapterReply(reply)) &&
+        !(typeof replyHasNegativeResponse === "function" && replyHasNegativeResponse(reply)))
+    ) {
       return Object.freeze({
         kind: "GENUINE_ZERO_CODES",
         ok: true,
@@ -1769,6 +1835,8 @@
     RESTORE_HEADER: RESTORE_HEADER,
     RESTORE_BETWEEN_NODES: RESTORE_BETWEEN_NODES,
     restoreHeadersBetweenNodes: restoreHeadersBetweenNodes,
+    protocolForceCommandFromLabel: protocolForceCommandFromLabel,
+    restoreHeaderCommands: restoreHeaderCommands,
     CLEAR_EMISSIONS: CLEAR_EMISSIONS,
     CLEAR_MODULE: CLEAR_MODULE,
     EXTENDED_SESSION: EXTENDED_SESSION,

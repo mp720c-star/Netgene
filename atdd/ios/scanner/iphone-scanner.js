@@ -230,7 +230,6 @@ async function recoverScannerSession(scanner) {
   try {
     await prepareAdapter(scanner);
     await restoreFunctional(scanner);
-    await sendOptional(scanner, "ATSP6", 2000);
   } catch (_) {
     /* reconnect still required if ATZ fails */
   }
@@ -370,10 +369,24 @@ async function prepareAdapter(scanner) {
   adapterReady = true;
 }
 
+function negotiatedProtocolLabel() {
+  const session = diagSession();
+  if (!session || typeof session.get !== "function") return "";
+  try {
+    return String((session.get() || {}).protocol || "").trim();
+  } catch (_) {
+    return "";
+  }
+}
+
 async function restoreFunctional(scanner) {
   const api = scanApi();
-  // RESTORE_HEADER includes ATCAF1 so Mode 03/07 keep ISO-TP framing after GMLAN ATCAF0.
-  for (const command of api.RESTORE_HEADER) await sendOptional(scanner, command, 2500);
+  // Prefer negotiated ATDP/session protocol (J1850/ISO/CAN); default RESTORE_HEADER ends ATSP6.
+  const cmds =
+    api && typeof api.restoreHeaderCommands === "function"
+      ? api.restoreHeaderCommands(negotiatedProtocolLabel())
+      : api.RESTORE_HEADER;
+  for (const command of cmds) await sendOptional(scanner, command, 2500);
   await sendOptional(scanner, "ATH0", 2500);
 }
 
@@ -1104,6 +1117,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
   if (g && typeof g.clearModule === "function") {
     const gmlanTargets = clearTargets.filter(isGmlanA9Node);
     for (const node of gmlanTargets) {
+      throwIfScanCancelled();
       const idx = clearTargets.indexOf(node);
       if (idx >= 0) clearTargets.splice(idx, 1);
       log("GMLAN clear " + (node.label || node.request) + ": $04 to " + node.request + ", expecting $44 on " + (g.candidateFor(node) || {}).usdtResponse + ".");
@@ -1111,6 +1125,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
       try {
         res = await g.clearModule((cmd, t) => sendOptional(scanner, cmd, t), node);
       } catch (error) {
+        if (error && error.code === "ATDD_SCAN_CANCELLED") throw error;
         log("GMLAN clear refused: " + (error?.message || error));
         continue;
       }

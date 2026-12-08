@@ -120,13 +120,29 @@
     throw err;
   }
 
+  function negotiatedProtocolLabel() {
+    const session = diagSession();
+    if (!session || typeof session.get !== "function") return "";
+    try {
+      return String((session.get() || {}).protocol || "").trim();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function restoreHeaderList(scan) {
+    const label = negotiatedProtocolLabel();
+    if (scan && typeof scan.restoreHeaderCommands === "function") {
+      return scan.restoreHeaderCommands(label);
+    }
+    return (scan && scan.RESTORE_HEADER) || ["ATCAF1", "ATFCSM0", "ATAR", "ATSH7DF", "ATSP6"];
+  }
+
   async function restoreAfterOperation() {
     const scan = global.ATDDVehicleScan;
     try {
-      if (scan && scan.RESTORE_HEADER) {
-        for (const command of scan.RESTORE_HEADER) await sendOptional(command, 500);
-      }
-      await sendOptional("ATSP6", 800);
+      const cmds = restoreHeaderList(scan);
+      for (const command of cmds) await sendOptional(command, 500);
     } catch (_) {
       /* best-effort */
     }
@@ -687,7 +703,7 @@
       const reply = await sendOptional("03", 1200);
       if (scan.replyHasVehicleData(reply)) found.push(node);
     }
-    for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
+    for (const command of restoreHeaderList(scan)) await sendOptional(command, 400);
     return found;
   }
 
@@ -767,7 +783,7 @@
       log(reply || "(no reply)");
       sections.push({ label: step.label, raw: reply });
     }
-    for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 350);
+    for (const command of restoreHeaderList(scan)) await sendOptional(command, 350);
     log("Emissions read finished. Truck bus left at functional OBD address — no deep module sweep.");
     const report = scan.buildReport(sections);
     applyCodesToScanner(report.uniqueCodes);
@@ -1009,7 +1025,7 @@
       }
     });
     answeredNodes = answered;
-    for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 350);
+    for (const command of restoreHeaderList(scan)) await sendOptional(command, 350);
     await sendOptional("ATH0", 400);
     const baseReport = scan.buildReport(sections);
     const report = gmlanCodes.length
@@ -1221,7 +1237,7 @@
             });
           });
         }
-        for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
+        for (const command of restoreHeaderList(scan)) await sendOptional(command, 400);
       }
       const verdict =
         helper && typeof helper.evaluateVerifiedClear === "function"
@@ -1380,9 +1396,7 @@
     for (const command of ["ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"]) {
       await sendOptional(command, command === "ATZ" ? 2000 : 800);
     }
-    if (scan && scan.RESTORE_HEADER) {
-      for (const command of scan.RESTORE_HEADER) await sendOptional(command, 500);
-    }
+    for (const command of restoreHeaderList(scan)) await sendOptional(command, 500);
   }
 
   async function clearModuleTargetsLive(options) {
@@ -1433,11 +1447,13 @@
     const gmlan = global.ATDDGmlan;
     if (gmlan && typeof gmlan.clearModule === "function") {
       for (const node of nodes.filter((n) => gmlan.isGmlanA9Node(n))) {
+        throwIfScanCancelled();
         nodes.splice(nodes.indexOf(node), 1);
         let res;
         try {
           res = await gmlan.clearModule((cmd, waitMs) => sendOptional(cmd, waitMs), node);
         } catch (err) {
+          if (err && err.code === "ATDD_SCAN_CANCELLED") throw err;
           log("GMLAN clear refused: " + (err && err.message ? err.message : err));
           continue;
         }
@@ -1465,18 +1481,19 @@
                 : "")
           );
           if (opts.stopOnFirstAccept !== false) {
-            for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
+            for (const command of restoreHeaderList(scan)) await sendOptional(command, 400);
             return { clearedCount, accepts };
           }
         }
       }
       if (!nodes.length) {
-        for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
+        for (const command of restoreHeaderList(scan)) await sendOptional(command, 400);
         return { clearedCount, accepts };
       }
     }
     for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
     outer: for (const protocol of protocols) {
+      throwIfScanCancelled();
       if (scan.budgetExceeded ? scan.budgetExceeded(deadline) : Date.now() >= deadline) {
         timedOut = true;
         break;
@@ -1493,6 +1510,7 @@
       await sendOptional(protocol.command, 1400);
       let consecutiveSilent = 0;
       for (const node of useNodes) {
+        throwIfScanCancelled();
         if (scan.budgetExceeded ? scan.budgetExceeded(deadline) : Date.now() >= deadline) {
           timedOut = true;
           break outer;
@@ -1508,6 +1526,7 @@
         let nodeAccepted = false;
         let nodeSilent = true;
         for (let a = 0; a < attempts.length; a++) {
+          throwIfScanCancelled();
           const attempt = attempts[a];
           for (const command of attempt.commands || []) await sendOptional(command, 450);
           for (const step of preReads) {
@@ -1598,7 +1617,7 @@
         } else consecutiveSilent = 0;
       }
     }
-    for (const command of scan.RESTORE_HEADER || []) await sendOptional(command, 400);
+    for (const command of restoreHeaderList(scan)) await sendOptional(command, 400);
     await sendOptional("ATH0", 400);
     if (timedOut && !clearedCount) {
       log(
@@ -2031,7 +2050,7 @@
         log("CAN assist Clear ECM during relearn: " + (emissions || "(no reply)"));
       }
     }
-    for (const command of (scan && scan.RESTORE_HEADER) || []) await sendOptional(command, 400);
+    for (const command of restoreHeaderList(scan)) await sendOptional(command, 400);
     await sendOptional("ATH0", 400);
     if (enableAccepted) {
       log("CASE enable frames were accepted at least once (" + enableAccepted + "). Key off 30s+, then tap Clear ECM and Read codes.");
