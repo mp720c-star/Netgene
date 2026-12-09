@@ -1445,6 +1445,8 @@
 
   async function clearModuleTargetsLive(options) {
     const opts = options || {};
+    // Fresh cancel latch for this clear operation (Stop may arm mid-flight).
+    opCancelRequested = false;
     const scan = global.ATDDVehicleScan;
     const profile = adapterProfile || refreshAdapterProfile();
     const accept = clearAcceptFn(scan);
@@ -1466,6 +1468,7 @@
         attempted: [],
         stoppedEarly: false,
         timedOut: false,
+        cancelled: false,
         targetStatuses: null,
       };
     }
@@ -1504,6 +1507,7 @@
     }
     let timedOut = false;
     let stoppedEarly = false;
+    let cancelled = false;
     function finishClearResult() {
       const helper = global.ATDDVerifiedClear;
       const targetStatuses =
@@ -1512,8 +1516,9 @@
               targets: plannedTargets,
               accepts,
               attempted,
-              stoppedEarly,
+              stoppedEarly: stoppedEarly || cancelled,
               timedOut,
+              cancelled,
             })
           : null;
       if (targetStatuses && targetStatuses.notAttemptedCount) {
@@ -1526,11 +1531,13 @@
         clearedCount,
         accepts,
         attempted,
-        stoppedEarly,
+        stoppedEarly: stoppedEarly || cancelled,
         timedOut,
+        cancelled,
         targetStatuses,
       };
     }
+    try {
     // GMLAN BCM/EBCM: GMW3110 $04, accept only $44 on the node's own USDT ID, then $A9 re-read.
     const gmlan = global.ATDDGmlan;
     if (gmlan && typeof gmlan.clearModule === "function") {
@@ -1724,6 +1731,23 @@
       );
     }
     return finishClearResult();
+    } catch (err) {
+      if (err && err.code === "ATDD_SCAN_CANCELLED") {
+        cancelled = true;
+        stoppedEarly = true;
+        log(
+          (err && err.message) ||
+            "Clear cancelled — reporting attempted/accepted targets only; siblings stay NOT_ATTEMPTED."
+        );
+        try {
+          for (const command of restoreHeaderList(scan)) await sendOptional(command, 400);
+        } catch (_) {
+          /* best-effort */
+        }
+        return finishClearResult();
+      }
+      throw err;
+    }
   }
 
   async function clearEcmLive() {
@@ -3013,6 +3037,10 @@
     verifyAcceptedClearsLive: verifyAcceptedClearsLive,
     syntheticUseSendOptional: function (fn) {
       syntheticSendOptional = typeof fn === "function" ? fn : null;
+    },
+    // SYNTHETIC / test: arm Stop without requiring busy UI (mirrors requestScanCancel).
+    syntheticRequestCancel: function () {
+      opCancelRequested = true;
     },
     classifyClearTargetStatuses: function (options) {
       const helper = global.ATDDVerifiedClear;

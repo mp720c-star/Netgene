@@ -1087,9 +1087,12 @@ async function clearModuleTargets(scanner, api, profile, options) {
     attempted: [],
     stoppedEarly: false,
     timedOut: false,
+    cancelled: false,
     targetStatuses: null,
   };
   if (!clearTargets.length) return emptyResult;
+  // Fresh cancel latch for this clear operation (Stop may arm mid-flight).
+  opCancelRequested = false;
   const protocols =
     opts.protocols ||
     (typeof api.ebcmProtocolsFor === "function" && api.ebcmProtocolsFor(profile)) ||
@@ -1125,6 +1128,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
   }
   let timedOut = false;
   let stoppedEarly = false;
+  let cancelled = false;
   function finishClearResult() {
     const helper = verifiedClearApi();
     const targetStatuses =
@@ -1133,16 +1137,26 @@ async function clearModuleTargets(scanner, api, profile, options) {
             targets: plannedTargets,
             accepts,
             attempted,
-            stoppedEarly,
+            stoppedEarly: stoppedEarly || cancelled,
             timedOut,
+            cancelled,
           })
         : null;
     if (targetStatuses && targetStatuses.notAttemptedCount) {
       targetStatuses.notAttempted.forEach((row) => log(row.message));
     }
     if (targetStatuses && targetStatuses.summary) log("Clear target statuses — " + targetStatuses.summary);
-    return { clearedCount, accepts, attempted, stoppedEarly, timedOut, targetStatuses };
+    return {
+      clearedCount,
+      accepts,
+      attempted,
+      stoppedEarly: stoppedEarly || cancelled,
+      timedOut,
+      cancelled,
+      targetStatuses,
+    };
   }
+  try {
   // GMLAN BCM/EBCM (241/243): GMW3110 $04 with explicit PCI, accept = $44 on the
   // node's own USDT ID, then $A9 re-read. The generic loop below would send
   // UDS $14 to a GMLAN module, which GMLAN does not define.
@@ -1322,6 +1336,23 @@ async function clearModuleTargets(scanner, api, profile, options) {
     log(typeof api.absBudgetMessage === "function" ? api.absBudgetMessage("clear") : "Clear ABS timed out with no accept.");
   }
   return finishClearResult();
+  } catch (error) {
+    if (error && error.code === "ATDD_SCAN_CANCELLED") {
+      cancelled = true;
+      stoppedEarly = true;
+      log(
+        (error && error.message) ||
+          "Clear cancelled — reporting attempted/accepted targets only; siblings stay NOT_ATTEMPTED."
+      );
+      try {
+        await restoreFunctional(scanner);
+      } catch (_) {
+        /* best-effort */
+      }
+      return finishClearResult();
+    }
+    throw error;
+  }
 }
 
 /** Post-clear: re-read each accepted module and only claim success when codes are gone. */
@@ -2870,6 +2901,10 @@ window.ATDDIphoneScanner = {
     } finally {
       active = prev;
     }
+  },
+  // SYNTHETIC / test: arm Stop without requiring busy UI (mirrors requestScanCancel).
+  syntheticRequestCancel() {
+    opCancelRequested = true;
   },
   async runSyntheticVerifyAcceptedClears(sendFn, accepts, label) {
     const mockScanner = {

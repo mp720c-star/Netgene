@@ -409,6 +409,7 @@
         acceptedUnverified.length === 0,
       stoppedEarly: opts.stoppedEarly === true,
       timedOut: opts.timedOut === true,
+      cancelled: opts.cancelled === true,
       summary: rows
         .map(function (r) {
           return r.module + ": " + r.status;
