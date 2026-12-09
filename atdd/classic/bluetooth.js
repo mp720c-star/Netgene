@@ -682,7 +682,18 @@
     setBusy(false);
   }
 
+  /** SYNTHETIC fixtures only — when set, routes clear/read probes without BLE hardware. */
+  let syntheticSendOptional = null;
+
   async function sendOptional(cmd, waitMs) {
+    if (typeof syntheticSendOptional === "function") {
+      try {
+        return await syntheticSendOptional(cmd, waitMs);
+      } catch (err) {
+        log("Synthetic optional command skipped: " + cmd + " (" + (err && err.message ? err.message : err) + ")");
+        return "";
+      }
+    }
     try {
       return await sendCommand(cmd, waitMs);
     } catch (err) {
@@ -2998,6 +3009,11 @@
     // Production caller hooks for SYNTHETIC integration fixtures (no hardware).
     showLiveScanReadout: showLiveScanReadout,
     reclassifyClearTargetsWithVerdicts: reclassifyClearTargetsWithVerdicts,
+    clearModuleTargetsLive: clearModuleTargetsLive,
+    verifyAcceptedClearsLive: verifyAcceptedClearsLive,
+    syntheticUseSendOptional: function (fn) {
+      syntheticSendOptional = typeof fn === "function" ? fn : null;
+    },
     classifyClearTargetStatuses: function (options) {
       const helper = global.ATDDVerifiedClear;
       return helper && typeof helper.classifyClearTargetStatuses === "function"

@@ -2856,6 +2856,34 @@ window.ATDDIphoneScanner = {
       ? helper.classifyClearTargetStatuses(options)
       : null;
   },
+  async runSyntheticClearModuleTargets(sendFn, options) {
+    const mockScanner = {
+      send: (command, opts) =>
+        Promise.resolve(typeof sendFn === "function" ? sendFn(command, (opts && opts.timeoutMs) || 3000) : ""),
+    };
+    const prev = active;
+    active = mockScanner;
+    const api = scanApi();
+    const profile = { id: "chassis", label: "SYNTHETIC ATDD" };
+    try {
+      return await clearModuleTargets(mockScanner, api, profile, options || {});
+    } finally {
+      active = prev;
+    }
+  },
+  async runSyntheticVerifyAcceptedClears(sendFn, accepts, label) {
+    const mockScanner = {
+      send: (command, opts) =>
+        Promise.resolve(typeof sendFn === "function" ? sendFn(command, (opts && opts.timeoutMs) || 3000) : ""),
+    };
+    const prev = active;
+    active = mockScanner;
+    try {
+      return await verifyAcceptedClears(mockScanner, scanApi(), accepts, label);
+    } finally {
+      active = prev;
+    }
+  },
   presentScanReadout(reply, codes, opts) {
     const scan = scanApi();
     const list = codes || [];
