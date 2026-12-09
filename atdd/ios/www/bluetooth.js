@@ -1282,6 +1282,35 @@
     };
   }
 
+  /**
+   * After verifyAcceptedClearsLive, promote ACCEPTED_UNVERIFIED → CLEARED only when
+   * evaluateVerifiedClear reports status "cleared" (accept + zero-code re-read).
+   */
+  function reclassifyClearTargetsWithVerdicts(clearResult, verified) {
+    const helper = global.ATDDVerifiedClear;
+    if (!clearResult || !helper || typeof helper.classifyClearTargetStatuses !== "function") {
+      return clearResult && clearResult.targetStatuses ? clearResult.targetStatuses : null;
+    }
+    const statuses = helper.classifyClearTargetStatuses({
+      targets:
+        (clearResult.targetStatuses &&
+          clearResult.targetStatuses.modules &&
+          clearResult.targetStatuses.modules.map((m) => ({
+            request: m.request,
+            label: m.module,
+          }))) ||
+        (clearResult.accepts || []).map((a) => a.node).filter(Boolean),
+      accepts: clearResult.accepts || [],
+      attempted: clearResult.attempted || [],
+      stoppedEarly: !!clearResult.stoppedEarly,
+      timedOut: !!clearResult.timedOut,
+      verdicts: (verified && verified.verdicts) || [],
+    });
+    if (statuses && statuses.summary) log("Verified clear target statuses — " + statuses.summary);
+    clearResult.targetStatuses = statuses;
+    return statuses;
+  }
+
   async function runReadOnlyModuleDiscovery(scan, profile) {
     const out = [];
     if (!scan) return out;
@@ -1780,6 +1809,7 @@
     }
     log("Clear BCM accept(s) seen — verifying with BCM re-read (not Mode 03/07 alone).");
     const verified = await verifyAcceptedClearsLive(scan, cleared.accepts, "BCM");
+    reclassifyClearTargetsWithVerdicts(cleared, verified);
     if (verified.anyCleared) log("Clear BCM verified clear.");
     else if (verified.anyReturned) log("Clear BCM: codes returned — repair active faults first.");
     else log("Clear BCM: accept not verified on module re-read.");
@@ -1840,6 +1870,7 @@
     }
     log("Clear ABS / EBCM accept(s) seen — re-reading EBCM (not Mode 03/07 alone).");
     const verified = await verifyAcceptedClearsLive(scan, absCleared.accepts, "ABS / EBCM");
+    reclassifyClearTargetsWithVerdicts(absCleared, verified);
     if (verified.anyCleared) {
       log("Clear ABS / EBCM verified clear.");
       if (scan && typeof scan.postClearBrakeLampHint === "function") log(scan.postClearBrakeLampHint());
@@ -1951,6 +1982,7 @@
     } else {
       log("Clear BCM (DIC) accept(s) seen — verifying with BCM re-read.");
       bcmVerified = await verifyAcceptedClearsLive(scan, bcmCleared.accepts, "BCM");
+      reclassifyClearTargetsWithVerdicts(bcmCleared, bcmVerified);
       if (bcmVerified.anyCleared) log("Clear BCM (DIC) verified clear.");
       else if (bcmVerified.anyReturned) log("Clear BCM (DIC): codes returned — repair active faults first.");
       else log("Clear BCM (DIC): accept not verified on module re-read.");
@@ -1974,6 +2006,7 @@
     } else {
       log("Clear ABS / EBCM accept(s) seen after DIC — re-reading EBCM.");
       absVerified = await verifyAcceptedClearsLive(scan, absCleared.accepts, "ABS / EBCM");
+      reclassifyClearTargetsWithVerdicts(absCleared, absVerified);
     }
     const helper = global.ATDDVerifiedClear;
     const combined =
@@ -2962,5 +2995,14 @@
     parseMode03Response,
     decodeDtcPair,
     resetSession: disconnect,
+    // Production caller hooks for SYNTHETIC integration fixtures (no hardware).
+    showLiveScanReadout: showLiveScanReadout,
+    reclassifyClearTargetsWithVerdicts: reclassifyClearTargetsWithVerdicts,
+    classifyClearTargetStatuses: function (options) {
+      const helper = global.ATDDVerifiedClear;
+      return helper && typeof helper.classifyClearTargetStatuses === "function"
+        ? helper.classifyClearTargetStatuses(options)
+        : null;
+    },
   };
 })(window);

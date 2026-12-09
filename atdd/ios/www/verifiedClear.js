@@ -251,18 +251,71 @@
   /**
    * Per-target clear statuses. Skipped targets (stop-on-first-accept / timeout /
    * cancel) are NOT_ATTEMPTED — never CLEARED / never success.
+   *
+   * CLEARED / overallOk require a complete attributed post-clear re-read with
+   * codes absent (evaluateVerifiedClear status "cleared"). Bare clear-accept
+   * alone is ACCEPTED_UNVERIFIED — never success.
+   *
+   * Pass opts.verdicts (rows from verifyAcceptedClears*) and/or attach
+   * acc.verdict / acc.verifiedClear on accepts to promote ACCEPTED_UNVERIFIED
+   * → CLEARED / RETURNED_CODES / ACCEPTED_UNVERIFIED.
    */
   function classifyClearTargetStatuses(options) {
     var opts = options || {};
     var targets = Array.isArray(opts.targets) ? opts.targets : [];
     var accepts = Array.isArray(opts.accepts) ? opts.accepts : [];
     var attempted = Array.isArray(opts.attempted) ? opts.attempted : [];
+    var verdicts = Array.isArray(opts.verdicts) ? opts.verdicts : [];
     var acceptKeys = Object.create(null);
+    var verdictByKey = Object.create(null);
+
+    function rememberVerdict(key, verdict, label) {
+      if (!key || !verdict) return;
+      verdictByKey[key] = { verdict: verdict, label: label || key };
+    }
+
     accepts.forEach(function (acc) {
       var node = acc && acc.node ? acc.node : acc;
       var key = String((node && node.request) || "").toUpperCase();
       if (key) acceptKeys[key] = true;
+      var v = (acc && acc.verdict) || (acc && acc.verifiedClear) || null;
+      if (v) rememberVerdict(key, v, node && (node.label || node.request));
+      // GMLAN clearModule may already carry an after-read on the accept.
+      if (!v && acc && acc.gmlanResult && acc.gmlanResult.after) {
+        var after = acc.gmlanResult.after;
+        var afterCodes = (after.codes || [])
+          .map(function (c) {
+            return c && c.code ? c.code : c;
+          })
+          .filter(Boolean);
+        rememberVerdict(
+          key,
+          evaluateVerifiedClear({
+            moduleLabel: (node && (node.label || node.request)) || key,
+            accepted: true,
+            beforeCodes: acc.beforeCodes || [],
+            afterCodes: afterCodes,
+            reReadOk: !!after.complete && !(after.negative || (after.state && /NEG/i.test(String(after.state)))),
+            negativeResponse: !!(after.negative || (after.state && /NEG/i.test(String(after.state))))
+          }),
+          node && (node.label || node.request)
+        );
+      }
     });
+
+    verdicts.forEach(function (row) {
+      var acc = row && row.accept ? row.accept : null;
+      var node = (acc && acc.node) || (row && row.node) || null;
+      var key = String(
+        (node && node.request) ||
+          (row && row.request) ||
+          (acc && acc.node && acc.node.request) ||
+          ""
+      ).toUpperCase();
+      var verdict = row && row.verdict ? row.verdict : row;
+      rememberVerdict(key, verdict, (row && (row.module || row.moduleLabel)) || (node && node.label));
+    });
+
     var attemptedKeys = Object.create(null);
     attempted.forEach(function (node) {
       var key = String((node && node.request) || (typeof node === "string" ? node : "")).toUpperCase();
@@ -272,16 +325,43 @@
     Object.keys(acceptKeys).forEach(function (key) {
       attemptedKeys[key] = true;
     });
+
     var rows = targets.map(function (node) {
       var key = String((node && node.request) || "").toUpperCase();
       var label = (node && (node.label || node.request)) || key || "module";
       if (acceptKeys[key]) {
+        var verified = verdictByKey[key];
+        var verdict = verified && verified.verdict ? verified.verdict : null;
+        if (verdict && verdict.ok === true && String(verdict.status || "") === "cleared") {
+          return Object.freeze({
+            module: label,
+            request: key,
+            status: "CLEARED",
+            ok: true,
+            message: verdict.message || label + " clear-accept verified and post-clear re-read shows zero codes.",
+            verdictStatus: verdict.status
+          });
+        }
+        if (verdict && String(verdict.status || "") === "returned") {
+          return Object.freeze({
+            module: label,
+            request: key,
+            status: "RETURNED_CODES",
+            ok: false,
+            message: verdict.message || label + " clear-accept seen but codes returned on re-read.",
+            verdictStatus: verdict.status
+          });
+        }
         return Object.freeze({
           module: label,
           request: key,
-          status: "CLEARED",
-          ok: true,
-          message: label + " clear accepted."
+          status: "ACCEPTED_UNVERIFIED",
+          ok: false,
+          message:
+            (verdict && verdict.message) ||
+            label +
+              " clear-accept was seen, but post-clear re-read is incomplete or missing — ACCEPTED_UNVERIFIED, not CLEARED.",
+          verdictStatus: verdict ? verdict.status : "unverifiable"
         });
       }
       if (attemptedKeys[key]) {
@@ -309,15 +389,24 @@
     var cleared = rows.filter(function (r) {
       return r.status === "CLEARED";
     });
+    var acceptedUnverified = rows.filter(function (r) {
+      return r.status === "ACCEPTED_UNVERIFIED" || r.status === "RETURNED_CODES";
+    });
     return Object.freeze({
       modules: Object.freeze(rows),
       clearedCount: cleared.length,
       notAttemptedCount: notAttempted.length,
       notAttempted: Object.freeze(notAttempted),
+      acceptedUnverifiedCount: acceptedUnverified.length,
+      acceptedUnverified: Object.freeze(acceptedUnverified),
       allCleared: rows.length > 0 && cleared.length === rows.length,
       anyCleared: cleared.length > 0,
-      // One CLEARED sibling must never imply overall success when others were skipped.
-      overallOk: rows.length > 0 && cleared.length === rows.length && notAttempted.length === 0,
+      // CLEARED siblings alone never imply overall success when any target lacks verified zero re-read.
+      overallOk:
+        rows.length > 0 &&
+        cleared.length === rows.length &&
+        notAttempted.length === 0 &&
+        acceptedUnverified.length === 0,
       stoppedEarly: opts.stoppedEarly === true,
       timedOut: opts.timedOut === true,
       summary: rows

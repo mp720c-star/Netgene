@@ -99,7 +99,7 @@ function mockedFinishClearResult(plannedTargets, accepts, attempted, stoppedEarl
   assert.equal(caller.ok, false);
   // Caller UI must not treat this as the empty "no stored codes" success path.
   assert.notEqual(caller.model.status, "empty");
-  assert.equal(caller.model.status, "parse-error");
+  assert.equal(caller.model.status, "incomplete");
   assert.match(caller.outcome.summary, /Incomplete|timed-out/i);
 }
 console.log("e2e-mocked-scan-clear-caller: timeout-after-partial ≠ zero-code success");
@@ -115,6 +115,7 @@ console.log("e2e-mocked-scan-clear-caller: timeout-after-partial ≠ zero-code s
   });
   assert.equal(caller.outcome.kind, "INCOMPLETE_SCAN");
   assert.equal(caller.ok, false);
+  assert.equal(caller.model.status, "incomplete");
   assert.notEqual(caller.model.status, "empty");
 }
 console.log("e2e-mocked-scan-clear-caller: timed-out empty frame still incomplete (not genuine zero)");
@@ -154,10 +155,12 @@ console.log("e2e-mocked-scan-clear-caller: complete zero-code positive response 
   const attempted = [{ request: "243", label: "ABS / EBCM" }];
   const statuses = mockedFinishClearResult(plannedTargets, accepts, attempted, true, false);
 
-  assert.equal(statuses.anyCleared, true);
+  // Bare accept without verified re-read is ACCEPTED_UNVERIFIED — not CLEARED.
+  assert.equal(statuses.anyCleared, false);
   assert.equal(statuses.allCleared, false);
   assert.equal(statuses.overallOk, false);
   assert.equal(statuses.notAttemptedCount, 2);
+  assert.equal(statuses.acceptedUnverifiedCount, 1);
   assert.equal(statuses.stoppedEarly, true);
 
   const byReq = Object.fromEntries(statuses.modules.map((m) => [m.request, m]));
@@ -165,11 +168,34 @@ console.log("e2e-mocked-scan-clear-caller: complete zero-code positive response 
   assert.equal(byReq["7E0"].ok, false);
   assert.equal(byReq["241"].status, "NOT_ATTEMPTED");
   assert.equal(byReq["241"].ok, false);
-  assert.equal(byReq["243"].status, "CLEARED");
-  assert.equal(byReq["243"].ok, true);
+  assert.equal(byReq["243"].status, "ACCEPTED_UNVERIFIED");
+  assert.equal(byReq["243"].ok, false);
   assert.match(statuses.summary, /ECM: NOT_ATTEMPTED/);
   assert.match(statuses.summary, /BCM: NOT_ATTEMPTED/);
-  assert.match(statuses.summary, /ABS \/ EBCM: CLEARED/);
+  assert.match(statuses.summary, /ABS \/ EBCM: ACCEPTED_UNVERIFIED/);
+
+  // Promote to CLEARED only with evaluateVerifiedClear status "cleared".
+  const clearedVerdict = verified.evaluateVerifiedClear({
+    moduleLabel: "ABS / EBCM",
+    accepted: true,
+    beforeCodes: ["C0035"],
+    afterCodes: [],
+    reReadOk: true,
+  });
+  assert.equal(clearedVerdict.status, "cleared");
+  assert.equal(clearedVerdict.ok, true);
+  const promoted = verified.classifyClearTargetStatuses({
+    targets: plannedTargets,
+    accepts,
+    attempted,
+    stoppedEarly: true,
+    verdicts: [{ accept: accepts[0], module: "ABS / EBCM", verdict: clearedVerdict }],
+  });
+  assert.equal(promoted.modules.find((m) => m.request === "243").status, "CLEARED");
+  assert.equal(promoted.modules.find((m) => m.request === "243").ok, true);
+  assert.equal(promoted.modules.find((m) => m.request === "7E0").status, "NOT_ATTEMPTED");
+  assert.equal(promoted.overallOk, false);
+  assert.equal(promoted.anyCleared, true);
 }
 console.log("e2e-mocked-scan-clear-caller: skipped clear targets are NOT_ATTEMPTED");
 

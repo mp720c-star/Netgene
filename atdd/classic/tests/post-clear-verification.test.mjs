@@ -340,7 +340,7 @@ console.log("post-clear-verification: mixed replies keep real codes and drop neg
 }
 console.log("post-clear-verification: incomplete/timeout never genuine-zero success");
 
-// --- Skipped clear targets are NOT_ATTEMPTED (not success) ---
+// --- Skipped clear targets are NOT_ATTEMPTED; bare accept is ACCEPTED_UNVERIFIED ---
 {
   const statuses = verified.classifyClearTargetStatuses({
     targets: [
@@ -351,14 +351,42 @@ console.log("post-clear-verification: incomplete/timeout never genuine-zero succ
     attempted: [{ request: "243", label: "ABS / EBCM" }],
     stoppedEarly: true,
   });
-  assert.equal(statuses.anyCleared, true);
+  assert.equal(statuses.anyCleared, false);
   assert.equal(statuses.allCleared, false);
   assert.equal(statuses.overallOk, false);
   assert.equal(statuses.notAttemptedCount, 1);
+  assert.equal(statuses.acceptedUnverifiedCount, 1);
   assert.equal(statuses.notAttempted[0].status, "NOT_ATTEMPTED");
   assert.equal(statuses.notAttempted[0].ok, false);
   assert.match(statuses.summary, /BCM: NOT_ATTEMPTED/);
-  assert.match(statuses.summary, /ABS \/ EBCM: CLEARED/);
+  assert.match(statuses.summary, /ABS \/ EBCM: ACCEPTED_UNVERIFIED/);
+
+  const clearedVerdict = verified.evaluateVerifiedClear({
+    moduleLabel: "ABS / EBCM",
+    accepted: true,
+    afterCodes: [],
+    reReadOk: true,
+  });
+  const promoted = verified.classifyClearTargetStatuses({
+    targets: [
+      { request: "241", label: "BCM" },
+      { request: "243", label: "ABS / EBCM" },
+    ],
+    accepts: [{ node: { request: "243", label: "ABS / EBCM" } }],
+    attempted: [{ request: "243", label: "ABS / EBCM" }],
+    stoppedEarly: true,
+    verdicts: [
+      {
+        accept: { node: { request: "243", label: "ABS / EBCM" } },
+        module: "ABS / EBCM",
+        verdict: clearedVerdict,
+      },
+    ],
+  });
+  assert.equal(promoted.anyCleared, true);
+  assert.equal(promoted.overallOk, false);
+  assert.match(promoted.summary, /ABS \/ EBCM: CLEARED/);
+  assert.match(promoted.summary, /BCM: NOT_ATTEMPTED/);
 }
 console.log("post-clear-verification: skipped clear targets are NOT_ATTEMPTED");
 

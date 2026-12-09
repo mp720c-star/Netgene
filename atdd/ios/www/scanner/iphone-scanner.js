@@ -1364,6 +1364,35 @@ async function verifyAcceptedClears(scanner, api, accepts, label) {
   return { verdicts, summary, anyCleared, allCleared, anyReturned, anyUnverifiable };
 }
 
+/**
+ * After verifyAcceptedClears, promote ACCEPTED_UNVERIFIED → CLEARED only when
+ * evaluateVerifiedClear reports status "cleared" (accept + zero-code re-read).
+ */
+function reclassifyClearTargetsWithVerdicts(clearResult, verified) {
+  const helper = verifiedClearApi();
+  if (!clearResult || !helper || typeof helper.classifyClearTargetStatuses !== "function") {
+    return clearResult && clearResult.targetStatuses ? clearResult.targetStatuses : null;
+  }
+  const statuses = helper.classifyClearTargetStatuses({
+    targets:
+      (clearResult.targetStatuses &&
+        clearResult.targetStatuses.modules &&
+        clearResult.targetStatuses.modules.map((m) => ({
+          request: m.request,
+          label: m.module,
+        }))) ||
+      (clearResult.accepts || []).map((a) => a.node).filter(Boolean),
+    accepts: clearResult.accepts || [],
+    attempted: clearResult.attempted || [],
+    stoppedEarly: !!clearResult.stoppedEarly,
+    timedOut: !!clearResult.timedOut,
+    verdicts: (verified && verified.verdicts) || [],
+  });
+  if (statuses && statuses.summary) log("Verified clear target statuses — " + statuses.summary);
+  clearResult.targetStatuses = statuses;
+  return statuses;
+}
+
 async function clearEcm() {
   if (!ready) return;
   if (!vehicleWritesAllowed()) {
@@ -1477,6 +1506,7 @@ async function clearBcm() {
     }
     log("Clear BCM accept(s) seen — verifying with BCM re-read (not Mode 03/07 alone).");
     const verified = await verifyAcceptedClears(scanner, api, cleared.accepts, "BCM");
+    reclassifyClearTargetsWithVerdicts(cleared, verified);
     if (verified.anyCleared) log("Clear BCM verified clear.");
     else if (verified.anyReturned) log("Clear BCM: codes returned — repair active faults first.");
     else log("Clear BCM: accept not verified on module re-read.");
@@ -1542,6 +1572,7 @@ async function clearVehicle() {
 
     log("Clear ABS / EBCM accept(s) seen — re-reading EBCM (not Mode 03/07 alone).");
     const verified = await verifyAcceptedClears(scanner, api, absCleared.accepts, "ABS / EBCM");
+    reclassifyClearTargetsWithVerdicts(absCleared, verified);
     const returnedCodes = [];
     verified.verdicts.forEach((row) => {
       (row.verdict.returnedCodes || []).forEach((c) => {
@@ -1633,6 +1664,7 @@ async function clearDicDash() {
     } else {
       log("Clear BCM (DIC) accept(s) — verifying BCM re-read.");
       bcmVerified = await verifyAcceptedClears(scanner, api, bcmCleared.accepts, "BCM");
+      reclassifyClearTargetsWithVerdicts(bcmCleared, bcmVerified);
     }
 
     const clearTargets = [];
@@ -1678,6 +1710,7 @@ async function clearDicDash() {
     } else {
       log("Clear ABS after DIC — verifying EBCM re-read (not Mode 03/07 alone).");
       absVerified = await verifyAcceptedClears(scanner, api, absCleared.accepts, "ABS / EBCM");
+      reclassifyClearTargetsWithVerdicts(absCleared, absVerified);
     }
     const helper = verifiedClearApi();
     const combined =
@@ -1966,6 +1999,7 @@ async function resetChassisAid(kind) {
 
     log("Step 3/4 — Re-read accepted EBCM modules after clear (silence is not success).");
     const verified = await verifyAcceptedClears(scanner, api, absCleared.accepts, label);
+    reclassifyClearTargetsWithVerdicts(absCleared, verified);
     const afterSections = [];
     const afterHits = await probeAbsShort(scanner, afterSections);
     const afterReport = buildProbeReport(afterSections, afterHits);
@@ -2814,6 +2848,47 @@ window.ATDDIphoneScanner = {
     if (output) output.textContent = "Idle. Tap Connect, with the adapter powered in the OBD port.";
   },
   ELM_ADAPTER_INIT,
+  // Production caller hooks for SYNTHETIC integration fixtures (no hardware).
+  reclassifyClearTargetsWithVerdicts,
+  classifyClearTargetStatuses(options) {
+    const helper = verifiedClearApi();
+    return helper && typeof helper.classifyClearTargetStatuses === "function"
+      ? helper.classifyClearTargetStatuses(options)
+      : null;
+  },
+  presentScanReadout(reply, codes, opts) {
+    const scan = scanApi();
+    const list = codes || [];
+    const options = opts || {};
+    let outcome = null;
+    if (scan && typeof scan.classifyReadOutcome === "function") {
+      outcome = scan.classifyReadOutcome({
+        codes: list,
+        reply,
+        moduleResponded: options.moduleResponded === true,
+        endOfListSeen: options.endOfListSeen === true,
+        incomplete: options.incomplete === true,
+        timedOut: options.timedOut === true,
+        cancelled: options.cancelled === true,
+        partial: options.partial === true,
+        adapterConnected: true,
+        commandSent: true,
+      });
+    }
+    const ok = outcome ? outcome.ok === true : options.ok === true || list.length > 0;
+    const readout = window.ATDDScanReadout;
+    const model =
+      readout && typeof readout.buildScanReadout === "function"
+        ? readout.buildScanReadout({
+            ok,
+            codes: list,
+            reply,
+            readKind: outcome ? outcome.kind : undefined,
+            phase: outcome ? outcome.phase : undefined,
+          })
+        : null;
+    return { outcome, ok, model };
+  },
 };
 
 try {
