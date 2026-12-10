@@ -324,3 +324,26 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Upload target | Apple build 67 · `com.netgene.atdd.ble` · marketing 1.2.0 |
 | Not uploaded | Build 66 |
 | First upload attempt | Actions run 68 https://github.com/mp720c-star/Netgene/actions/runs/48573749061 cancelled. No runner accepted the job. No IPA was built and nothing was uploaded |
+
+---
+
+## Entry — 2026-12-10 ~9:26 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Report the TestFlight upload blocker. The release checks passed. Apple never received a build.
+
+### Progress
+
+- [x] Second upload attempt also cancelled before a hosted `xcode-27` runner accepted the job
+- [x] Nothing was uploaded. Build 66 stays suspended
+- [ ] TestFlight processing has not started
+- [ ] Physical FIXD / Sierra testing remains **NOT_TESTED**
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Retry | Actions run 69 https://github.com/mp720c-star/Netgene/actions/runs/48577047308 |
+| GitHub message | The job was not acquired by Runner of type hosted even after multiple attempts |
+| App checks | Not run on that job. The pre-upload suite had already passed |
+| TestFlight | not uploaded |
