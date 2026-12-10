@@ -218,10 +218,26 @@
         ebcmReach: "partial"
       });
     }
+    if (/INNOVA[\s-]*3020|3020\s*RS/.test(blob)) {
+      return Object.freeze({
+        id: "investigate",
+        classId: "investigate",
+        catalogId: "innova-3020rs",
+        driverId: "discover-only",
+        supportTier: "restricted",
+        verified: false,
+        label: "Innova — discovery only; no diagnostic command is sent",
+        absCapable: false,
+        ebcmReach: "unsupported"
+      });
+    }
     if (/BLUEDRIVER|\bCARLY\b|THINKDIAG|THINKCAR|\bAUTEL\b|\bLAUNCH\b|FOXWELL|\bINNOVA\b|TOPDON|MUCAR|\bXTOOL\b/.test(blob)) {
       return Object.freeze({
         id: "proprietary",
         classId: "proprietary",
+        driverId: "refuse",
+        supportTier: "unsupported",
+        verified: false,
         label: "Proprietary BLE tool — not ELM AT; ATDD cannot drive this adapter",
         absCapable: false,
         ebcmReach: "unsupported"
@@ -230,6 +246,9 @@
     return Object.freeze({
       id: "generic",
       classId: "generic",
+      driverId: "elm-at",
+      supportTier: "experimental",
+      verified: false,
       label: "generic ELM-class",
       absCapable: "partial",
       ebcmReach: "partial"
@@ -931,7 +950,7 @@
     var id = (profile && profile.id) || "generic";
     return Object.freeze({
       profileId: id,
-      emissionsReadClear: id !== "proprietary",
+      emissionsReadClear: id !== "proprietary" && id !== "investigate",
       ebcmProbeClear: id === "chassis" || id === "fixd" || id === "generic",
       ebcmClaim:
         id === "fixd"
@@ -940,7 +959,9 @@
             ? "BEST EFFORT — STN/OBDLink-class preferred for chassis"
             : id === "proprietary"
               ? "UNSUPPORTED — proprietary BLE app protocol (not ELM AT)"
-              : "BEST EFFORT — generic ELM; verify 54 accept before trusting a reset",
+              : id === "investigate"
+                ? "RESTRICTED — Bluetooth discovery log only. No diagnostic command is sent. Not verified."
+                : "BEST EFFORT — generic ELM; verify 54 accept before trusting a reset",
       tpmsRelearnGuide: true,
       tpmsSensorProgramming: false,
       steeringAngleCalibration: false,

@@ -76,3 +76,16 @@ Parked, engine off, FIXD connected, BCM and EBCM already confirmed. This section
 - Do not treat a simulated or empty reply as a live code.
 - Do not declare FIXD fully ABS-capable from a connect screen.
 - Stop and export the report if the scan hangs or the adapter returns `NO DATA`.
+
+## Innova 3020RS
+
+Michael Paine reported the Innova connected at about 10:24 AM America/Chicago on December 10, 2026. This computer has no Bluetooth radio and received no GATT log, so that report is not a verified diagnostic session.
+
+The build uploading as Apple build 67 still sends `ATI` and `ATDP` before it classifies Innova as a tool this app cannot drive. Do not treat that session as a scan.
+
+The next app build, after it is on the phone, should:
+
+1. Connect the 3020RS and leave the engine off.
+2. Confirm the log says `No diagnostic command was sent` and `INNOVA 3020RS experimental discovery`.
+3. Copy the `GATT services:` line into the report. Service UUIDs stay blank in the catalog until that line exists.
+4. Leave every diagnostic button hidden. A connect line is not a successful read or clear.

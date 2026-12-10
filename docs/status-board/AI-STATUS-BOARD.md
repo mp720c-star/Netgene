@@ -347,3 +347,29 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | GitHub message | The job was not acquired by Runner of type hosted even after multiple attempts |
 | App checks | Not run on that job. The pre-upload suite had already passed |
 | TestFlight | not uploaded |
+
+---
+
+## Entry — 2026-12-10 ~10:24 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine reported that the Innova is connected. Record that report. Do not treat it as a vehicle result. Build 67’s TestFlight upload is a separate job and does not include the Innova quiet logger.
+
+### Progress
+
+- [x] Owner report received: Innova connected
+- [x] This VM has no Bluetooth peripheral and no Innova serial device. No GATT service list was captured
+- [x] Catalog row `innova-3020rs` is restricted discovery-only. Firmware, hardware revision, and service UUIDs stay null
+- [x] `npm test` exit 0 after that change
+- [ ] The phone build that can log Innova without sending `ATI` is not the IPA uploading now
+- [ ] Physical FIXD and Innova diagnostic results remain **NOT_TESTED**
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Catalog rows | 43 identifiers. Verified compatibility 0. Experimental 30. Restricted 1 (Innova 3020RS). Unsupported 12 |
+| Drivers | `elm-at`, `discover-only`, `refuse`. Not one verified driver per model |
+| Innova connection | Owner report only. No service UUIDs recorded |
+| Build 67 upload | Actions run 70 https://github.com/mp720c-star/Netgene/actions/runs/48589761435 reached the TestFlight upload step. Apple processing was not confirmed at this entry |
+| Not in that IPA | The no-command Innova logger |

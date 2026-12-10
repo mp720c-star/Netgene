@@ -941,6 +941,47 @@
         break;
       }
     }
+    const previewScan = global.ATDDVehicleScan;
+    const preview =
+      previewScan && typeof previewScan.classifyAdapter === "function"
+        ? previewScan.classifyAdapter(device && device.name, "")
+        : null;
+    const quiet =
+      preview &&
+      (preview.driverId === "discover-only" ||
+        preview.driverId === "refuse" ||
+        preview.id === "proprietary" ||
+        preview.id === "investigate");
+    if (quiet) {
+      const seen = services.map((svc) => svc.uuid).join(", ") || "(none)";
+      log("No diagnostic command was sent. GATT services: " + seen);
+      if (preview.catalogId === "innova-3020rs") {
+        log(
+          "INNOVA 3020RS experimental discovery. This log is not a verified scan and not a successful diagnostic."
+        );
+      }
+      adapterIdentity = "";
+      const profile = refreshAdapterProfile();
+      const adapters = global.ATDDBleAdapters;
+      if (adapters && device && device.id && typeof adapters.rememberScanner === "function") {
+        try {
+          adapters.rememberScanner(localStorage, {
+            id: device.id,
+            name: device.name || "",
+            catalogId: profile.catalogId,
+            supportTier: profile.supportTier,
+            driverId: profile.driverId,
+          });
+        } catch (_) {
+          /* storage unavailable */
+        }
+      }
+      log("Connected to " + (device.name || "adapter") + ". Adapter profile: " + profile.label + ".");
+      log("Diagnostic buttons stay hidden. Support tier: " + (profile.supportTier || preview.id) + ".");
+      setSessionVehicle((previewScan && previewScan.UNKNOWN_VEHICLE) || null);
+      setBusy(false);
+      return;
+    }
     if (!picked) {
       throw new Error("No writable/notify UART characteristics found. FIXD claim remains " + FIXD_CLAIM + ".");
     }

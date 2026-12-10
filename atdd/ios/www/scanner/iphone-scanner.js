@@ -3266,22 +3266,74 @@ async function choose() {
       },
     });
     active = scanner;
-    log("Choose an ELM327-style BLE adapter. Vehicle is identified after connect (VIN Mode 09).");
+    log("Choose a scanner. Vehicle identification runs only after an ELM-class adapter answers.");
     log("FIXD compatibility is " + FIXD_COMPATIBILITY + ".");
-    const [device] = await scanner.scan();
-    await scanner.connect(device.id);
+    const adapters = window.ATDDBleAdapters;
+    let store = null;
+    try {
+      store = localStorage;
+    } catch (_) {
+      store = null;
+    }
+    const remembered =
+      adapters && typeof adapters.readRemembered === "function" ? adapters.readRemembered(store) : [];
+    let device = null;
+    if (remembered.length > 1) {
+      log("More than one remembered scanner. Choose the one to use.");
+    } else if (remembered.length === 1) {
+      const row = remembered[0];
+      log("Trying remembered scanner " + row.name + ".");
+      try {
+        const preview = adapters && adapters.classify ? adapters.classify(row.name, "") : { driverId: "elm-at" };
+        const discoverOnly = preview.driverId === "discover-only" || preview.driverId === "refuse";
+        await scanner.connect(row.id, { name: row.name, discoverOnly: discoverOnly });
+        device = { id: row.id, name: row.name };
+      } catch (err) {
+        log(
+          "Remembered scanner did not reconnect. Opening the chooser. " +
+            (err && err.message ? err.message : "")
+        );
+        device = null;
+      }
+    }
+    if (!device) {
+      log("The iPhone system list is the manual choice when more than one scanner is nearby.");
+      const picked = await scanner.scan();
+      device = picked[0];
+      const preview = adapters && adapters.classify ? adapters.classify(device.name || "", "") : { driverId: "elm-at" };
+      const discoverOnly = preview.driverId === "discover-only" || preview.driverId === "refuse";
+      if (discoverOnly) await scanner.connect(device.id, { name: device.name, discoverOnly: true });
+      else await scanner.connect(device.id);
+    }
     if (active !== scanner) throw new Error("Scanner disconnected.");
     ready = true;
     adapterReady = false;
     answeredNodes = [];
     adapterDeviceName = device.name || "BLE adapter";
     adapterIdentity = "";
-    try {
-      const ati = await sendOptional(scanner, "ATI", 4000);
-      const atdp = await sendOptional(scanner, "ATDP", 4000);
-      adapterIdentity = (ati || "") + " " + (atdp || "");
-    } catch (_) {
-      adapterIdentity = "";
+    const nameProfile = refreshAdapterProfile();
+    const skipCommands =
+      nameProfile.driverId === "discover-only" ||
+      nameProfile.driverId === "refuse" ||
+      nameProfile.id === "proprietary" ||
+      nameProfile.id === "investigate";
+    if (!skipCommands) {
+      try {
+        const ati = await sendOptional(scanner, "ATI", 4000);
+        const atdp = await sendOptional(scanner, "ATDP", 4000);
+        adapterIdentity = (ati || "") + " " + (atdp || "");
+      } catch (_) {
+        adapterIdentity = "";
+      }
+    } else {
+      const services = scanner._lastServices || [];
+      const seen = services.map((svc) => svc.uuid).filter(Boolean).join(", ") || "(none reported)";
+      log("No diagnostic command was sent. GATT services: " + seen);
+      if (nameProfile.catalogId === "innova-3020rs") {
+        log(
+          "INNOVA 3020RS experimental discovery. This log is not a verified scan and not a successful diagnostic."
+        );
+      }
     }
     const profile = refreshAdapterProfile();
     let caps = null;
@@ -3341,9 +3393,20 @@ async function choose() {
         profile.label +
         "."
     );
-    if (profile.id === "proprietary") {
+    if (adapters && typeof adapters.rememberScanner === "function" && device && device.id) {
+      adapters.rememberScanner(store, {
+        id: device.id,
+        name: adapterDeviceName,
+        catalogId: profile.catalogId,
+        supportTier: profile.supportTier,
+        driverId: profile.driverId,
+      });
+    }
+    if (profile.id === "proprietary" || profile.id === "investigate" || skipCommands) {
       log(
-        "This adapter looks proprietary (not ELM AT). DUMMY DIAGNOSTICS cannot send OBD commands through it. Use an ELM327 / OBDLink / Vgate / FIXD-class BLE adapter."
+        profile.id === "investigate"
+          ? "Discovery log only. Diagnostic buttons stay hidden until a command is verified on this scanner."
+          : "This adapter looks proprietary (not ELM AT). DUMMY DIAGNOSTICS cannot send OBD commands through it. Use an ELM327 / OBDLink / Vgate / FIXD-class BLE adapter."
       );
       setSessionVehicle((window.ATDDVehicleScan && window.ATDDVehicleScan.UNKNOWN_VEHICLE) || null);
       buttons();
