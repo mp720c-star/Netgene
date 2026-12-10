@@ -1,8 +1,11 @@
 name: atdd-ios-testflight
 
 on:
-  # Build-only push trigger removed after run 48494428937 was queued.
-  # Further pushes must not start another macOS archive or TestFlight upload.
+  # One ad-hoc IPA archive for this branch. Remove as soon as the run is queued.
+  # TestFlight upload stays off.
+  push:
+    branches:
+      - cursor/atdd-run62-evidence-6734
   workflow_dispatch:
     inputs:
       upload:
