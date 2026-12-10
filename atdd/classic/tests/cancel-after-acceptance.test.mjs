@@ -64,7 +64,9 @@ assert.ok(bt && typeof bt.clearModuleTargetsLive === "function");
 assert.ok(typeof bt.verifyAcceptedClearsLive === "function");
 assert.ok(typeof bt.syntheticUseSendOptional === "function");
 assert.ok(typeof bt.syntheticRequestCancel === "function");
+assert.ok(typeof bt.syntheticResetCancel === "function");
 assert.ok(G && scan);
+bt.syntheticResetCancel();
 
 const ebcmNode = G.candidateFor({ request: "243" });
 const bcmNode = G.candidateFor({ request: "241" });

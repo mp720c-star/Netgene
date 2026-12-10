@@ -1445,8 +1445,9 @@
 
   async function clearModuleTargetsLive(options) {
     const opts = options || {};
-    // Fresh cancel latch for this clear operation (Stop may arm mid-flight).
-    opCancelRequested = false;
+    // Do NOT clear opCancelRequested here — multi-stage callers (Clear DIC → ABS)
+    // must preserve Stop across stage boundaries. Top-level UI bindClear/setBusy
+    // resets the latch at the start of a fresh user-initiated operation.
     const scan = global.ATDDVehicleScan;
     const profile = adapterProfile || refreshAdapterProfile();
     const accept = clearAcceptFn(scan);
@@ -1981,16 +1982,20 @@
     });
   }
 
-  async function clearDicDashLive() {
-    if (!writeChar) throw new Error("Connect a scanner first.");
-    if (!moduleConfirmedThisSession("bcm") || !moduleConfirmedThisSession("ebcm")) {
-      refuseUnverifiedModuleAction("Clear DIC / dash + ABS", "bcm+ebcm");
-      return;
-    }
-    const accepted = await confirmClear("dic");
-    if (!accepted) {
-      log("Clear DIC / dash + ABS cancelled. Nothing was sent to the vehicle.");
-      return;
+  async function clearDicDashLive(options) {
+    const opts = options || {};
+    const synthetic = !!syntheticSendOptional || opts.synthetic === true;
+    if (!synthetic && !writeChar) throw new Error("Connect a scanner first.");
+    if (!synthetic) {
+      if (!moduleConfirmedThisSession("bcm") || !moduleConfirmedThisSession("ebcm")) {
+        refuseUnverifiedModuleAction("Clear DIC / dash + ABS", "bcm+ebcm");
+        return;
+      }
+      const accepted = await confirmClear("dic");
+      if (!accepted) {
+        log("Clear DIC / dash + ABS cancelled. Nothing was sent to the vehicle.");
+        return;
+      }
     }
     const scan = global.ATDDVehicleScan;
     const profile = adapterProfile || refreshAdapterProfile();
@@ -2002,8 +2007,27 @@
         profile.label +
         " — repair does not need to be finished first."
     );
-    await resetFunctionalAddressing(scan);
+    if (!synthetic) await resetFunctionalAddressing(scan);
     const bcmCleared = await runBcmClearCore(scan, profile);
+    // Stage boundary: Stop during BCM must not verify further, start ABS, or success/reset prompts.
+    if (opCancelRequested || (bcmCleared && bcmCleared.cancelled)) {
+      log(
+        "Clear DIC / dash + ABS cancelled after BCM stage — ABS / EBCM clear not started. No further vehicle writes or reset/success prompts."
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during Clear DIC / dash + ABS. The BCM stage stopped; ABS / EBCM clear was not started. Tap Clear DIC / dash + ABS again only for a fresh user-initiated clear of both modules.",
+        autoStartReset: false,
+      });
+      return {
+        cancelled: true,
+        bcmCleared,
+        bcmVerified: null,
+        absCleared: null,
+        absVerified: null,
+      };
+    }
     let bcmVerified = null;
     if (!bcmCleared.clearedCount) {
       log("Clear BCM (DIC): no BCM accept on this adapter pass. Reporting BCM failure separately.");
@@ -2022,8 +2046,44 @@
       else if (bcmVerified.anyReturned) log("Clear BCM (DIC): codes returned — repair active faults first.");
       else log("Clear BCM (DIC): accept not verified on module re-read.");
     }
+    if (opCancelRequested) {
+      log(
+        "Clear DIC / dash + ABS cancelled after BCM verify — ABS / EBCM clear not started. No further vehicle writes or reset/success prompts."
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during Clear DIC / dash + ABS. ABS / EBCM clear was not started. Tap Clear DIC / dash + ABS again only for a fresh user-initiated clear of both modules.",
+        autoStartReset: false,
+      });
+      return {
+        cancelled: true,
+        bcmCleared,
+        bcmVerified,
+        absCleared: null,
+        absVerified: null,
+      };
+    }
     const absCleared = await runAbsClearCore(scan, profile);
     let absVerified = null;
+    if (opCancelRequested || (absCleared && absCleared.cancelled)) {
+      log(
+        "Clear DIC / dash + ABS cancelled during ABS / EBCM stage — not reporting overall success; no reset/success prompts."
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during the ABS / EBCM stage of Clear DIC / dash + ABS. Not claiming overall success. Tap Clear DIC / dash + ABS again for a fresh operation.",
+        autoStartReset: false,
+      });
+      return {
+        cancelled: true,
+        bcmCleared,
+        bcmVerified,
+        absCleared,
+        absVerified: null,
+      };
+    }
     if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
       absVerified = {
@@ -2091,6 +2151,13 @@
         autoStartReset: false,
       });
     }
+    return {
+      cancelled: false,
+      bcmCleared,
+      bcmVerified,
+      absCleared,
+      absVerified,
+    };
   }
 
   async function camCrankRelearnLive() {
@@ -3035,12 +3102,18 @@
     reclassifyClearTargetsWithVerdicts: reclassifyClearTargetsWithVerdicts,
     clearModuleTargetsLive: clearModuleTargetsLive,
     verifyAcceptedClearsLive: verifyAcceptedClearsLive,
+    // Production two-stage DIC→ABS caller (SYNTHETIC via syntheticUseSendOptional).
+    clearDicDashLive: clearDicDashLive,
     syntheticUseSendOptional: function (fn) {
       syntheticSendOptional = typeof fn === "function" ? fn : null;
     },
     // SYNTHETIC / test: arm Stop without requiring busy UI (mirrors requestScanCancel).
     syntheticRequestCancel: function () {
       opCancelRequested = true;
+    },
+    // SYNTHETIC / test: clear cancel latch (mirrors bindClear / perform fresh-op reset).
+    syntheticResetCancel: function () {
+      opCancelRequested = false;
     },
     classifyClearTargetStatuses: function (options) {
       const helper = global.ATDDVerifiedClear;

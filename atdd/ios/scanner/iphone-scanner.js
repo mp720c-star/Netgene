@@ -1091,8 +1091,8 @@ async function clearModuleTargets(scanner, api, profile, options) {
     targetStatuses: null,
   };
   if (!clearTargets.length) return emptyResult;
-  // Fresh cancel latch for this clear operation (Stop may arm mid-flight).
-  opCancelRequested = false;
+  // Do NOT clear opCancelRequested here — Clear DIC → ABS must preserve Stop
+  // across stages. perform() resets the latch at each fresh user operation.
   const protocols =
     opts.protocols ||
     (typeof api.ebcmProtocolsFor === "function" && api.ebcmProtocolsFor(profile)) ||
@@ -1682,6 +1682,19 @@ async function clearDicDash() {
       alsoPhysical04: false,
       useProtocolFilter: false,
     });
+    // Stage boundary: Stop during BCM must not verify further, start ABS, or success/reset prompts.
+    if (opCancelRequested || (bcmCleared && bcmCleared.cancelled)) {
+      log(
+        "Clear DIC / dash + ABS cancelled after BCM stage — ABS / EBCM clear not started. No further vehicle writes or reset/success prompts."
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during Clear DIC / dash + ABS. The BCM stage stopped; ABS / EBCM clear was not started. Tap Clear DIC / dash + ABS again only for a fresh user-initiated clear of both modules.",
+        autoStartReset: false,
+      });
+      return { cancelled: true, bcmCleared, absCleared: null };
+    }
     let bcmVerified = null;
     if (!bcmCleared.clearedCount) {
       log("Clear BCM (DIC): no BCM accept on this adapter pass. Reporting BCM failure separately.");
@@ -1696,6 +1709,18 @@ async function clearDicDash() {
       log("Clear BCM (DIC) accept(s) — verifying BCM re-read.");
       bcmVerified = await verifyAcceptedClears(scanner, api, bcmCleared.accepts, "BCM");
       reclassifyClearTargetsWithVerdicts(bcmCleared, bcmVerified);
+    }
+    if (opCancelRequested) {
+      log(
+        "Clear DIC / dash + ABS cancelled after BCM verify — ABS / EBCM clear not started. No further vehicle writes or reset/success prompts."
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during Clear DIC / dash + ABS. ABS / EBCM clear was not started. Tap Clear DIC / dash + ABS again only for a fresh user-initiated clear of both modules.",
+        autoStartReset: false,
+      });
+      return { cancelled: true, bcmCleared, bcmVerified, absCleared: null };
     }
 
     const clearTargets = [];
@@ -1724,6 +1749,18 @@ async function clearDicDash() {
       alsoPhysical04: false,
     });
     let absVerified = null;
+    if (opCancelRequested || (absCleared && absCleared.cancelled)) {
+      log(
+        "Clear DIC / dash + ABS cancelled during ABS / EBCM stage — not reporting overall success; no reset/success prompts."
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during the ABS / EBCM stage of Clear DIC / dash + ABS. Not claiming overall success. Tap Clear DIC / dash + ABS again for a fresh operation.",
+        autoStartReset: false,
+      });
+      return;
+    }
     if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
       absVerified = {
@@ -2902,9 +2939,96 @@ window.ATDDIphoneScanner = {
       active = prev;
     }
   },
+  /**
+   * SYNTHETIC production Clear DIC caller: BCM stage then ABS stage with cancel
+   * preserved across the boundary (same perform()/clearDicDash layout).
+   */
+  async runSyntheticClearDicDash(sendFn) {
+    const mockScanner = {
+      send: (command, opts) =>
+        Promise.resolve(typeof sendFn === "function" ? sendFn(command, (opts && opts.timeoutMs) || 3000) : ""),
+    };
+    const prev = active;
+    const prevAnswered = answeredNodes.slice();
+    active = mockScanner;
+    const api = scanApi();
+    const profile = { id: "chassis", label: "SYNTHETIC ATDD" };
+    try {
+      answeredNodes = [
+        ...(typeof api.allBcmClearTargets === "function" ? api.allBcmClearTargets() : api.GM_BCM_NODES || []),
+        ...(typeof api.allAbsClearTargets === "function"
+          ? api.allAbsClearTargets()
+          : api.SIERRA_ABS_PROBE_NODES || api.GM_CANDIDATE_NODES || []),
+      ];
+      const bcmTargets =
+        (typeof api.allBcmClearTargets === "function" && api.allBcmClearTargets()) || api.GM_BCM_NODES || [];
+      const bcmCleared = await clearModuleTargets(mockScanner, api, profile, {
+        targets: bcmTargets,
+        seedNodes: answeredNodes.filter((node) => api.isBcmNode && api.isBcmNode(node)),
+        banner: "Clearing BCM (DIC) SYNTHETIC",
+        successLabel: "Clear BCM",
+        alsoPhysical04: false,
+        useProtocolFilter: false,
+        stopOnFirstAccept: true,
+        budgetMs: 120000,
+      });
+      if (opCancelRequested || (bcmCleared && bcmCleared.cancelled)) {
+        return { cancelled: true, bcmCleared, absCleared: null, absClearCommands: 0 };
+      }
+      const clearTargets = [];
+      const seen = new Set();
+      function addTarget(node) {
+        const key = String(node.request || "").toUpperCase();
+        if (!key || seen.has(key)) return;
+        if (api.isBcmNode && api.isBcmNode(node)) return;
+        seen.add(key);
+        clearTargets.push(node);
+      }
+      answeredNodes.forEach(addTarget);
+      if (typeof api.allAbsClearTargets === "function") {
+        api.allAbsClearTargets().forEach(addTarget);
+      }
+      const absClearCmdsBefore = { n: 0 };
+      const wrapped = async (command, opts) => {
+        const cmd = String(command || "");
+        if (/^(0104|14FFFFFF|04)$/i.test(cmd) || cmd.startsWith("0104")) absClearCmdsBefore.n += 1;
+        return typeof sendFn === "function" ? sendFn(command, (opts && opts.timeoutMs) || 3000) : "";
+      };
+      mockScanner.send = (command, opts) => Promise.resolve(wrapped(command, opts));
+      const absCleared = await clearModuleTargets(mockScanner, api, profile, {
+        targets: clearTargets,
+        banner: "Clearing ABS / EBCM SYNTHETIC",
+        successLabel: "Clear ABS / EBCM",
+        alsoPhysical04: false,
+        stopOnFirstAccept: true,
+        budgetMs: 120000,
+      });
+      if (opCancelRequested || (absCleared && absCleared.cancelled)) {
+        return {
+          cancelled: true,
+          bcmCleared,
+          absCleared,
+          absClearCommands: absClearCmdsBefore.n,
+        };
+      }
+      return {
+        cancelled: false,
+        bcmCleared,
+        absCleared,
+        absClearCommands: absClearCmdsBefore.n,
+      };
+    } finally {
+      active = prev;
+      answeredNodes = prevAnswered;
+    }
+  },
   // SYNTHETIC / test: arm Stop without requiring busy UI (mirrors requestScanCancel).
   syntheticRequestCancel() {
     opCancelRequested = true;
+  },
+  // SYNTHETIC / test: clear cancel latch (mirrors perform() fresh-op reset).
+  syntheticResetCancel() {
+    opCancelRequested = false;
   },
   async runSyntheticVerifyAcceptedClears(sendFn, accepts, label) {
     const mockScanner = {
