@@ -108,6 +108,22 @@
       absCapable: false,
       ebcmReach: "unsupported",
     }),
+    investigate: freezeFeatures({
+      elmAt: false,
+      readCodes: false,
+      clearEcm: false,
+      probeAbs: false,
+      clearBcm: false,
+      clearEbcm: false,
+      clearDicDash: false,
+      resetAbs: false,
+      resetTraction: false,
+      resetStabilitrak: false,
+      tpmsGuide: true,
+      caseRelearn: false,
+      absCapable: false,
+      ebcmReach: "unsupported",
+    }),
   });
 
   /**
@@ -158,7 +174,27 @@
     { id: "autel", brand: "Autel", classId: "proprietary", match: /\bAUTEL\b|AP200|MAXIAP|MAXICOM/i, products: ["AP200", "MaxiAP", "MaxiCOM"] },
     { id: "launch", brand: "Launch", classId: "proprietary", match: /\bLAUNCH\b|CRP\d|DBSCAR|X431/i, products: ["Launch CRP", "DBScar", "X431"] },
     { id: "foxwell", brand: "Foxwell", classId: "proprietary", match: /FOXWELL/i, products: ["Foxwell NT", "Foxwell"] },
-    { id: "innova", brand: "Innova", classId: "proprietary", match: /\bINNOVA\b/i, products: ["Innova 1000", "Innova"] },
+    {
+      id: "innova-3020rs",
+      brand: "Innova",
+      classId: "investigate",
+      supportTier: "restricted",
+      driverId: "discover-only",
+      match: /INNOVA[\s-]*3020|3020\s*RS/i,
+      products: ["3020RS"],
+      bluetoothType: "Bluetooth",
+      hardwareRevision: null,
+      firmware: null,
+      serviceUuids: [],
+      companionApp: "Repair Sol 2",
+      pairsWithCompanionApp: "owner-reported",
+      pairingMethod: "button to phone via Bluetooth",
+      documentation:
+        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2. The scanner pairs with a button to the phone via Bluetooth. Classic versus low-energy was not captured. This catalog has no protocol or service-UUID document. Pairing was not observed by Dummy Diagnostics and is not a verified session.",
+      limitations:
+        "Experimental GATT discovery and logging only. No ELM, clear, or relearn command is sent. Owner-reported pairing is not a Dummy Diagnostics connection.",
+    },
+    { id: "innova", brand: "Innova", classId: "proprietary", supportTier: "unsupported", match: /\bINNOVA\b/i, products: ["Innova"] },
     { id: "bosch", brand: "Bosch", classId: "proprietary", match: /\bBOSCH\b|ADS.?3/i, products: ["Bosch ADS", "Bosch BLE"] },
     { id: "topdon", brand: "TOPDON", classId: "proprietary", match: /\bTOPDON\b|TOPSCAN/i, products: ["TOPDON TopScan"] },
     { id: "mucar", brand: "MUCAR", classId: "proprietary", match: /\bMUCAR\b/i, products: ["MUCAR"] },
@@ -228,10 +264,33 @@
       firmware: "Closed — ATDD refuses proprietary adapters honestly",
       fieldProof: "UNSUPPORTED for ATDD AT command path",
     }),
+    investigate: Object.freeze({
+      protocol: "Undocumented for this app. GATT services are logged. No diagnostic command is sent.",
+      transportPreferred: "BLE",
+      transportAlso: "not claimed",
+      ios: "Connect and list services only",
+      android: "Connect and list services only",
+      firmware: "Not recorded. This app does not read or write adapter firmware.",
+      fieldProof: "NOT_TESTED. Restricted to discovery logging.",
+    }),
   });
 
   function classFeatures(classId) {
     return CLASS[classId] || CLASS.generic;
+  }
+
+  function supportTierFor(entry, classId) {
+    if (entry && entry.supportTier) return entry.supportTier;
+    if (classId === "proprietary") return "unsupported";
+    if (classId === "investigate") return "restricted";
+    return "experimental";
+  }
+
+  function driverIdFor(entry, classId) {
+    if (entry && entry.driverId) return entry.driverId;
+    if (classId === "investigate") return "discover-only";
+    if (classId === "proprietary") return "refuse";
+    return "elm-at";
   }
 
   function matchCatalogEntry(deviceName, identityText) {
@@ -258,17 +317,33 @@
         entry = { id: "fixd", brand: "FIXD", classId: "fixd" };
       }
     }
+    var named = String(deviceName || "").trim() || String(identityText || "").trim();
+    if (!entry && named && classId === "generic") {
+      classId = "investigate";
+      entry = {
+        id: "unknown-ble",
+        brand: "Unknown",
+        classId: "investigate",
+        supportTier: "restricted",
+        driverId: "discover-only",
+        products: [named],
+        documentation: "No catalog row matches this Bluetooth name.",
+        limitations: "Services may be logged. No diagnostic command is sent.",
+      };
+    }
     var features = classFeatures(classId);
     var id =
       classId === "chassis"
         ? "chassis"
         : classId === "fixd"
           ? "fixd"
-          : classId === "proprietary" || classId === "emissions"
-            ? classId === "proprietary"
-              ? "proprietary"
-              : "emissions"
-            : "generic";
+          : classId === "proprietary"
+            ? "proprietary"
+            : classId === "emissions"
+              ? "emissions"
+              : classId === "investigate"
+                ? "investigate"
+                : "generic";
     var label =
       classId === "chassis"
         ? "chassis-capable (" + ((entry && entry.brand) || "OBDLink / Vgate / STN") + ")"
@@ -276,9 +351,11 @@
           ? "FIXD-class (DUMMY DIAGNOSTICS ABS beyond FIXD app)"
           : classId === "proprietary"
             ? ((entry && entry.brand) || "Proprietary") + " — not ELM AT; ATDD cannot drive this tool"
-            : classId === "emissions"
-              ? ((entry && entry.brand) || "Emissions-only") + " BLE reader"
-              : "generic ELM-class" + (entry && entry.brand ? " (" + entry.brand + ")" : "");
+            : classId === "investigate"
+              ? ((entry && entry.brand) || "Unknown") + " — discovery only; no diagnostic command is sent"
+              : classId === "emissions"
+                ? ((entry && entry.brand) || "Emissions-only") + " BLE reader"
+                : "generic ELM-class" + (entry && entry.brand ? " (" + entry.brand + ")" : "");
     return Object.freeze({
       id: id,
       classId: classId,
@@ -288,6 +365,18 @@
       absCapable: features.absCapable,
       ebcmReach: features.ebcmReach,
       features: features,
+      supportTier: supportTierFor(entry, classId),
+      driverId: driverIdFor(entry, classId),
+      verified: false,
+      hardwareRevision: entry && Object.prototype.hasOwnProperty.call(entry, "hardwareRevision") ? entry.hardwareRevision : null,
+      firmware: entry && Object.prototype.hasOwnProperty.call(entry, "firmware") ? entry.firmware : null,
+      bluetoothType: (entry && entry.bluetoothType) || null,
+      serviceUuids: Object.freeze(entry && entry.serviceUuids ? entry.serviceUuids.slice() : []),
+      documentation: (entry && entry.documentation) || null,
+      limitations: (entry && entry.limitations) || null,
+      companionApp: (entry && entry.companionApp) || null,
+      pairsWithCompanionApp: (entry && entry.pairsWithCompanionApp) || null,
+      pairingMethod: (entry && entry.pairingMethod) || null,
       products: entry && entry.products ? Object.freeze(entry.products.slice()) : Object.freeze(["Generic BLE OBD"]),
       protocolNotes: PROTOCOL_NOTES[classId] || PROTOCOL_NOTES.generic,
     });
@@ -304,6 +393,7 @@
       if (profile.id === "chassis") f = CLASS.chassis;
       else if (profile.id === "fixd") f = CLASS.fixd;
       else if (profile.id === "proprietary") f = CLASS.proprietary;
+      else if (profile.id === "investigate") f = CLASS.investigate;
       else if (profile.id === "emissions") f = CLASS.emissions;
       else f = CLASS.generic;
     }
@@ -346,7 +436,9 @@
           ? "BEST EFFORT — STN/OBDLink-class preferred for chassis"
           : id === "proprietary"
             ? "UNSUPPORTED — proprietary BLE app protocol (not ELM AT)"
-            : id === "emissions"
+            : id === "investigate"
+              ? "RESTRICTED — Bluetooth discovery log only. No diagnostic command is sent. Not verified."
+              : id === "emissions"
               ? "UNSUPPORTED for chassis — emissions Mode 03/04 only"
               : "BEST EFFORT — generic ELM; verify 54 accept before trusting a reset";
     var unsupported = [
@@ -393,7 +485,89 @@
         ios: notes.ios,
         android: notes.android,
         fieldProof: notes.fieldProof,
+        supportTier: supportTierFor(entry, entry.classId),
+        driverId: driverIdFor(entry, entry.classId),
+        verified: false,
+        hardwareRevision: Object.prototype.hasOwnProperty.call(entry, "hardwareRevision") ? entry.hardwareRevision : null,
+        firmware: Object.prototype.hasOwnProperty.call(entry, "firmware") ? entry.firmware : null,
+        bluetoothType: entry.bluetoothType || null,
+        serviceUuids: Object.freeze(entry.serviceUuids ? entry.serviceUuids.slice() : []),
+        documentation: entry.documentation || null,
+        limitations: entry.limitations || notes.fieldProof,
+        companionApp: entry.companionApp || null,
       });
+    });
+  }
+
+  var REMEMBER_KEY = "atdd.rememberedScanners";
+
+  function readRemembered(storage) {
+    if (!storage || typeof storage.getItem !== "function") return [];
+    try {
+      var parsed = JSON.parse(storage.getItem(REMEMBER_KEY) || "[]");
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(function (row) {
+        return row && row.id && row.name;
+      });
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function rememberScanner(storage, row) {
+    if (!storage || typeof storage.setItem !== "function" || !row || !row.id || !row.name) {
+      return readRemembered(storage);
+    }
+    var list = readRemembered(storage).filter(function (item) {
+      return item.id !== row.id;
+    });
+    list.unshift({
+      id: String(row.id),
+      name: String(row.name),
+      catalogId: row.catalogId || null,
+      supportTier: row.supportTier || null,
+      driverId: row.driverId || null,
+    });
+    if (list.length > 8) list.length = 8;
+    storage.setItem(REMEMBER_KEY, JSON.stringify(list));
+    return list;
+  }
+
+  function researchLedger() {
+    var counts = { verified: 0, experimental: 0, restricted: 0, unsupported: 0 };
+    var rows = CATALOG.map(function (entry) {
+      var tier = supportTierFor(entry, entry.classId);
+      counts[tier] += 1;
+      var notes = PROTOCOL_NOTES[entry.classId] || PROTOCOL_NOTES.generic;
+      return Object.freeze({
+        manufacturer: entry.brand,
+        model: (entry.products || []).join(", "),
+        catalogId: entry.id,
+        hardwareRevision: Object.prototype.hasOwnProperty.call(entry, "hardwareRevision") ? entry.hardwareRevision : null,
+        firmware: Object.prototype.hasOwnProperty.call(entry, "firmware") ? entry.firmware : null,
+        bluetoothType: entry.bluetoothType || null,
+        serviceUuids: Object.freeze(entry.serviceUuids ? entry.serviceUuids.slice() : []),
+        protocol: notes.protocol,
+        ios: notes.ios,
+        supportedModules: entry.classId === "investigate" || entry.classId === "proprietary" ? [] : null,
+        supportTier: tier,
+        driverId: driverIdFor(entry, entry.classId),
+        verified: false,
+        documentation: entry.documentation || null,
+        limitations: entry.limitations || notes.fieldProof,
+        companionApp: entry.companionApp || null,
+      });
+    });
+    return Object.freeze({
+      modelRows: rows.length,
+      verifiedCompatibility: counts.verified,
+      experimental: counts.experimental,
+      restricted: counts.restricted,
+      unsupported: counts.unsupported,
+      implementedDrivers: Object.freeze(["elm-at", "discover-only", "refuse"]),
+      note:
+        "Each row is a catalog identifier. verifiedCompatibility stays 0 until a physical vehicle confirms a command. Null hardware, firmware, and service UUID fields are not documented here and are not guessed.",
+      rows: Object.freeze(rows),
     });
   }
 
@@ -408,6 +582,10 @@
     uiFeatures: uiFeatures,
     capabilityMatrix: capabilityMatrix,
     adapterCompatibilityMatrix: adapterCompatibilityMatrix,
+    researchLedger: researchLedger,
+    readRemembered: readRemembered,
+    rememberScanner: rememberScanner,
+    REMEMBER_KEY: REMEMBER_KEY,
     nameFilters: function () {
       return BLE_NAME_PREFIXES.map(function (p) {
         return { namePrefix: p };

@@ -222,3 +222,247 @@ Safest path: keep `main` frozen · build on `cursor/unified-ai-platform-b8a1` ·
 | Download | https://github.com/mp720c-star/Netgene/actions/runs/48495299921/artifacts/16376557187 |
 | Install | Eligible on Mike ATDD iPhone only |
 | PR #74 | OPEN, not merged |
+
+---
+
+## Entry — 2026-12-10 ~7:10 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Resume from PR #72 / `4eb75c1` / run 62 and the later verified tip. Add operation outcomes and a stationary write gate. Do not upload TestFlight. Do not declare enhanced diagnostics operational.
+
+### Progress
+
+- [x] Latest verified app tree before this change is `4eb75c1` (PR #72). Tip that records it is PR #74 `391277d1`. Run 62 failed. Runs 63–65 archived without upload. Last retained IPA is build **65**
+- [x] Last TestFlight upload found in Actions is build **61** (run 47637196202). Builds 62–65 were not uploaded
+- [x] Clear-accept no longer sets phase success. Clear paths log one of: command transmitted, module responded, accepted, rejected, unsupported, communication timeout, independently verified
+- [x] Safety-critical writes require Mode 01 PID 0D = 0 and PID 0C = 0. Moving, engine running, or no answer blocks the write. No new GM command was added
+- [ ] Physical Sierra / FIXD test still **NOT_TESTED**
+- [ ] Google Doc Status Board still needs this entry pasted
+- [ ] TestFlight upload still needs Michael Paine’s explicit OK
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Resume point | PR #72 `4eb75c1` · run 62 https://github.com/mp720c-star/Netgene/actions/runs/48479567134 |
+| Prior archive | Build 65 · https://github.com/mp720c-star/Netgene/actions/runs/48495299921 |
+| This change | operation outcomes + stationary gate. CASE stays off. Field clears stay on |
+| Archive | Run 66 success · https://github.com/mp720c-star/Netgene/actions/runs/48552776061 · 7:07–7:09 AM America/Chicago |
+| Signed source | `247864b0f34f23a14be70c02e1ab379016774840` |
+| Build | 66 · 1.2.0 · `com.netgene.atdd.ble` · Xcode 27.1 · iOS SDK 27.1 |
+| Signing | `codesign --verify --deep --strict` passed. Profile ATDD Private iPhone Test `d715b6f1-b3e3-42f8-b2d7-4cbe5060959c`. `release-testing`. `get-task-allow=false`. One device: Mike ATDD iPhone |
+| IPA | SHA-256 `ecfb4431c905ab8c9de47d88ac49e48914069372d6389602b44afe4d5539effc` · https://github.com/mp720c-star/Netgene/actions/runs/48552776061/artifacts/16408448087 · expires 2026-12-24 7:09 AM America/Chicago |
+| TestFlight | not uploaded. App Store profile `ce2e5ad5-a404-44da-9d64-18e53beb419b` passed the pre-check, then the workflow exported the device profile because upload was off |
+| Hardware | NOT_TESTED |
+
+---
+
+## Entry — 2026-12-10 ~7:45 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Suspend Build 66. Integrate Stop correction `cbc9c4f`. Prepare Build 67. Do not upload. Do not claim the Sierra or FIXD.
+
+### Progress
+
+- [x] Build 66 is suspended. It was not uploaded. Do not ship IPA `ecfb4431…`
+- [x] `cbc9c4f` is in the Build 66 source branch. Stop stays latched from BCM into ABS. A later clear stage does not reset it
+- [x] Synthetic Stop checks: before transmission, during communication, between DIC and ABS, after timeout, during Bluetooth disconnect. A clear byte already sent is logged `COMMAND_TRANSMITTED` and cannot be recalled
+- [x] PR #75 is the release candidate. PRs #59 and #65 were not changed
+- [x] Default VIN test uses a stub. Live vPIC passed separately (`npm run test:nhtsa-live`)
+- [x] Full `npm test` exit 0. Transcript: `atdd/docs/ATDD-BUILD67-REGRESSION.txt`
+- [x] Build 67 signed ad-hoc. Upload step skipped
+- [ ] Physical Sierra / FIXD checklist is written and still **NOT_TESTED**
+- [ ] Private Google Doc Status Board was not written from this VM. This entry is the repo mirror
+- [ ] TestFlight upload still needs Michael Paine’s explicit OK
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Safety commit integrated | `cbc9c4f4a811fcd273e58f98fa71cfe4b6b3660a` |
+| Compiled source | `8d619ca2592103e5515293fc649f3f990d156439` |
+| Trigger removed | `cde8eb690fa238611f2de6204e306f9b44b2d40f` |
+| Release candidate | PR #75 · https://github.com/mp720c-star/Netgene/pull/75 |
+| Left for separate review | PR #59 · PR #65 |
+| Build 66 | Suspended · https://github.com/mp720c-star/Netgene/actions/runs/48552776061 · not uploaded |
+| Build 67 | https://github.com/mp720c-star/Netgene/actions/runs/48558426411 · success · 7:37–7:45 AM America/Chicago |
+| Signing | `codesign --verify --deep --strict` passed. Profile ATDD Private iPhone Test `d715b6f1-b3e3-42f8-b2d7-4cbe5060959c`. `release-testing`. `get-task-allow=false`. Mike ATDD iPhone |
+| IPA | SHA-256 `d2a171b5cd45d0824da29b912c56f82861e7427acefde5460cb1e0e7e0c6b4d9` · https://github.com/mp720c-star/Netgene/actions/runs/48558426411/artifacts/16413081293 |
+| TestFlight | not uploaded |
+| Regression | `cd atdd && npm test` exit 0. Every suite line is in `atdd/docs/ATDD-BUILD67-REGRESSION.txt` |
+| Live VIN | `npm run test:nhtsa-live` passed against vPIC. Not part of `npm test` |
+| Hardware | NOT_TESTED |
+
+### Regression lines (all passed, synthetic unless noted)
+
+verify-import checksum match · ddt-engine archive-only · obd-protocol-v3 · scanner-session · capacitor-ble-available · capacitor-ble-payload · stored-codes · verify-simulator-script · scan-readout · bluetooth-parse · vehicle-index 12097 · vehicle-scan · gmlan-discovery · gmlan-read-clear · abs-repair-guidance · chassis-tpms-session · release-gates · verified-clear · read-outcome-capability · post-clear-verification · e2e-mocked-scan-clear-caller · production-caller-integration · full-clear-operation · cancel-after-acceptance · dic-cancel-stage-boundary · stop-clear-phases · eng-order-honesty · operation-outcome · ble-capability-vin · universal-architecture (stubbed VIN) · no-fabricated-outputs · obd-command-guard · dtc-guidance · howto-hub · symptom-repair · session-reset · classic-ui · acceptance-matrix A1–A11 · fixd-capture · verify-ios-content.
+
+Previously working read, clear, gate, and GMLAN fixtures in that list still passed. That is not a vehicle pass.
+
+---
+
+## Entry — 2026-12-10 ~8:55 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine authorized the TestFlight upload of Build 67. Re-check the release gates, then upload. Do not ship Build 66. Do not claim FIXD or the Sierra.
+
+### Progress
+
+- [x] Owner authorization received for this TestFlight upload. No second approval is required
+- [x] Pre-upload `npm test` exit 0. Stop, scan, timeout, ABS, traction, and clear fixtures passed. CASE relearn remains false
+- [x] The retained Build 67 IPA is ad-hoc (`release-testing`). TestFlight requires the App Store profile, so this upload re-exports the same app with `CFBundleVersion` 67
+- [ ] Apple processing result is not in yet
+- [ ] Physical FIXD / Sierra testing remains **NOT_TESTED**
+- [ ] Private Google Doc Status Board still cannot be written from this VM
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| CASE relearn | `allow_case_relearn: false` in `atdd/classic/data/release-gates.js`. Release-gate test passed |
+| Pre-upload regression | exit 0. Transcript saved with this commit |
+| Upload target | Apple build 67 · `com.netgene.atdd.ble` · marketing 1.2.0 |
+| Not uploaded | Build 66 |
+| First upload attempt | Actions run 68 https://github.com/mp720c-star/Netgene/actions/runs/48573749061 cancelled. No runner accepted the job. No IPA was built and nothing was uploaded |
+
+---
+
+## Entry — 2026-12-10 ~9:26 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Report the TestFlight upload blocker. The release checks passed. Apple never received a build.
+
+### Progress
+
+- [x] Second upload attempt also cancelled before a hosted `xcode-27` runner accepted the job
+- [x] Nothing was uploaded. Build 66 stays suspended
+- [ ] TestFlight processing has not started
+- [ ] Physical FIXD / Sierra testing remains **NOT_TESTED**
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Retry | Actions run 69 https://github.com/mp720c-star/Netgene/actions/runs/48577047308 |
+| GitHub message | The job was not acquired by Runner of type hosted even after multiple attempts |
+| App checks | Not run on that job. The pre-upload suite had already passed |
+| TestFlight | not uploaded |
+
+---
+
+## Entry — 2026-12-10 ~10:24 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine reported that the Innova is connected. Record that report. Do not treat it as a vehicle result. Build 67’s TestFlight upload is a separate job and does not include the Innova quiet logger.
+
+### Progress
+
+- [x] Owner report received: Innova connected
+- [x] This VM has no Bluetooth peripheral and no Innova serial device. No GATT service list was captured
+- [x] Catalog row `innova-3020rs` is restricted discovery-only. Firmware, hardware revision, and service UUIDs stay null
+- [x] `npm test` exit 0 after that change
+- [ ] The phone build that can log Innova without sending `ATI` is not the IPA uploading now
+- [ ] Physical FIXD and Innova diagnostic results remain **NOT_TESTED**
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Catalog rows | 43 identifiers. Verified compatibility 0. Experimental 30. Restricted 1 (Innova 3020RS). Unsupported 12 |
+| Drivers | `elm-at`, `discover-only`, `refuse`. Not one verified driver per model |
+| Innova connection | Owner report only. No service UUIDs recorded |
+| Build 67 upload | Actions run 70 https://github.com/mp720c-star/Netgene/actions/runs/48589761435 reached the TestFlight upload step. Apple processing was not confirmed at this entry |
+| Not in that IPA | The no-command Innova logger |
+
+---
+
+## Entry — 2026-12-10 ~10:26 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine named the Innova phone app Repair Sol 2. Record that name. Do not treat the app name as a protocol or a verified session.
+
+### Progress
+
+- [x] Companion app recorded as owner-reported: Repair Sol 2
+- [x] Dummy Diagnostics is not that app and still sends no diagnostic command to the 3020RS
+- [ ] No GATT service list has been captured
+- [ ] Build 67 TestFlight upload was still in progress at this entry. That IPA does not include this name
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Companion app | Repair Sol 2, owner report only |
+| Protocol document | none |
+| Service UUIDs | blank |
+
+---
+
+## Entry — 2026-12-10 ~10:27 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine reported that the Innova pairs. Record pairing as an owner report. Do not treat it as a Dummy Diagnostics session. The TestFlight upload step for Build 67 succeeded, and Apple processing is still being recorded.
+
+### Progress
+
+- [x] Owner report: the Innova pairs. Companion app remains Repair Sol 2
+- [x] Pairing is recorded as `owner-reported`. Verified compatibility stays 0
+- [x] Actions run 70 completed the TestFlight upload step
+- [ ] Apple processing state is not confirmed in this entry
+- [ ] No GATT service list has been captured
+- [ ] The uploading IPA does not include the no-command Innova logger
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Pairing | Owner report only. Not observed by this VM |
+| Upload | https://github.com/mp720c-star/Netgene/actions/runs/48589761435 · upload step success |
+| Apple processing | step still running |
+
+---
+
+## Entry — 2026-12-10 ~10:28 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine reported that the Innova pairs with a button to the phone via Bluetooth. Record the method. Do not treat it as a Dummy Diagnostics session.
+
+### Progress
+
+- [x] Pairing method recorded from the owner: button to the phone via Bluetooth
+- [x] Companion app remains Repair Sol 2. Radio generation, classic or low-energy, was not captured
+- [x] Verified compatibility stays 0
+- [ ] No GATT service list has been captured
+- [ ] Apple processing for Build 67 was still running at this entry
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Pairing method | button to phone via Bluetooth, owner report only |
+| Observed by this VM | no |
+
+---
+
+## Entry — 2026-12-10 ~10:32 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Apple marked Dummy Diagnostics build 67 VALID. It can be installed from TestFlight. The Innova no-command logger is not in that build.
+
+### Progress
+
+- [x] Actions run 70 completed successfully
+- [x] Export method `app-store-connect`, profile `ce2e5ad5-a404-44da-9d64-18e53beb419b`, `CFBundleVersion` 67, `get-task-allow=false`, codesign verified
+- [x] Apple upload succeeded. Delivery UUID `321e25b0-55b7-4387-84b2-f17e10cd1fd2`. Apple received it at 10:26 AM America/Chicago
+- [x] `APPLE_PROCESSING_STATE=VALID` for build 67, marketing version 1.2.0, recorded at 10:28 AM America/Chicago
+- [ ] Physical FIXD and Innova results remain **NOT_TESTED**
+- [ ] The Innova discovery logger is only in the branch tip, not in this IPA
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Run | https://github.com/mp720c-star/Netgene/actions/runs/48589761435 |
+| Apple state | VALID |
+| Build | 67 · `com.netgene.atdd.ble` · 1.2.0 |
+| IPA source | `38452a5` / app source `8d619ca` |

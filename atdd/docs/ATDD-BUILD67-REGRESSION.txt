@@ -1,0 +1,169 @@
+
+> atdd-unified@1.2.0-dev+cdi-separated test
+> node tests/verify-import.mjs && node tests/ddt-engine.test.mjs && node obd/tests/obd-protocol-v3.test.mjs && node tests/scanner-session.test.mjs && node tests/capacitor-ble-available.test.mjs && node tests/capacitor-ble-payload.test.mjs && node ios/tests/stored-codes.test.mjs && node ios/tests/verify-simulator-script.test.mjs && node classic/tests/scan-readout.test.mjs && node classic/tests/bluetooth-parse.test.mjs && node classic/tests/vehicle-index.test.mjs && node classic/tests/vehicle-scan.test.mjs && node classic/tests/gmlan-discovery.test.mjs && node classic/tests/gmlan-read-clear.test.mjs && node classic/tests/abs-repair-guidance.test.mjs && node classic/tests/chassis-tpms-session.test.mjs && node classic/tests/release-gates.test.mjs && node classic/tests/verified-clear.test.mjs && node classic/tests/read-outcome-capability.test.mjs && node classic/tests/post-clear-verification.test.mjs && node classic/tests/e2e-mocked-scan-clear-caller.test.mjs && node classic/tests/production-caller-integration.test.mjs && node classic/tests/full-clear-operation.test.mjs && node classic/tests/cancel-after-acceptance.test.mjs && node classic/tests/dic-cancel-stage-boundary.test.mjs && node classic/tests/stop-clear-phases.test.mjs && node classic/tests/eng-order-honesty.test.mjs && node classic/tests/operation-outcome.test.mjs && node classic/tests/ble-capability-vin.test.mjs && node classic/tests/universal-architecture.test.mjs && node classic/tests/no-fabricated-outputs.test.mjs && node tests/obd-command-guard.test.mjs && node classic/tests/dtc-guidance.test.mjs && node classic/tests/howto-hub.test.mjs && node classic/tests/symptom-repair.test.mjs && node classic/tests/session-reset.test.mjs && node classic/tests/classic-ui.test.mjs && node tests/acceptance-matrix.test.mjs && node fixd-capture/tests/analyze-capture.test.mjs && node ios/scripts/verify-ios-content.mjs
+
+{
+  "ok": true,
+  "source_files": 30,
+  "import_files": 30,
+  "checksum_match": true,
+  "sample_models_sha256": "7df7c0858b3d7bf6e323cc30d73fd4ba2a9971b1a548c50ce68371d0c6ed39ee",
+  "sample_models_shipped_in_atdd": false,
+  "archive_root": "atdd/archive/cdi-genius/",
+  "note": "CDI Genius trees are archived and preserved; they are not shipped in active Dummy Diagnostics"
+}
+{
+  "ok": true,
+  "archive_only": true,
+  "tests": [
+    "continuity_fail",
+    "yamaha_full_pass_path",
+    "kawasaki_skip_resistance"
+  ]
+}
+obd-protocol-v3-frame-aware tests passed
+ok simulated connect/probe/dtc
+ok web-bluetooth mock connect/probe/dtc
+scanner-session.test.mjs passed
+capacitor-ble-available: ok
+capacitor-ble-payload: ok
+11 known replies decoded, 18 invalid/incomplete replies rejected (fixtures).
+verify-simulator-script: screenshot failure retries instead of aborting
+scan-readout: database meanings, unknown label, no stored codes, and could-not-parse raw reply covered
+atdd classic bluetooth-parse tests passed
+{
+  "ok": true,
+  "active_entries": 12097,
+  "archived_cdi_profiles": 71,
+  "archived_cdi_slots": 448
+}
+vehicle-scan: live Mode 03 capture, per-module status, chassis codes, ECM/BCM/ABS clear, Stabilitrak/traction lamp reset, cam/crank relearn, and empty replies covered
+gmlan-discovery tests passed — synthetic fixtures; hardware NOT_TESTED
+gmlan-read-clear tests passed — synthetic fixtures from the 2026-12-05 field log; hardware NOT_TESTED
+abs-repair-guidance: ABS/chassis DIY packs covered 16
+chassis-tpms-session: helpers + honesty checks passed
+release-gates: testflight-field keeps CASE relearn off and enables verified clears
+release-gates: classic bluetooth still fail-closes probe-only
+release-gates: iPhone scanner fail-closes probe-only
+release-gates: missing gates fail closed (no build-58 fail-open)
+release-gates: classic index loads gates before bluetooth
+release-gates.test.mjs passed
+verified-clear: gates fail closed when missing or probe-only
+verified-clear: evaluateVerifiedClear covers no-accept / unverifiable / returned / cleared
+verified-clear: clear accepts are attributed to the target module ID
+verified-clear: GMW3110 $04 is first CAN clear for BCM/EBCM
+verified-clear: scanner/bluetooth source contracts catch build-58 defects
+verified-clear.test.mjs passed
+read-outcome-capability.test.mjs passed
+post-clear-verification: SYNTHETIC suite (not physical vehicle testing)
+post-clear-verification: negatives are not decoded as trouble codes
+post-clear-verification: NO DATA/STOPPED/CAN ERROR/OK/echo/malformed rejected
+post-clear-verification: genuine zero-code list can verify a clear
+post-clear-verification: accept + NO DATA re-read is unverifiable
+post-clear-verification: negative post-clear response is not success
+post-clear-verification: read taxonomy distinguishes outcomes
+post-clear-verification: per-module summary exposes partial failure
+post-clear-verification: clear accepts stay attributed to the target module
+post-clear-verification: RESTORE_HEADER re-pins ATCAF1 + ATSP6
+post-clear-verification: negotiated restore + OK/moduleResponded taxonomy guard
+post-clear-verification: interrupted / disconnect replies are failures
+post-clear-verification: TPMS/CASE unsupported paths stay explicit
+post-clear-verification: mixed replies keep real codes and drop negatives
+post-clear-verification: incomplete/timeout never genuine-zero success
+post-clear-verification: skipped clear targets are NOT_ATTEMPTED
+post-clear-verification.test.mjs passed (SYNTHETIC)
+e2e-mocked-scan-clear-caller: SYNTHETIC suite (not physical vehicle testing)
+e2e-mocked-scan-clear-caller: timeout-after-partial ≠ zero-code success
+e2e-mocked-scan-clear-caller: timed-out empty frame still incomplete (not genuine zero)
+e2e-mocked-scan-clear-caller: complete zero-code positive response = GENUINE_ZERO
+e2e-mocked-scan-clear-caller: skipped clear targets are NOT_ATTEMPTED
+e2e-mocked-scan-clear-caller: clear timeout leaves siblings NOT_ATTEMPTED
+e2e-mocked-scan-clear-caller.test.mjs passed (SYNTHETIC)
+production-caller-integration: SYNTHETIC suite (not physical vehicle testing)
+production-caller-integration: classic partial/timeout → incomplete UI (not zero)
+production-caller-integration: classic accept+NO DATA / returned / verified clear
+production-caller-integration: packaged iOS www callers carry verified-clear + incomplete UI
+production-caller-integration: iPhone presentScanReadout + verified-clear fixtures
+production-caller-integration.test.mjs passed (SYNTHETIC)
+full-clear-operation: SYNTHETIC suite (not physical vehicle testing)
+full-clear-operation: production clearModuleTargetsLive four-target ECM/BCM/ABS/DIC output
+full-clear-operation: GMLAN missing after-read never becomes CLEARED via empty codes
+full-clear-operation: GMLAN incomplete/NO DATA after-read fail closed
+full-clear-operation: GMLAN explicit zero $A9 frame → CLEARED with attributed after-read
+full-clear-operation: mixed CLEARED + failures fail closed (overallOk false)
+full-clear-operation: timeout leaves NOT_ATTEMPTED siblings, overallOk false
+full-clear-operation: packaged iPhone runSynthetic clear + verify chain
+full-clear-operation.test.mjs passed (SYNTHETIC)
+cancel-after-acceptance: SYNTHETIC suite (not physical vehicle testing)
+cancel-after-acceptance: classic clearModuleTargetsLive cancel-after-accept → no CLEARED, siblings NOT_ATTEMPTED, overallOk false
+cancel-after-acceptance: iPhone runSynthetic cancel-after-accept parity → no CLEARED, siblings NOT_ATTEMPTED
+cancel-after-acceptance.test.mjs passed (SYNTHETIC)
+dic-cancel-stage-boundary: SYNTHETIC suite (not physical vehicle testing)
+dic-cancel-stage-boundary: classic clearDicDashLive Stop after BCM → cancelled, zero ABS clears
+dic-cancel-stage-boundary: classic fresh clearDicDashLive after reset still enters ABS
+dic-cancel-stage-boundary: iPhone runSyntheticClearDicDash cancel + fresh-op parity
+dic-cancel-stage-boundary.test.mjs passed (SYNTHETIC)
+stop-clear-phases: SYNTHETIC suite (not physical vehicle testing)
+stop-clear-phases: before transmission — zero clear commands
+stop-clear-phases: during communication — one irretractable clear, no further clears
+stop-clear-phases: DIC→ABS header check — zero EBCM clear writes
+stop-clear-phases: after timeout — next stage sends no clear
+stop-clear-phases: Bluetooth disconnect — in-flight clear irretractable, next stage blocked
+stop-clear-phases: fresh operation after reset can transmit
+stop-clear-phases: iPhone before-transmission and disconnect parity
+stop-clear-phases.test.mjs passed (SYNTHETIC)
+eng-order-honesty.test.mjs passed
+operation-outcome.test.mjs passed
+ble-capability-vin.test.mjs passed
+universal-architecture.test.mjs passed
+no-fabricated-outputs tests passed
+obd-command-guard: reads, confirmed clear, and header setup allowed; ATMA, ATPP, programming session, and other commands blocked; FIXD claim UNVERIFIED
+obd-command-guard: capacitor transport send() allows the confirmed clear, rejects ATMA/ATPP and programming session before talking to the plugin
+dtc-guidance tests passed {
+  union: 12178,
+  tiers: {
+    'detailed-existing': 151,
+    'detailed-cited': 9381,
+    'generated-general': 2646
+  },
+  added: 7395
+}
+howto-hub tests passed { categories: 4, articles: 15, newDiy: 9 }
+symptom-repair tests passed {
+  total: 219,
+  tiers: { cited: 85, 'generated-general': 134 },
+  systems: 24
+}
+session-reset: current state is fully cleared and saved vehicles/history are kept by default
+session-reset: optional flag deletes saved vehicles/history but keeps legal acceptance
+session-reset: New scan / New vehicle button and confirm dialog are in classic HTML
+session-reset: app.js confirms first and calls session reset + BLE reset
+session-reset: classic BLE reset disconnects without an OBD write or Mode 04
+session-reset: iPhone scanner reset disconnects only; clear/relearn/Stabilitrak are separate confirmed actions
+session-reset: OBD command guard keeps Mode 04 out of new scan and still blocks ATMA, ATPP, and programming session 1002
+session-reset.test.mjs passed
+classic-ui: Outfit/Nunito fonts and h1 > h2 > h3 type scale
+classic-ui: tab bar and compact top bar are present
+classic-ui: symptom list waits for search, results stay honest
+classic-ui.test.mjs passed
+A1 ok — discover (SYNTHETIC; hardware NOT_TESTED)
+A2 ok — connect (SYNTHETIC; hardware NOT_TESTED)
+A3 ok — ATZ/ATI identity (SYNTHETIC; hardware NOT_TESTED)
+A4 ok — ATSP0/ATDP protocol (SYNTHETIC; hardware NOT_TESTED)
+A5 ok — 0100 bitmap (SYNTHETIC; hardware NOT_TESTED)
+A6 ok — stored/pending/permanent DTCs (SYNTHETIC; hardware NOT_TESTED)
+A7 ok — VIN decode (SYNTHETIC; hardware NOT_TESTED)
+A8 ok — Mode 04 gated behind confirmed Clear ECM (not in probe)
+A9 ok — timeout / empty reply yields no fabricated codes
+A10 ok — reconnect re-runs init (SYNTHETIC; hardware NOT_TESTED)
+A11 ok — live PID decode (SYNTHETIC; hardware NOT_TESTED)
+acceptance-matrix.test.mjs passed — A1–A11 synthetic fixtures only; hardware cells remain NOT_TESTED
+fixd-capture: plaintext ELM fixture parsed
+fixd-capture: XOR ABS session fixture decoded (key 0x26)
+fixd-capture: nRF-style CSV parsed
+fixd-capture: XOR helper round-trip
+fixd-capture/tests/analyze-capture.test.mjs passed
+DUMMY DIAGNOSTICS launch page, 4783 baseline DTCs plus 7395 SAE generic additions, symptom repair database, repair jobs, diagnostic engine and native scanner verified.
+Packaged DTC database SHA-256 ed75aeb0a429ae920969bf65d324b2b006a252a4c15da42a1f2c75778070a923
+Active vehicle index 12097 car/truck entries; archived CDI pinoutDB 71 profiles preserved.
+EXIT:0

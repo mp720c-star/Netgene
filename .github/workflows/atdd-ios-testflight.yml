@@ -1,8 +1,10 @@
 name: atdd-ios-testflight
 
 on:
-  # Ad-hoc IPA push trigger removed after run 48495299921 was queued.
-  # Further pushes must not start another macOS archive or TestFlight upload.
+  # Push trigger removed after run 48589761435 was queued.
+  # That run is the third attempt to upload Apple build 67.
+  # Further pushes must not start another archive or TestFlight upload.
+  # Build 66 (run 48552776061) stays suspended and must not be uploaded.
   workflow_dispatch:
     inputs:
       upload:
@@ -98,7 +100,7 @@ jobs:
         run: bash atdd/ios/tests/verify-simulator.sh
 
       - name: Find existing registered-device profiles for ATDD
-        if: ${{ inputs.upload != true }}
+        if: ${{ inputs.upload != true && env.ATDD_UPLOAD != 'true' }}
         env:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -143,7 +145,11 @@ jobs:
           method = "app-store-connect"
           source = temp / "atdd.mobileprovision"
           candidates = []
-          for candidate in sorted((temp / "atdd-device-profiles").glob("*.mobileprovision")):
+          # An upload must keep the App Store profile. Device profiles are for install-only exports.
+          device_dir = temp / "atdd-device-profiles"
+          if os.environ.get("ATDD_UPLOAD") == "true":
+              device_dir = temp / "atdd-no-device-profiles"
+          for candidate in sorted(device_dir.glob("*.mobileprovision")):
               decoded = subprocess.check_output(["security", "cms", "-D", "-i", str(candidate)])
               other = plistlib.loads(decoded)
               if (other.get("ProvisionedDevices") and not other["Entitlements"].get("get-task-allow")
@@ -192,13 +198,16 @@ jobs:
           abort 'Bundle ID mismatch' unless settings['PRODUCT_BUNDLE_IDENTIFIER'] == ENV.fetch('BUNDLE_ID')
           version = ENV.fetch('MARKETING_VERSION')
           abort 'Marketing version missing' unless version.match?(/\A[0-9]+(\.[0-9]+){0,2}\z/)
+          build_number = ENV['ATDD_BUILD_NUMBER']
+          build_number = ENV.fetch('GITHUB_RUN_NUMBER') if build_number.nil? || build_number.empty?
+          abort 'Build number missing' unless build_number.match?(/\A[0-9]+\z/)
           settings.update(
             'DEVELOPMENT_TEAM' => ENV.fetch('IOS_TEAM_ID'),
             'CODE_SIGN_STYLE' => 'Manual',
             'CODE_SIGN_IDENTITY[sdk=iphoneos*]' => 'Apple Distribution',
             'PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]' => ENV.fetch('PROFILE_NAME'),
             'MARKETING_VERSION' => version,
-            'CURRENT_PROJECT_VERSION' => ENV.fetch('GITHUB_RUN_NUMBER')
+            'CURRENT_PROJECT_VERSION' => build_number
           )
           project.save
           RUBY
@@ -250,7 +259,8 @@ jobs:
           app="${apps[0]}"
           /usr/bin/codesign --verify --deep --strict "$app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = "$BUNDLE_ID"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"
+          expected_build="${ATDD_BUILD_NUMBER:-$GITHUB_RUN_NUMBER}"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$expected_build"
           test -f "$app/embedded.mobileprovision"
           node atdd/ios/scripts/verify-ios-content.mjs "$app/public"
           node -e 'const c=require(process.argv[1]); if(!c.packageClassList.includes("BluetoothLe"))process.exit(1)' "$app/capacitor.config.json"
@@ -269,6 +279,15 @@ jobs:
           devices = profile.get("ProvisionedDevices") or []
           task_allow = bool(profile.get("Entitlements", {}).get("get-task-allow"))
           sha = subprocess.check_output(["shasum", "-a", "256", ipa], text=True).split()[0]
+          build_number = os.environ.get("ATDD_BUILD_NUMBER") or os.environ["GITHUB_RUN_NUMBER"]
+          uploading = os.environ.get("ATDD_UPLOAD") == "true"
+          if uploading:
+              if os.environ.get("EXPORT_METHOD") != "app-store-connect":
+                  raise SystemExit("Refusing TestFlight upload: export method is not app-store-connect.")
+              if profile.get("UUID") != os.environ.get("EXPECTED_PROFILE_UUID"):
+                  raise SystemExit("Refusing TestFlight upload: profile is not the App Store profile.")
+              if devices:
+                  raise SystemExit("Refusing TestFlight upload: profile is limited to devices.")
           registry = temp / "atdd-registered-iphones.json"
           matched = []
           if registry.exists():
@@ -279,7 +298,8 @@ jobs:
           eligible = len(devices) == 1 and len(matched) == 1
           lines = [
               f"SOURCE_COMMIT={os.environ['GITHUB_SHA']}",
-              f"BUILD_NUMBER={os.environ['GITHUB_RUN_NUMBER']}",
+              f"ACTIONS_RUN_NUMBER={os.environ['GITHUB_RUN_NUMBER']}",
+              f"BUILD_NUMBER={build_number}",
               f"BUNDLE_ID={os.environ['BUNDLE_ID']}",
               f"EXPORT_METHOD={os.environ.get('EXPORT_METHOD', '')}",
               f"PROFILE_NAME={profile.get('Name', '')}",
@@ -292,7 +312,7 @@ jobs:
               f"IPA_SHA256={sha}",
               "CODESIGN=verified-deep-strict",
               "IPA_RETAINED=yes",
-              "TESTFLIGHT_UPLOAD=false",
+              "TESTFLIGHT_UPLOAD=" + ("armed" if uploading else "false"),
           ]
           if eligible:
               lines.insert(-4, f"INSTALL_DEVICE_NAME={matched[0].get('name', '')}")
@@ -303,7 +323,6 @@ jobs:
           PY
 
       - name: Save signing summary without the IPA
-        if: ${{ inputs.upload != true }}
         uses: actions/upload-artifact@v4
         with:
           name: atdd-build-summary-${{ github.run_number }}
@@ -312,7 +331,7 @@ jobs:
           retention-days: 14
 
       - name: Save the signed ad-hoc IPA for download
-        if: ${{ inputs.upload != true }}
+        if: ${{ inputs.upload != true && env.ATDD_UPLOAD != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: atdd-ios-${{ github.run_number }}-adhoc
@@ -344,7 +363,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the verified build to TestFlight
-        if: ${{ inputs.upload == true }}
+        if: ${{ inputs.upload == true || env.ATDD_UPLOAD == 'true' }}
         uses: apple-actions/upload-testflight-build@v2
         with:
           app-path: ${{ steps.export.outputs.path }}
@@ -353,7 +372,7 @@ jobs:
           api-private-key: ${{ secrets.ASC_PRIVATE_KEY }}
 
       - name: Record Apple processing status
-        if: ${{ inputs.upload == true }}
+        if: ${{ inputs.upload == true || env.ATDD_UPLOAD == 'true' }}
         env:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -364,7 +383,7 @@ jobs:
           node <<'NODE'
           const { asc, token } = require("./atdd/ios/scripts/app-store-connect.cjs");
           const bundleId = process.env.BUNDLE_ID;
-          const buildNumber = process.env.GITHUB_RUN_NUMBER;
+          const buildNumber = process.env.ATDD_BUILD_NUMBER || process.env.GITHUB_RUN_NUMBER;
           const marketingVersion = process.env.MARKETING_VERSION;
 
           function report(state, detail) {
@@ -381,7 +400,7 @@ jobs:
               report("APP_NOT_FOUND", `No App Store Connect app for ${bundleId}`);
               return;
             }
-            const deadline = Date.now() + 12 * 60 * 1000;
+            const deadline = Date.now() + 20 * 60 * 1000;
             let last = "NOT_YET_LISTED";
             let uploaded = "";
             while (Date.now() < deadline) {

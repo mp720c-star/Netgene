@@ -101,6 +101,66 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
   assert.equal(uiReady.clearEbcm, true);
 }
 
+{
+  const innova = ble.classify("INNOVA 3020RS", "");
+  assert.equal(innova.catalogId, "innova-3020rs");
+  assert.equal(innova.id, "investigate");
+  assert.equal(innova.supportTier, "restricted");
+  assert.equal(innova.driverId, "discover-only");
+  assert.equal(innova.verified, false);
+  assert.equal(innova.firmware, null);
+  assert.equal(innova.hardwareRevision, null);
+  assert.equal(innova.serviceUuids.length, 0);
+  assert.equal(innova.companionApp, "Repair Sol 2");
+  assert.equal(innova.pairsWithCompanionApp, "owner-reported");
+  assert.equal(innova.pairingMethod, "button to phone via Bluetooth");
+  assert.equal(innova.bluetoothType, "Bluetooth");
+  assert.equal(innova.verified, false);
+  const ui = ble.uiFeatures(innova, { writesAllowed: true, vehicleIdentified: true });
+  assert.equal(ui.readCodes, false);
+  assert.equal(ui.clearEcm, false);
+  assert.equal(ui.clearEbcm, false);
+  assert.equal(ui.elmAt, false);
+  const other = ble.classify("INNOVA", "");
+  assert.equal(other.id, "proprietary");
+  assert.equal(other.driverId, "refuse");
+  const unknown = ble.classify("Headphones", "");
+  assert.equal(unknown.id, "investigate");
+  assert.equal(unknown.driverId, "discover-only");
+  assert.equal(unknown.elmAt, undefined);
+  assert.equal(ble.uiFeatures(unknown, { writesAllowed: true, vehicleIdentified: true }).readCodes, false);
+  const fixdTier = ble.classify("FIXD", "");
+  assert.equal(fixdTier.supportTier, "experimental");
+  assert.equal(fixdTier.verified, false);
+  const ledger = ble.researchLedger();
+  assert.equal(ledger.verifiedCompatibility, 0);
+  assert.equal(ledger.modelRows, ble.CATALOG.length);
+  assert.ok(ledger.restricted >= 1);
+  assert.ok(ledger.rows.every((row) => row.verified === false));
+  assert.ok(ledger.rows.every((row) => row.firmware == null && row.hardwareRevision == null));
+  const memory = {
+    data: {},
+    getItem(key) { return Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null; },
+    setItem(key, value) { this.data[key] = value; },
+  };
+  ble.rememberScanner(memory, { id: "abc", name: "INNOVA 3020RS", catalogId: "innova-3020rs", supportTier: "restricted", driverId: "discover-only" });
+  const saved = ble.readRemembered(memory);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].id, "abc");
+  ble.rememberScanner(memory, { id: "abc", name: "INNOVA 3020RS", catalogId: "innova-3020rs", supportTier: "restricted", driverId: "discover-only" });
+  assert.equal(ble.readRemembered(memory).length, 1);
+}
+
+{
+  const iphone = fs.readFileSync(path.join(atdd, "ios/scanner/iphone-scanner.js"), "utf8");
+  const guard = iphone.indexOf('nameProfile.driverId === "discover-only"');
+  const ati = iphone.indexOf('sendOptional(scanner, "ATI"');
+  assert.ok(guard > 0 && ati > guard, "INNOVA and unknown scanners are classified before any AT command");
+  assert.match(iphone, /No diagnostic command was sent/);
+  assert.match(iphone, /INNOVA 3020RS experimental discovery/);
+  assert.match(fs.readFileSync(path.join(classic, "bluetooth.js"), "utf8"), /No diagnostic command was sent/);
+}
+
 // www mirrors must stay in sync for capability + VIN path.
 assert.equal(
   fs.readFileSync(path.join(classic, "ble-obd-adapters.js"), "utf8"),

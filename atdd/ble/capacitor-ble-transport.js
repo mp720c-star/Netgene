@@ -181,9 +181,11 @@ export function createCapacitorBleTransport() {
       if (!deviceId) throw new Error("Capacitor BLE chooser returned no deviceId");
       return [{ id: deviceId, name: deviceName, ...classifyAdapterName(deviceName) }];
     },
-    async connect(id) {
+    async connect(id, meta) {
       const ble = plugin();
+      const options = meta && typeof meta === "object" ? meta : {};
       deviceId = id || deviceId;
+      if (options.name) deviceName = options.name;
       if (!deviceId) throw new Error("No device selected — tap Connect Scanner first.");
       let recovering = false;
       const handle = await ble.addListener("disconnected|" + deviceId, async () => {
@@ -209,6 +211,11 @@ export function createCapacitorBleTransport() {
       const found = await discover(ble);
       lastServices = found.inspected || [];
       this._lastServices = lastServices;
+      if (options.discoverOnly) {
+        write = found.write || null;
+        notify = found.notify || null;
+        return { services: lastServices, write: !!write, notify: !!notify };
+      }
       if (!found.write || !found.notify) {
         const seen = lastServices.map((s) => s.uuid).join(", ") || "(none)";
         throw new Error(

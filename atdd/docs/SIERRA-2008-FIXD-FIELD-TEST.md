@@ -23,6 +23,7 @@ Gates on this build: channel `testflight-field`. Mode 04 and module clears are e
 4. Record the advertised Bluetooth name, ATI/ATDP, and the VIN the app shows.
 5. If NHTSA does not answer, engine and transmission stay empty. Do not type in a guess and treat it as a scan result. Manual identify is allowed when the VIN read is incomplete.
 6. A Bluetooth connection alone is not a successful module read.
+7. Clears and chassis resets read Mode 01 PID 0D (speed) and PID 0C (rpm) first. The write is sent only when both answers are 0. A missing answer, any speed above 0, or a running engine blocks the write. The log names that block. It is not a cleared fault.
 
 ## 2. Module scan, read only
 
@@ -48,6 +49,17 @@ Gates on this build: channel `testflight-field`. Mode 04 and module clears are e
 2. Confirm the clear. If you cancel, the report must not say CLEARED for a module that was not re-read. Modules that were not attempted stay NOT_ATTEMPTED.
 3. After each clear, re-read that module. Keep the export.
 
+## 4a. Stop during Clear DIC / dash + ABS
+
+Parked, engine off, FIXD connected, BCM and EBCM already confirmed. This section is a physical check. Simulated tests do not satisfy it.
+
+1. Before any clear byte: tap Clear DIC / dash + ABS, then Stop before the first clear command. The log must say nothing from that stage needs recall, and ABS / EBCM clear must not start.
+2. During communication: Stop while a command is on the adapter. If the log names a command as already transmitted, that command cannot be recalled. No later clear command, including the ABS stage, may be sent.
+3. Between BCM and ABS: Stop after the BCM stage and before ABS. The log must say ABS / EBCM clear was not started. Do not accept a success or lamp-reset prompt.
+4. After a timeout: if the BCM stage times out and you press Stop, ABS clear must not start.
+5. Pull the FIXD dongle or toggle Bluetooth off mid-clear. The log must latch Stop. A command already sent stays sent. No further clear command is sent.
+6. After Stop, tap Clear DIC / dash + ABS again. That fresh tap is the only way the next clear is allowed to start.
+
 ## 5. Relearn functions that this build supports
 
 | Control | On this build | What to do on the Sierra |
@@ -64,3 +76,16 @@ Gates on this build: channel `testflight-field`. Mode 04 and module clears are e
 - Do not treat a simulated or empty reply as a live code.
 - Do not declare FIXD fully ABS-capable from a connect screen.
 - Stop and export the report if the scan hangs or the adapter returns `NO DATA`.
+
+## Innova 3020RS
+
+Michael Paine reported the Innova connected at about 10:24 AM America/Chicago on December 10, 2026, named its phone app Repair Sol 2, and reported that it pairs with a button to the phone via Bluetooth. This computer has no Bluetooth radio and received no GATT log. That pairing is not a Dummy Diagnostics session and is not a verified read or clear. Dummy Diagnostics does not send Repair Sol 2 commands.
+
+Apple build 67 is on TestFlight and still sends `ATI` and `ATDP` before it classifies Innova as a tool this app cannot drive. Do not treat that session as a scan.
+
+The next app build, after it is on the phone, should:
+
+1. Connect the 3020RS and leave the engine off.
+2. Confirm the log says `No diagnostic command was sent` and `INNOVA 3020RS experimental discovery`.
+3. Copy the `GATT services:` line into the report. Service UUIDs stay blank in the catalog until that line exists.
+4. Leave every diagnostic button hidden. A connect line is not a successful read or clear.
