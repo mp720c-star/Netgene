@@ -1,11 +1,12 @@
 /**
- * Capacitor BLE transport for native iPhone/Android DUMMY DIAGNOSTICS FIXD.
+ * Capacitor BLE transport for native iPhone/Android DUMMY DIAGNOSTICS.
  * Uses @capacitor-community/bluetooth-le when running inside the Capacitor shell.
- * FIXD application protocol remains UNVERIFIED.
+ * Targets all compatible BLE OBD / ELM327-class adapters (not FIXD-only).
+ * Brand protocol claims remain UNVERIFIED until field evidence exists.
  */
 
 import { CANDIDATE_GATT_PROFILES } from "./fixd-protocol-probe.js";
-import { pickCharacteristics } from "./web-bluetooth-transport.js";
+import { classifyAdapterName, pickCharacteristics } from "./web-bluetooth-transport.js";
 import { assertAllowedObdCommand } from "./obd-command-guard.js";
 
 function getCapacitor() {
@@ -192,7 +193,7 @@ export function buildRequestDeviceOptions() {
 }
 
 /**
- * Live FIXD/OBD transport via Capacitor Bluetooth LE (iOS/Android).
+ * Live multi-brand BLE OBD transport via Capacitor Bluetooth LE (iOS/Android).
  */
 export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requireKnownProfile = false } = {}) {
   let deviceId = null;
@@ -291,19 +292,40 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
       deviceId = device.deviceId || device.device?.deviceId || device.id;
       deviceName = device.name || device.device?.name || "BLE adapter";
       if (!deviceId) throw new Error("Capacitor BLE chooser returned no deviceId");
-      return [{ id: deviceId, name: deviceName, isFixdName: /fixd/i.test(deviceName) }];
+      return [{ id: deviceId, name: deviceName, ...classifyAdapterName(deviceName) }];
     },
     async connect(id) {
       const ble = plugin();
       deviceId = id || deviceId;
       if (!deviceId) throw new Error("No device selected — tap Connect Scanner first.");
-      const handle = await ble.addListener("disconnected|" + deviceId, () => {
+      let recovering = false;
+      const handle = await ble.addListener("disconnected|" + deviceId, async () => {
         connected = false;
-        finish(new Error("Scanner disconnected before the vehicle reply was complete."));
-        onDisconnect?.();
+        if (recovering) return;
+        recovering = true;
+        try {
+          // Connection-state recovery: one automatic reconnect attempt.
+          await ble.connect({ deviceId, timeout: 15000 });
+          connected = true;
+          recovering = false;
+          return;
+        } catch (_) {
+          recovering = false;
+          finish(new Error("Scanner disconnected before the vehicle reply was complete."));
+          onDisconnect?.();
+        }
       });
       notifyHandles.push(handle);
-      await ble.connect({ deviceId, timeout: 20000 });
+      // Prefer CoreBluetooth auto-reconnect when the plugin forwards the option (iOS 17+).
+      try {
+        await ble.connect({
+          deviceId,
+          timeout: 20000,
+          options: { enableAutoReconnect: true }
+        });
+      } catch (_) {
+        await ble.connect({ deviceId, timeout: 20000 });
+      }
       connected = true;
       const found = await discover(ble);
       lastServices = found.inspected || [];

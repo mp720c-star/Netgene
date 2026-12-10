@@ -1,6 +1,8 @@
 name: atdd-ios-testflight
 
 on:
+  # Push one-shot removed after dim-light scan hang fix upload run 47637196202 started.
+  # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
   workflow_dispatch:
     inputs:
       upload:
