@@ -373,3 +373,25 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Innova connection | Owner report only. No service UUIDs recorded |
 | Build 67 upload | Actions run 70 https://github.com/mp720c-star/Netgene/actions/runs/48589761435 reached the TestFlight upload step. Apple processing was not confirmed at this entry |
 | Not in that IPA | The no-command Innova logger |
+
+---
+
+## Entry — 2026-12-10 ~10:26 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine named the Innova phone app Repair Sol 2. Record that name. Do not treat the app name as a protocol or a verified session.
+
+### Progress
+
+- [x] Companion app recorded as owner-reported: Repair Sol 2
+- [x] Dummy Diagnostics is not that app and still sends no diagnostic command to the 3020RS
+- [ ] No GATT service list has been captured
+- [ ] Build 67 TestFlight upload was still in progress at this entry. That IPA does not include this name
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Companion app | Repair Sol 2, owner report only |
+| Protocol document | none |
+| Service UUIDs | blank |

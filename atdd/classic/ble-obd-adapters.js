@@ -186,8 +186,9 @@
       hardwareRevision: null,
       firmware: null,
       serviceUuids: [],
+      companionApp: "Repair Sol 2",
       documentation:
-        "Innova sells the 3020RS as a Bluetooth code reader for the RepairSolutions2 app. This catalog has no Innova protocol or service-UUID document.",
+        "Owner report, 2026-12-10: the Innova companion app on the phone is named Repair Sol 2. This catalog has no protocol or service-UUID document for that app. Dummy Diagnostics is not Repair Sol 2.",
       limitations:
         "Experimental GATT discovery and logging only. No ELM, clear, or relearn command is sent. Not a verified diagnostic session.",
     },
@@ -371,6 +372,7 @@
       serviceUuids: Object.freeze(entry && entry.serviceUuids ? entry.serviceUuids.slice() : []),
       documentation: (entry && entry.documentation) || null,
       limitations: (entry && entry.limitations) || null,
+      companionApp: (entry && entry.companionApp) || null,
       products: entry && entry.products ? Object.freeze(entry.products.slice()) : Object.freeze(["Generic BLE OBD"]),
       protocolNotes: PROTOCOL_NOTES[classId] || PROTOCOL_NOTES.generic,
     });
@@ -488,6 +490,7 @@
         serviceUuids: Object.freeze(entry.serviceUuids ? entry.serviceUuids.slice() : []),
         documentation: entry.documentation || null,
         limitations: entry.limitations || notes.fieldProof,
+        companionApp: entry.companionApp || null,
       });
     });
   }
@@ -548,6 +551,7 @@
         verified: false,
         documentation: entry.documentation || null,
         limitations: entry.limitations || notes.fieldProof,
+        companionApp: entry.companionApp || null,
       });
     });
     return Object.freeze({

@@ -957,7 +957,7 @@
       log("No diagnostic command was sent. GATT services: " + seen);
       if (preview.catalogId === "innova-3020rs") {
         log(
-          "INNOVA 3020RS experimental discovery. This log is not a verified scan and not a successful diagnostic."
+          "INNOVA 3020RS experimental discovery. Companion app reported by the owner: Repair Sol 2. This app is not Repair Sol 2. This log is not a verified scan and not a successful diagnostic."
         );
       }
       adapterIdentity = "";

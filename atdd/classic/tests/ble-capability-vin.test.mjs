@@ -111,6 +111,7 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
   assert.equal(innova.firmware, null);
   assert.equal(innova.hardwareRevision, null);
   assert.equal(innova.serviceUuids.length, 0);
+  assert.equal(innova.companionApp, "Repair Sol 2");
   const ui = ble.uiFeatures(innova, { writesAllowed: true, vehicleIdentified: true });
   assert.equal(ui.readCodes, false);
   assert.equal(ui.clearEcm, false);

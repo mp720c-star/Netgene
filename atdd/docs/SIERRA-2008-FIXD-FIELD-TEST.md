@@ -79,7 +79,7 @@ Parked, engine off, FIXD connected, BCM and EBCM already confirmed. This section
 
 ## Innova 3020RS
 
-Michael Paine reported the Innova connected at about 10:24 AM America/Chicago on December 10, 2026. This computer has no Bluetooth radio and received no GATT log, so that report is not a verified diagnostic session.
+Michael Paine reported the Innova connected at about 10:24 AM America/Chicago on December 10, 2026, and named its phone app Repair Sol 2. This computer has no Bluetooth radio and received no GATT log, so that report is not a verified diagnostic session. Dummy Diagnostics is not Repair Sol 2 and does not send that app’s commands.
 
 The build uploading as Apple build 67 still sends `ATI` and `ATDP` before it classifies Innova as a tool this app cannot drive. Do not treat that session as a scan.
 
