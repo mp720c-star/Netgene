@@ -3153,22 +3153,24 @@ function wireScannerUi() {
   if (!panel) return;
   const lead = panel.querySelector(".lead");
   const heading = panel.querySelector("h2");
-  const help = panel.querySelector("p.small.mt-8");
+  const help = el("btHelp");
   // Keep launch text simple — do not call scanApi() during cold start.
-  setText(
-    lead,
-    "DUMMY DIAGNOSTICS. Connect opens a Bluetooth Low Energy link. ELM327-class adapters, including FIXD, can run diagnostics after the adapter answers. Innova 3020RS uses Repair Sol 2, which this app does not speak. A Bluetooth link is not a successful scan."
-  );
-  setText(heading, "Bluetooth · DUMMY DIAGNOSTICS");
   const writes = vehicleWritesAllowed();
   setText(
+    lead,
+    "(Mode 01/03 only). FIXD compatibility is " +
+      FIXD_COMPATIBILITY +
+      ". Connect opens a Bluetooth link. ELM327-class adapters, including FIXD, can run diagnostics after the adapter answers. Innova 3020RS uses Repair Sol 2, which this app does not speak."
+  );
+  setText(heading, "Scanner");
+  setText(
     help,
-    "Press the scanner pair button, then pick it in the iPhone list. Diagnostic buttons appear only for an ELM327 channel on an identified vehicle. " +
+    "A successful Mode 03 read lists decoded codes below this card. Press the scanner pair button, then pick it in the iPhone list. Diagnostic buttons appear only for an ELM327 channel on an identified vehicle. " +
       (writes
         ? "Clears and resets stay off until that vehicle and scanner support them. No simulated data."
         : "Vehicle-changing writes are DISABLED on this App Store candidate until field-verified.")
   );
-  setText(connect, "Connect");
+  setText(connect, "Connect OBD-II Scanner");
   if (probeAbsBtn) setText(probeAbsBtn, "Probe ABS / EBCM");
   if (tpmsRelearnBtn) setText(tpmsRelearnBtn, "TPMS — Tire Pressure Sensor Relearn");
   if (diagReportBtn) setText(diagReportBtn, "Copy diagnostic report");
@@ -3198,7 +3200,7 @@ function wireScannerUi() {
   setText(
     el("btSupport"),
     available
-      ? "iPhone Bluetooth ready. Identify vehicle first after Connect. FIXD claim " + FIXD_COMPATIBILITY + "."
+      ? "iPhone Bluetooth is available. Identify the vehicle after Connect. FIXD compatibility is " + FIXD_COMPATIBILITY + "."
       : "The native Bluetooth connection is unavailable in this copy."
   );
   buttons();

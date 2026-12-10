@@ -43,7 +43,11 @@ assert.match(html, /id="howtoHubArticles"/);
 assert.match(html, /class="hub-topic-grid"/);
 assert.match(html, /id="btnGuidesTop"/);
 assert.match(html, /data-open-hub="scanners"/);
-assert.match(html, /class="flow-steps"/);
+assert.match(html, /Listen, look, or enter a code, then diagnose\./);
+assert.match(html, /id="btnConnectScanner"/);
+assert.match(html, />Connect Scanner<\/button>/);
+assert.match(html, />Connect OBD-II Scanner<\/button>/);
+assert.match(html, />Start Audio Recording<\/button>/);
 assert.match(html, /id="codeStep"/);
 assert.match(html, /id="evidenceDetails"/);
 assert.match(html, /src="\.\/data\/howto-hub\.js"/);
@@ -98,8 +102,16 @@ assert.ok(
 assert.match(html, /id="stabilitrakPanel"/);
 assert.match(html, /id="bluetoothCard"/);
 assert.ok(
-  html.indexOf('id="bluetoothCard"') < html.indexOf('id="lookupCard"'),
-  "scanner Connect/Read controls must sit above the Code card, not in a separate top action"
+  html.indexOf('id="btnConnectScanner"') < html.indexOf('id="lookupCard"'),
+  "Connect Scanner sits above the Scan card"
+);
+assert.ok(
+  html.indexOf('id="lookupCard"') < html.indexOf('id="bluetoothCard"'),
+  "Listen/Look/Code card sits above the scanner log"
+);
+assert.ok(
+  html.indexOf('id="bluetoothCard"') < html.indexOf('id="scanReadoutCard"'),
+  "scan readout stays below the scanner card"
 );
 assert.match(html, /id="btnNewScanTop"/);
 assert.match(html, /id="btnClearCodes"/);
