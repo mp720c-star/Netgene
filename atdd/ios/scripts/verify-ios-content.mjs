@@ -123,7 +123,7 @@ assert.doesNotMatch(scannerText, /\bATMA\b|\bATPP\b|send\(["']04["']\)/);
 assert.match(scannerText, /ATS1/);
 assert.match(scannerText, /ATTP2|ATSP2|J1850/);
 assert.match(scannerText, /FIXD_COMPATIBILITY/);
-assert.match(scannerText, /OBDLink \/ Vgate \/ FIXD \/ ELM327/);
+assert.match(scannerText, /ELM327|OBDLink|Vgate|FIXD/);
 assert.match(scannerText, /DUMMY DIAGNOSTICS/);
 assert.doesNotMatch(scannerText, /ATDD's|ATDD Connect/);
 assert.match(scannerText, /from\s+"\.\/stored-codes\.js"/);
@@ -133,9 +133,10 @@ assert.match(scannerText, /readModeFamily\(scanner,\s*"0A"/);
 assert.match(scannerText, /storedCodes\(/);
 assert.match(scannerText, /probeAbsShort/);
 assert.match(scannerText, /SIERRA_ABS_PROBE_NODES|MODULE_READS_SAFE|ebcmReadsFor/);
-assert.match(scannerText, /PRIMARY_VEHICLE|Sierra/);
+assert.match(scannerText, /UNKNOWN_VEHICLE|identifyVehicleLive|Mode 09/);
 assert.match(scannerText, /prepareAdapter\(scanner\)/);
 assert.match(scannerText, /wireScannerUi/);
+assert.match(scannerText, /currentUiFeatures|uiFeaturesForScanner/);
 assert.doesNotMatch(scannerText, /probeRemainingModules/);
 assert.match(
   scannerText,
@@ -173,6 +174,8 @@ assert.match(
 const vehicleScan = fs.readFileSync(path.join(root, "obdVehicleScan.js"), "utf8");
 assert.match(vehicleScan, /GM_CANDIDATE_NODES/);
 assert.match(vehicleScan, /PRIMARY_VEHICLE/);
+assert.match(vehicleScan, /UNKNOWN_VEHICLE/);
+assert.match(vehicleScan, /identifyVehicleFromVin/);
 assert.match(vehicleScan, /SIERRA_ABS_PROBE_NODES/);
 assert.match(vehicleScan, /MODULE_READS_SAFE/);
 assert.match(vehicleScan, /request:\s*"241"/);

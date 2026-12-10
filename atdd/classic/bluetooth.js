@@ -21,36 +21,51 @@
   const WRITE_HINTS = ["fff2", "ffe1", "ffe9", "2af1", "6e400002", "fff2"];
   const NOTIFY_HINTS = ["fff1", "ffe1", "ffe4", "2af0", "6e400003", "fff1"];
   const ELM_PROBE = ["ATZ", "ATI", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0", "ATDP", "0100"];
-  const NAME_FILTERS = [
-    { namePrefix: "FIXD" },
-    { namePrefix: "fixd" },
-    { namePrefix: "OBD" },
-    { namePrefix: "ELM" },
-    { namePrefix: "VEEPEAK" },
-    { namePrefix: "Veepeak" },
-    { namePrefix: "Vgate" },
-    { namePrefix: "VGATE" },
-    { namePrefix: "OBDLink" },
-    { namePrefix: "OBDLINK" },
-    { namePrefix: "OBDII" },
-    { namePrefix: "OBD2" },
-    { namePrefix: "Kiwi" },
-    { namePrefix: "BAFX" },
-    { namePrefix: "Carista" },
-    { namePrefix: "LELink" },
-    { namePrefix: "iCar" },
-    { namePrefix: "ICAR" },
-    { namePrefix: "vLinker" },
-    { namePrefix: "VLinker" },
-    { namePrefix: "Scan" },
-    { namePrefix: "Android-Vlink" },
-    { namePrefix: "IOS-Vlink" },
-    { namePrefix: "V-Link" },
-    { namePrefix: "CN100" },
-    { namePrefix: "DUN" },
-    { namePrefix: "Konnwei" },
-    { namePrefix: "KONNWEI" },
-  ];
+  const NAME_FILTERS =
+    (global.ATDDBleAdapters && typeof global.ATDDBleAdapters.nameFilters === "function"
+      ? global.ATDDBleAdapters.nameFilters()
+      : null) || [
+      { namePrefix: "FIXD" },
+      { namePrefix: "fixd" },
+      { namePrefix: "OBD" },
+      { namePrefix: "ELM" },
+      { namePrefix: "VEEPEAK" },
+      { namePrefix: "Veepeak" },
+      { namePrefix: "Vgate" },
+      { namePrefix: "VGATE" },
+      { namePrefix: "OBDLink" },
+      { namePrefix: "OBDLINK" },
+      { namePrefix: "OBDII" },
+      { namePrefix: "OBD2" },
+      { namePrefix: "Kiwi" },
+      { namePrefix: "BAFX" },
+      { namePrefix: "Carista" },
+      { namePrefix: "LELink" },
+      { namePrefix: "iCar" },
+      { namePrefix: "ICAR" },
+      { namePrefix: "vLinker" },
+      { namePrefix: "VLinker" },
+      { namePrefix: "Scan" },
+      { namePrefix: "Android-Vlink" },
+      { namePrefix: "IOS-Vlink" },
+      { namePrefix: "V-Link" },
+      { namePrefix: "CN100" },
+      { namePrefix: "DUN" },
+      { namePrefix: "Konnwei" },
+      { namePrefix: "KONNWEI" },
+      { namePrefix: "ANCEL" },
+      { namePrefix: "Autophix" },
+      { namePrefix: "NEXAS" },
+      { namePrefix: "MOTOPOWER" },
+      { namePrefix: "Panlong" },
+      { namePrefix: "BlueDriver" },
+      { namePrefix: "Thinkdiag" },
+      { namePrefix: "Autel" },
+      { namePrefix: "LAUNCH" },
+      { namePrefix: "Foxwell" },
+      { namePrefix: "Innova" },
+      { namePrefix: "Biafao" },
+    ];
 
   let device = null;
   let server = null;
@@ -62,6 +77,7 @@
   let answeredNodes = [];
   let adapterProfile = null;
   let adapterIdentity = "";
+  let sessionVehicle = null;
   /** Roles confirmed this session by GMLAN discovery (RESPONDED_ON_EXPECTED_ID). */
   let gmlanConfirmedRoles = Object.create(null);
   let commandChain = Promise.resolve();
@@ -148,49 +164,105 @@
     }
   }
 
+  function currentUiFeatures() {
+    const scan = global.ATDDVehicleScan;
+    const profile = adapterProfile || { id: "generic" };
+    const gates = releaseGates();
+    const caseOk =
+      gates.allow_case_relearn === true && gates.allow_unverified_vehicle_writes === true;
+    const identified =
+      scan && typeof scan.vehicleIsIdentified === "function"
+        ? scan.vehicleIsIdentified(sessionVehicle)
+        : !!(sessionVehicle && sessionVehicle.vin);
+    if (scan && typeof scan.uiFeaturesForScanner === "function") {
+      return scan.uiFeaturesForScanner(profile, {
+        writesAllowed: vehicleWritesAllowed(),
+        caseRelearnAllowed: caseOk,
+        vehicleIdentified: identified,
+        vehicle: sessionVehicle,
+      });
+    }
+    return {
+      readCodes: true,
+      probeAbs: identified,
+      clearEcm: vehicleWritesAllowed(),
+      clearBcm: false,
+      clearEbcm: identified && vehicleWritesAllowed(),
+      clearDicDash: false,
+      resetAbs: identified && vehicleWritesAllowed(),
+      resetTraction: identified && vehicleWritesAllowed(),
+      resetStabilitrak: identified && vehicleWritesAllowed(),
+      tpmsGuide: true,
+      caseRelearn: false,
+      elmAt: true,
+      adapterReach: true,
+      stabilitrakPanel: true,
+    };
+  }
+
+  function applyFeatureVisibility() {
+    const feat = currentUiFeatures();
+    const connected = !!writeChar;
+    function show(id, visible, enabledWhenVisible) {
+      const node = byId(id);
+      if (!node) return;
+      node.hidden = !visible;
+      if (!visible) node.disabled = true;
+      else node.disabled = busy || !enabledWhenVisible;
+    }
+    show("btnBtReadCodes", feat.readCodes, connected);
+    show("btnBtProbeAbs", feat.probeAbs, connected);
+    show("btnBtClearEcm", feat.clearEcm, connected);
+    show("btnBtClearBcm", feat.clearBcm, connected);
+    show("btnBtClearVehicle", feat.clearEbcm, connected);
+    show("btnBtClearDicDash", feat.clearDicDash, connected);
+    show("btnBtResetAbs", feat.resetAbs, connected);
+    show("btnBtResetTraction", feat.resetTraction, connected);
+    show("btnBtResetStabilitrak", feat.resetStabilitrak, connected);
+    show("btnBtCamCrankRelearn", feat.caseRelearn, connected);
+    show("btnBtTpmsRelearn", feat.tpmsGuide, true);
+    show("btnBtAdapterReach", feat.adapterReach, true);
+    show("btnBtStabilitrak", feat.stabilitrakPanel, true);
+    const vehicleLine = byId("btVehicleIdentity");
+    if (vehicleLine) {
+      const bits = ["Vehicle: " + primaryVehicleLabel()];
+      if (sessionVehicle && sessionVehicle.vin) bits.push("VIN " + sessionVehicle.vin);
+      if (sessionVehicle && sessionVehicle.year) bits.push("year " + sessionVehicle.year);
+      if (sessionVehicle && sessionVehicle.make) bits.push("make " + sessionVehicle.make);
+      if (sessionVehicle && sessionVehicle.model) bits.push("model " + sessionVehicle.model);
+      if (sessionVehicle && sessionVehicle.category) bits.push(sessionVehicle.category);
+      if (sessionVehicle && sessionVehicle.source) bits.push("source=" + sessionVehicle.source);
+      vehicleLine.textContent = bits.join(" · ");
+    }
+    const scannerLine = byId("btScannerCapability");
+    if (scannerLine && adapterProfile) {
+      const caps =
+        global.ATDDVehicleScan && typeof global.ATDDVehicleScan.scannerCapabilityMatrix === "function"
+          ? global.ATDDVehicleScan.scannerCapabilityMatrix(adapterProfile)
+          : null;
+      scannerLine.textContent =
+        "Scanner: " +
+        (adapterProfile.label || adapterProfile.id) +
+        (caps && caps.ebcmClaim ? " · " + caps.ebcmClaim : "");
+    }
+  }
+
   function setBusy(next) {
     busy = next;
     if (!next) opCancelRequested = false;
     const connect = byId("btnBtConnect");
     const scanAll = byId("btnBtScanAll");
-    const read = byId("btnBtReadCodes");
-    const probeAbs = byId("btnBtProbeAbs");
-    const clear = byId("btnBtClearVehicle");
-    const clearEcm = byId("btnBtClearEcm");
-    const clearBcm = byId("btnBtClearBcm");
-    const clearDic = byId("btnBtClearDicDash");
-    const resetAbs = byId("btnBtResetAbs");
-    const resetTraction = byId("btnBtResetTraction");
-    const resetStabilitrak = byId("btnBtResetStabilitrak");
-    const relearn = byId("btnBtCamCrankRelearn");
     const cancelScan = byId("btnBtCancelScan");
     const disc = byId("btnBtDisconnect");
     const webOk = webBluetoothAvailable();
-    const gates = (global.ATDD_RELEASE_GATES) || {};
-    const caseOk =
-      !!writeChar &&
-      gates.allow_case_relearn === true &&
-      gates.allow_unverified_vehicle_writes === true;
     if (connect) connect.disabled = busy || !webOk;
     if (scanAll) scanAll.disabled = busy || !webOk;
-    if (read) read.disabled = busy || !writeChar;
-    if (probeAbs) probeAbs.disabled = busy || !writeChar;
-    if (clear) clear.disabled = busy || !writeChar;
-    if (clearEcm) clearEcm.disabled = busy || !writeChar;
-    if (clearBcm) clearBcm.disabled = busy || !writeChar;
-    if (clearDic) clearDic.disabled = busy || !writeChar;
-    if (resetAbs) resetAbs.disabled = busy || !writeChar;
-    if (resetTraction) resetTraction.disabled = busy || !writeChar;
-    if (resetStabilitrak) resetStabilitrak.disabled = busy || !writeChar;
-    if (relearn) {
-      relearn.disabled = busy || !caseOk;
-      relearn.hidden = !caseOk;
-    }
     if (cancelScan) {
       cancelScan.disabled = !busy;
       cancelScan.hidden = !busy;
     }
     if (disc) disc.disabled = busy || !device;
+    applyFeatureVisibility();
   }
 
   function webBluetoothAvailable() {
@@ -209,9 +281,217 @@
   }
 
   function primaryVehicleLabel() {
+    if (sessionVehicle && sessionVehicle.label) return sessionVehicle.label;
     const scan = global.ATDDVehicleScan;
-    return (scan && scan.PRIMARY_VEHICLE && scan.PRIMARY_VEHICLE.label) ||
-      "2008 GMC Sierra 1500 SLT flex-fuel (GMT900)";
+    if (scan && scan.UNKNOWN_VEHICLE && scan.UNKNOWN_VEHICLE.label) return scan.UNKNOWN_VEHICLE.label;
+    if (scan && scan.PRIMARY_VEHICLE && scan.PRIMARY_VEHICLE.label) return scan.PRIMARY_VEHICLE.label;
+    return "Unknown vehicle — connect and identify first";
+  }
+
+  function setSessionVehicle(vehicle) {
+    const scan = global.ATDDVehicleScan;
+    sessionVehicle = vehicle || (scan && scan.UNKNOWN_VEHICLE) || {
+      label: "Unknown vehicle — connect and identify first",
+      source: "unidentified",
+      confidence: "none",
+    };
+    const session = diagSession();
+    if (session && typeof session.setVehicle === "function") {
+      session.setVehicle({
+        label: sessionVehicle.label,
+        year: sessionVehicle.year,
+        make: sessionVehicle.make,
+        model: sessionVehicle.model,
+        vin: sessionVehicle.vin || "",
+        notes: sessionVehicle.source || "",
+        engine: sessionVehicle.engine || "",
+        transmission: sessionVehicle.transmission || "",
+      });
+    }
+    applyFeatureVisibility();
+    refreshCompatibilityReport();
+    return sessionVehicle;
+  }
+
+  function vinFromElmReply(reply) {
+    const scan = global.ATDDVehicleScan;
+    if (!scan || typeof scan.asVin !== "function") return null;
+    const compact = String(reply || "").toUpperCase().replace(/[^A-HJ-NPR-Z0-9]/g, "");
+    for (let i = 0; i + 17 <= compact.length; i++) {
+      const ok = scan.asVin(compact.slice(i, i + 17));
+      if (ok) return ok;
+    }
+    return null;
+  }
+
+  async function identifyVehicleLive() {
+    const scan = global.ATDDVehicleScan;
+    log("Identifying vehicle first (Mode 09 VIN)…");
+    await sendOptional("ATSP0", 800);
+    await sendOptional("ATSH7DF", 400);
+    const reply = await sendOptional("0902", 12000);
+    log("> 0902\n" + (reply || "(no reply)"));
+    const vin = vinFromElmReply(reply);
+    const catalog = global.VehicleCatalog;
+    let identified =
+      scan && typeof scan.identifyVehicleFromVin === "function"
+        ? scan.identifyVehicleFromVin(vin, catalog)
+        : null;
+    if (identified && scan.vehicleIsIdentified && scan.vehicleIsIdentified(identified)) {
+      const nhtsaApi = global.ATDDNhtsaVin;
+      if (nhtsaApi && typeof nhtsaApi.decodeVin === "function" && identified.vin) {
+        log("Looking up VIN on NHTSA vPIC (authoritative DecodeVinValues)…");
+        try {
+          const nhtsa = await nhtsaApi.decodeVin(identified.vin);
+          if (nhtsa && nhtsa.ok) {
+            identified = nhtsaApi.mergeIntoVehicle(identified, nhtsa);
+            log(
+              "NHTSA: " +
+                [nhtsa.year, nhtsa.make, nhtsa.model, nhtsa.engine, nhtsa.transmission]
+                  .filter(Boolean)
+                  .join(" · ")
+            );
+          } else {
+            log(
+              "NHTSA decode incomplete (" +
+                ((nhtsa && nhtsa.reason) || (nhtsa && nhtsa.errorText) || "no data") +
+                "). Keeping local VIN/catalog fields only — not inventing specs."
+            );
+          }
+        } catch (err) {
+          log("NHTSA lookup failed: " + (err && err.message ? err.message : err));
+        }
+      }
+      setSessionVehicle(identified);
+      const specs = global.ATDDVehicleSpecs;
+      if (specs && typeof specs.specsForVehicle === "function") {
+        const pack = specs.specsForVehicle(identified);
+        log(
+          "Vehicle identified: " +
+            identified.label +
+            ". Specs known: " +
+            Object.keys(pack.known).join(", ") +
+            ". Missing stay " +
+            specs.NOT_IN_BUNDLE +
+            " (never fabricated)."
+        );
+      } else {
+        log("Vehicle identified: " + identified.label);
+      }
+      return identified;
+    }
+    setSessionVehicle((scan && scan.UNKNOWN_VEHICLE) || null);
+    log(
+      "Vehicle not identified from VIN. Chassis clear/reset stay hidden until VIN answers or you Identify manually (Vehicle tab / optional fields). Reply: " +
+        (reply || "(empty)")
+    );
+    return sessionVehicle;
+  }
+
+  function applyManualVehicleFromFields() {
+    const yearEl = byId("year");
+    const makeEl = byId("make");
+    const modelEl = byId("model");
+    const engineEl = byId("engine");
+    const transEl = byId("trans");
+    const fuelEl = byId("fuel");
+    const year = yearEl && yearEl.value ? Number(yearEl.value) : null;
+    const make = makeEl && makeEl.value ? String(makeEl.value).trim() : "";
+    const model = modelEl && modelEl.value ? String(modelEl.value).trim() : "";
+    if (!make && !model && !(year && Number.isFinite(year))) {
+      log("Manual identify needs year, make, or model. Open Vehicle tab or optional fields.");
+      return null;
+    }
+    const catalog = global.VehicleCatalog;
+    let entry = null;
+    if (catalog && typeof catalog.matchYmm === "function") {
+      entry = catalog.matchYmm(year, make || null, model || null);
+    }
+    if (entry && typeof applyCatalogVehicle === "function") {
+      const applied = applyCatalogVehicle(entry);
+      if (engineEl && engineEl.value) {
+        applied.engine = String(engineEl.value).trim();
+        applied.label = applied.label + " · " + applied.engine;
+        setSessionVehicle(applied);
+      }
+      if (transEl && transEl.value) {
+        applied.transmission = String(transEl.value).trim();
+        setSessionVehicle(applied);
+      }
+      if (fuelEl && fuelEl.value) {
+        applied.fuel = String(fuelEl.value).trim();
+        setSessionVehicle(applied);
+      }
+      log("Manual vehicle applied from catalog: " + primaryVehicleLabel());
+      return sessionVehicle;
+    }
+    const manual = {
+      year: Number.isFinite(year) ? year : null,
+      make: make || null,
+      model: model || null,
+      engine: (engineEl && engineEl.value && String(engineEl.value).trim()) || null,
+      transmission: (transEl && transEl.value && String(transEl.value).trim()) || null,
+      fuel: (fuelEl && fuelEl.value && String(fuelEl.value).trim()) || null,
+      vin: (sessionVehicle && sessionVehicle.vin) || null,
+      catalogId: null,
+      label: [year, make, model].filter(Boolean).join(" ") || "Manual vehicle",
+      source: "manual",
+      confidence: make && model && year ? "ymm-manual" : "manual",
+      addressingPolicy: "identify-before-module-writes",
+      category: "Car/Truck",
+    };
+    setSessionVehicle(manual);
+    log("Manual vehicle applied (not in index match): " + primaryVehicleLabel());
+    return sessionVehicle;
+  }
+
+  function refreshCompatibilityReport() {
+    const panel = byId("scannerCompatPanel");
+    const body = byId("scannerCompatBody");
+    if (!body) return;
+    const caps = global.ATDDVehicleCapabilities;
+    if (!caps || typeof caps.compatibilityReport !== "function") {
+      body.textContent = "Compatibility helper not loaded.";
+      return;
+    }
+    const report = caps.compatibilityReport(adapterProfile || { id: "generic", label: "not connected" }, sessionVehicle, {
+      writesAllowed: vehicleWritesAllowed(),
+      caseRelearnAllowed: releaseGates().allow_case_relearn === true,
+    });
+    const lines = [
+      report.rule,
+      "Vehicle: " + report.vehicleLabel + " (identified=" + report.vehicleIdentified + ", family=" + report.makeFamily + ")",
+      "Scanner: " + report.scannerLabel + (report.ebcmClaim ? " · " + report.ebcmClaim : ""),
+      "Hidden controls: " + (report.hiddenControls.length ? report.hiddenControls.join(", ") : "(none)"),
+      "Unavailable / not claimed:",
+    ].concat((report.unavailable || []).map(function (u) {
+      return " • " + u;
+    }));
+    const specs = global.ATDDVehicleSpecs;
+    if (specs && typeof specs.specsForVehicle === "function") {
+      const pack = specs.specsForVehicle(sessionVehicle);
+      lines.push(
+        "Specs known: " +
+          (Object.keys(pack.known).length ? Object.keys(pack.known).join(", ") : "(none)")
+      );
+      lines.push(
+        "Specs " +
+          specs.NOT_IN_BUNDLE +
+          ": " +
+          Object.keys(pack.missing)
+            .map(function (k) {
+              return k;
+            })
+            .join(", ")
+      );
+      lines.push(
+        "Vehicle index coverage: " +
+          pack.coverage.entries +
+          " car/truck rows (YMM identity only in bundle)."
+      );
+    }
+    body.textContent = lines.join("\n");
+    if (panel) panel.hidden = false;
   }
 
   function releaseGates() {
@@ -527,6 +807,7 @@
 
   async function disconnect() {
     gmlanConfirmedRoles = Object.create(null);
+    sessionVehicle = null;
     if (pendingCommand) {
       clearTimeout(pendingCommand.timer);
       pendingCommand.resolve(replyBuffer || "");
@@ -564,7 +845,12 @@
     if (scan && typeof scan.classifyAdapter === "function") {
       adapterProfile = scan.classifyAdapter(device && device.name, adapterIdentity);
     } else {
-      adapterProfile = { id: "generic", label: "generic ELM-class", absCapable: true };
+      adapterProfile = {
+        id: "generic",
+        label: "generic ELM-class",
+        absCapable: "partial",
+        ebcmReach: "partial"
+      };
     }
     return adapterProfile;
   }
@@ -640,18 +926,22 @@
         : null;
     const session = diagSession();
     if (session) {
-      session.setVehicle({ label: primaryVehicleLabel() });
       session.setScanner({
         name: (device && device.name) || "",
         identity: String(adapterIdentity || "").trim(),
         profileId: profile.id,
         profileLabel: profile.label,
-        absCapable: !!profile.absCapable
+        absCapable: profile.absCapable,
+        ebcmReach: profile.ebcmReach || (profile.absCapable === true ? "best-effort" : "partial"),
+        ebcmClaim: (caps && caps.ebcmClaim) || ""
       });
       if (caps && caps.unsupported) {
         caps.unsupported.forEach(function (item) {
           session.addUnsupported(item);
         });
+      }
+      if (caps && caps.ebcmClaim) {
+        log("EBCM capability: " + caps.ebcmClaim);
       }
       const sensors =
         scan && typeof scan.chassisSensorCapability === "function"
@@ -667,14 +957,23 @@
       }
       session.logEvent("connect", "Connected " + ((device && device.name) || "adapter") + " as " + profile.label);
     }
+    if (profile.id === "proprietary") {
+      log(
+        "This adapter looks proprietary (not ELM AT). DUMMY DIAGNOSTICS cannot send OBD commands through it. Use an ELM327 / OBDLink / Vgate / FIXD-class BLE adapter, or Scan any BLE device only if it speaks ELM."
+      );
+      setSessionVehicle((scan && scan.UNKNOWN_VEHICLE) || null);
+      setBusy(false);
+      return;
+    }
+    await identifyVehicleLive();
     log(
-      "Probe finished. Adapter profile: " +
+      "Probe finished. Adapter: " +
         profile.label +
-        ". FIXD brand claim: " +
-        FIXD_CLAIM +
-        ". EBCM claim: " +
+        ". Vehicle: " +
+        primaryVehicleLabel() +
+        ". Only scanner-supported actions are shown. EBCM claim: " +
         ((caps && caps.ebcmClaim) || "BEST EFFORT") +
-        ". Tap Read codes for emissions; Probe ABS / Clear / Reset use ATDD's ABS path (J1850 + CAN) — beyond the FIXD app on FIXD hardware."
+        "."
     );
     if (caps && caps.unsupported && caps.unsupported.length) {
       log("Unsupported on this scanner class: " + caps.unsupported.join("; "));
@@ -2360,9 +2659,9 @@
       title: label + "?",
       body:
         explain +
-        " This probes chassis codes first, clears EBCM over J1850 + CAN, then re-checks codes. Success is shown only after clear-accept (54).",
+        " This probes chassis codes first, clears EBCM over J1850 + CAN, then re-reads accepted modules. Success requires attributed accept + zero-code re-read (not bare 54).",
       note:
-        "Mode 04 engine clear is not used. Lamps can stay lit until key-off / door / 60s / >10 mph even after a real accept. Active wheel-speed faults block a lasting reset.",
+        "Mode 04 engine clear is not used. Lamps can stay lit until key-off / door / 60s / >10 mph even after a verified clear. Active wheel-speed faults block a lasting reset.",
       confirmLabel: label
     });
     if (!accepted) {
@@ -2434,18 +2733,33 @@
       alsoPhysical04: false
     });
 
-    log("Step 3/4 — Re-probe chassis after clear.");
+    log("Step 3/4 — Re-read accepted EBCM modules after clear (silence is not success).");
+    const verified = await verifyAcceptedClearsLive(scan, absCleared.accepts, label);
+    reclassifyClearTargetsWithVerdicts(absCleared, verified);
     await probeAbsShortLive();
 
     let afterChassis = [];
-    // Prefer codes reported into the session by probe helpers when available.
     if (session) {
       const afterSnap = session.get();
       afterChassis = (afterSnap.chassisCodesAfter || afterSnap.chassisCodesBefore || []).slice();
     }
+    verified.verdicts.forEach(function (row) {
+      (row.verdict.returnedCodes || []).forEach(function (c) {
+        if (String(c).charAt(0) === "C" && afterChassis.indexOf(c) === -1) afterChassis.push(c);
+      });
+    });
     const blockers =
       (scan && typeof scan.blockingChassisCodes === "function" && scan.blockingChassisCodes(afterChassis)) ||
       [];
+
+    const clearReplies = [];
+    (absCleared.accepts || []).forEach(function (row) {
+      if (row && row.reply) clearReplies.push(row.reply);
+    });
+    (verified.verdicts || []).forEach(function (row) {
+      if (row && row.verdict && row.verdict.reply) clearReplies.push(row.verdict.reply);
+      else if (row && row.reply) clearReplies.push(row.reply);
+    });
 
     const failureActions =
       (scan &&
@@ -2461,9 +2775,10 @@
         ? scan.classifyDiagnosticFailure({
             profile: profile,
             clearAccepted: !!absCleared.clearedCount,
+            postClearVerified: !!verified.anyCleared && !verified.anyReturned && !blockers.length,
             chassisCodesAfter: afterChassis,
             attemptedClear: true,
-            replies: []
+            replies: clearReplies
           })
         : null;
     const classified =
@@ -2475,45 +2790,66 @@
       log("Classification: " + classified.classId + " — " + classified.summary);
     }
 
-    if (!absCleared.clearedCount || (classified && classified.success !== true && classified.classId !== "ACTIVE_VEHICLE_FAULT")) {
-      if (!absCleared.clearedCount) {
-        const explanation =
-          (classified && classified.summary) ||
-          absNoAnswerMessage(profile) +
-            " " +
-            label +
-            " did not receive clear-accept (54). Reporting FAILURE — not a successful reset.";
-        log(explanation);
-        if (classified && classified.classId === "ADAPTER_LIMITATION") {
-          log("ADAPTER_LIMITATION — do not confuse with a vehicle module pass.");
-        }
-        failureActions.forEach(function (step, i) {
-          log("Troubleshoot " + (i + 1) + ": " + step);
-        });
-        if (session) {
-          session.recordOutcome(label, false, explanation);
-          session.addCorrectiveActions(failureActions);
-          session.setCodesAfter([], afterChassis);
-        }
-        showStabilitrakPanel({
-          reason: "reset-miss",
-          body:
-            label +
-            " failed: " +
-            ((classified && classified.classId) || "CLEAR_NOT_ACCEPTED") +
-            ". No EBCM clear-accept (54). Follow the auto troubleshooting in the log."
-        });
-        showAdapterReachPanel({ reason: "no-accept" });
-        return;
+    if (!absCleared.clearedCount) {
+      const explanation =
+        (classified && classified.summary) ||
+        absNoAnswerMessage(profile) +
+          " " +
+          label +
+          " did not receive clear-accept (54). Reporting FAILURE — not a successful reset.";
+      log(explanation);
+      if (classified && classified.classId === "ADAPTER_LIMITATION") {
+        log("ADAPTER_LIMITATION — do not confuse with a vehicle module pass.");
       }
+      failureActions.forEach(function (step, i) {
+        log("Troubleshoot " + (i + 1) + ": " + step);
+      });
+      if (session) {
+        session.recordOutcome(label, false, explanation);
+        session.addCorrectiveActions(failureActions);
+        session.setCodesAfter([], afterChassis);
+      }
+      showStabilitrakPanel({
+        reason: "reset-miss",
+        body:
+          label +
+          " failed: " +
+          ((classified && classified.classId) || "CLEAR_NOT_ACCEPTED") +
+          ". No EBCM clear-accept (54). Follow the auto troubleshooting in the log."
+      });
+      showAdapterReachPanel({ reason: "no-accept" });
+      return;
     }
 
-    if (blockers.length || (classified && classified.classId === "ACTIVE_VEHICLE_FAULT")) {
+    // Accept alone is not success — silence / unverifiable re-read fails closed.
+    if (!verified.anyCleared && !verified.anyReturned && !blockers.length) {
+      const explanation =
+        (classified && classified.classId === "CLEAR_ACCEPT_SEEN" && classified.summary) ||
+        label +
+          " got a clear-accept, but the EBCM post-clear re-read did not verify zero codes. Silence is not success — reporting FAILURE.";
+      log(explanation);
+      failureActions.forEach(function (step, i) {
+        log("Troubleshoot " + (i + 1) + ": " + step);
+      });
+      if (session) {
+        session.recordOutcome(label, false, explanation);
+        session.addCorrectiveActions(failureActions);
+        session.setCodesAfter([], afterChassis);
+      }
+      showStabilitrakPanel({
+        reason: "reset-unverifiable",
+        body: explanation + " Probe ABS / EBCM and export the report before retrying.",
+        autoStartReset: false
+      });
+      return;
+    }
+
+    if (blockers.length || verified.anyReturned || (classified && classified.classId === "ACTIVE_VEHICLE_FAULT")) {
       const explanation =
         (classified && classified.classId === "ACTIVE_VEHICLE_FAULT" && classified.summary) ||
         label +
           " got clear-accept, but blocking chassis codes remain: " +
-          blockers.join(", ") +
+          (blockers.length ? blockers : afterChassis).join(", ") +
           ". Lamps will return until those faults are repaired. Not reporting a clean success.";
       log(explanation);
       failureActions.forEach(function (step, i) {
@@ -2532,14 +2868,28 @@
       return;
     }
 
+    if (!verified.anyCleared) {
+      const explanation =
+        (classified && classified.summary) ||
+        label + " clear-accept was not verified by a zero-code EBCM re-read. Not reporting success.";
+      log(explanation);
+      if (session) session.recordOutcome(label, false, explanation);
+      showStabilitrakPanel({
+        reason: "reset-unverifiable",
+        body: explanation,
+        autoStartReset: false
+      });
+      return;
+    }
+
     const okToReport =
       classified && typeof scan.assertNoFalseSuccess === "function"
         ? scan.assertNoFalseSuccess(classified).success === true
-        : !!absCleared.clearedCount;
+        : verified.anyCleared === true;
     if (!okToReport) {
       const explanation =
         (classified && classified.summary) ||
-        label + " blocked false success — clear-accept not verified.";
+        label + " blocked false success — clear-accept not verified by re-read.";
       log(explanation);
       if (session) session.recordOutcome(label, false, explanation);
       return;
@@ -2547,7 +2897,7 @@
 
     const successExplain =
       label +
-      " clear-accept verified (CLEAR_ACCEPT_VERIFIED). Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
+      " clear verified (CLEAR_ACCEPT_VERIFIED: accept + zero-code re-read). Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
       "Reporting clear success only — not inventing a lamp-off result.";
     log("Step 4/4 — " + successExplain);
     if (scan && typeof scan.postClearBrakeLampHint === "function") {
@@ -2565,7 +2915,7 @@
       reason: "reset-ok",
       body:
         label +
-        " accepted by EBCM. Complete the lamp reset now (key off → door → 60s → >10 mph). Tap Lamps still on if telltales remain.",
+        " verified by EBCM. Complete the lamp reset now (key off → door → 60s → >10 mph). Tap Lamps still on if telltales remain.",
       autoStartReset: true
     });
   }
@@ -3006,11 +3356,23 @@
     if (exportReport) exportReport.onclick = () => exportDiagnosticReport();
     if (copyProbe) copyProbe.onclick = () => void copyProbeReport();
     if (exportProbe) exportProbe.onclick = () => exportProbeReport();
+    const manualBtn = byId("btnBtIdentifyManual");
+    if (manualBtn) {
+      manualBtn.onclick = () => {
+        const card = byId("vehicleFieldsCard");
+        if (card && typeof card.open !== "undefined") card.open = true;
+        applyManualVehicleFromFields();
+        refreshCompatibilityReport();
+      };
+    }
+    const compatBtn = byId("btnBtCompatReport");
+    if (compatBtn) compatBtn.onclick = () => refreshCompatibilityReport();
     const session = diagSession();
     if (session && typeof session.reset === "function") {
       session.reset({ vehicleLabel: primaryVehicleLabel() });
     }
     refreshDiagReportSummary();
+    refreshCompatibilityReport();
 
     if (disc) {
       disc.onclick = async () => {
@@ -3023,12 +3385,43 @@
     setBusy(false);
   }
 
+  function applyCatalogVehicle(entry) {
+    if (!entry) return null;
+    const cat = global.VehicleCatalog;
+    const label =
+      (cat && typeof cat.entryLabel === "function" && cat.entryLabel(entry)) ||
+      entry.display_name ||
+      [entry.make, entry.model, entry.year_text || entry.year].filter(Boolean).join(" ");
+    return setSessionVehicle({
+      year: entry.year || entry.year_start || null,
+      make: entry.make || null,
+      model: entry.model || null,
+      trim: null,
+      fuel: null,
+      platform: null,
+      vin: (sessionVehicle && sessionVehicle.vin) || null,
+      catalogId: entry.id || null,
+      label: label,
+      source: "catalog",
+      confidence: entry.model && entry.make ? "ymm" : "catalog",
+      addressingPolicy: "identify-before-module-writes",
+      display_name: entry.display_name || label,
+      category: entry.category || "Car/Truck",
+    });
+  }
+
   global.ATDDBluetooth = {
     bind: bindBluetoothUi,
     show: showBluetoothPanel,
     claim: FIXD_CLAIM,
     parseMode03Response,
     decodeDtcPair,
+    applyCatalogVehicle: applyCatalogVehicle,
+    applyManualVehicleFromFields: applyManualVehicleFromFields,
+    refreshCompatibilityReport: refreshCompatibilityReport,
+    getSessionVehicle: function () {
+      return sessionVehicle;
+    },
     resetSession: disconnect,
     // Production caller hooks for SYNTHETIC integration fixtures (no hardware).
     showLiveScanReadout: showLiveScanReadout,

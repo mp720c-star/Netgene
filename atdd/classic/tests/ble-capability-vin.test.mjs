@@ -1,0 +1,122 @@
+/**
+ * Scanner capability gating + VIN-first vehicle identity.
+ * UI must hide ABS/clear options the connected scanner class cannot do,
+ * and must not default the session vehicle to GMC Sierra.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+
+const classic = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const atdd = path.resolve(classic, "..");
+
+function load(scripts) {
+  const windowObj = { window: {}, console };
+  windowObj.globalThis = windowObj.window;
+  for (const rel of scripts) {
+    runInNewContext(fs.readFileSync(path.join(classic, rel), "utf8"), windowObj);
+  }
+  return windowObj.window;
+}
+
+const win = load(["ble-obd-adapters.js", "obdVehicleScan.js", "vehicleCatalog.js"]);
+const ble = win.ATDDBleAdapters;
+const scan = win.ATDDVehicleScan;
+const catalog = win.VehicleCatalog;
+
+assert.ok(ble && ble.CATALOG.length >= 30, "BLE catalog should cover a broad set of Bluetooth OBD tools");
+assert.ok(ble.CATALOG.some((e) => e.id === "fixd"));
+assert.ok(ble.CATALOG.some((e) => e.id === "obdlink"));
+assert.ok(ble.CATALOG.some((e) => e.id === "bluedriver" && e.classId === "proprietary"));
+
+{
+  const fixd = ble.classify("FIXD Sensor", "ELM327 v1.5");
+  assert.equal(fixd.id, "fixd");
+  assert.equal(fixd.absCapable, "partial");
+  const ui = ble.uiFeatures(fixd, { writesAllowed: true, vehicleIdentified: true });
+  assert.equal(ui.clearEbcm, true);
+  assert.equal(ui.probeAbs, true);
+  const uiHidden = ble.uiFeatures(fixd, { writesAllowed: true, vehicleIdentified: false });
+  assert.equal(uiHidden.clearEbcm, false);
+  assert.equal(uiHidden.probeAbs, false);
+}
+
+{
+  const chassis = ble.classify("OBDLink CX", "STN2120 v5.0");
+  assert.equal(chassis.id, "chassis");
+  assert.equal(chassis.absCapable, true);
+  const ui = ble.uiFeatures(chassis, { writesAllowed: true, vehicleIdentified: true });
+  assert.equal(ui.clearBcm, true);
+  assert.equal(ui.clearEbcm, true);
+}
+
+{
+  const prop = ble.classify("BlueDriver", "");
+  assert.equal(prop.id, "proprietary");
+  const ui = ble.uiFeatures(prop, { writesAllowed: true, vehicleIdentified: true });
+  assert.equal(ui.readCodes, false);
+  assert.equal(ui.clearEbcm, false);
+  assert.equal(ui.elmAt, false);
+}
+
+{
+  const emissions = ble.classify("Smart HUD", "OBDUI");
+  assert.equal(emissions.id, "emissions");
+  const ui = ble.uiFeatures(emissions, { writesAllowed: true, vehicleIdentified: true });
+  assert.equal(ui.clearEbcm, false);
+  assert.equal(ui.probeAbs, false);
+}
+
+assert.equal(scan.PRIMARY_VEHICLE.source, "unidentified");
+assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
+
+{
+  const good = scan.asVin("2GTEK133081152274");
+  assert.equal(good, "2GTEK133081152274");
+  const identified = scan.identifyVehicleFromVin(good, catalog);
+  assert.ok(scan.vehicleIsIdentified(identified));
+  assert.equal(identified.vin, good);
+  assert.equal(identified.year, 2008);
+  assert.ok(identified.make);
+  assert.ok(identified.source === "vin" || identified.source === "vin+catalog");
+}
+
+{
+  const failed = scan.identifyVehicleFromVin("NOTAVIN", catalog);
+  assert.equal(scan.vehicleIsIdentified(failed), false);
+}
+
+{
+  const uiNoVehicle = scan.uiFeaturesForScanner({ id: "chassis" }, {
+    writesAllowed: true,
+    vehicleIdentified: false,
+  });
+  assert.equal(uiNoVehicle.clearEbcm, false);
+  const uiReady = scan.uiFeaturesForScanner({ id: "chassis" }, {
+    writesAllowed: true,
+    vehicleIdentified: true,
+  });
+  assert.equal(uiReady.clearEbcm, true);
+}
+
+// www mirrors must stay in sync for capability + VIN path.
+assert.equal(
+  fs.readFileSync(path.join(classic, "ble-obd-adapters.js"), "utf8"),
+  fs.readFileSync(path.join(atdd, "ios/www/ble-obd-adapters.js"), "utf8")
+);
+assert.equal(
+  fs.readFileSync(path.join(classic, "vehicleCatalog.js"), "utf8"),
+  fs.readFileSync(path.join(atdd, "ios/www/vehicleCatalog.js"), "utf8")
+);
+assert.match(
+  fs.readFileSync(path.join(classic, "bluetooth.js"), "utf8"),
+  /identifyVehicleLive|uiFeaturesForScanner|applyFeatureVisibility/
+);
+assert.match(
+  fs.readFileSync(path.join(atdd, "ios/scanner/iphone-scanner.js"), "utf8"),
+  /identifyVehicleLive|currentUiFeatures|Mode 09/
+);
+
+console.log("ble-capability-vin.test.mjs passed");

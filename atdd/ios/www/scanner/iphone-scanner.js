@@ -50,14 +50,88 @@ function diagSession() {
   return (typeof window !== "undefined" && window.ATDDDiagnosticSession) || null;
 }
 
+let sessionVehicle = null;
+
 function primaryVehicleLabel() {
+  if (sessionVehicle && sessionVehicle.label) return sessionVehicle.label;
   try {
-    const v = window.ATDDVehicleScan && window.ATDDVehicleScan.PRIMARY_VEHICLE;
+    const scan = window.ATDDVehicleScan;
+    if (scan && scan.UNKNOWN_VEHICLE && scan.UNKNOWN_VEHICLE.label) return scan.UNKNOWN_VEHICLE.label;
+    const v = scan && scan.PRIMARY_VEHICLE;
     if (v && v.label) return v.label;
   } catch (_) {
     /* launch must not die if the scan parser is late or incomplete */
   }
-  return "2008 GMC Sierra 1500 SLT flex-fuel (GMT900)";
+  return "Unknown vehicle — connect and identify first";
+}
+
+function setSessionVehicle(vehicle) {
+  const scan = typeof window !== "undefined" ? window.ATDDVehicleScan : null;
+  sessionVehicle =
+    vehicle ||
+    (scan && scan.UNKNOWN_VEHICLE) || {
+      label: "Unknown vehicle — connect and identify first",
+      source: "unidentified",
+      confidence: "none",
+    };
+  const session = diagSession();
+  if (session && typeof session.setVehicle === "function") {
+    session.setVehicle({
+      label: sessionVehicle.label,
+      year: sessionVehicle.year,
+      make: sessionVehicle.make,
+      model: sessionVehicle.model,
+      vin: sessionVehicle.vin || "",
+      notes: sessionVehicle.source || "",
+    });
+  }
+  buttons();
+  return sessionVehicle;
+}
+
+function vehicleIdentified() {
+  const scan = scanApiSafe();
+  if (scan && typeof scan.vehicleIsIdentified === "function") {
+    return scan.vehicleIsIdentified(sessionVehicle);
+  }
+  return !!(sessionVehicle && sessionVehicle.vin);
+}
+
+function scanApiSafe() {
+  try {
+    return scanApi();
+  } catch (_) {
+    return typeof window !== "undefined" ? window.ATDDVehicleScan : null;
+  }
+}
+
+function currentUiFeatures() {
+  const scan = scanApiSafe();
+  const profile = adapterProfile || { id: "generic" };
+  if (scan && typeof scan.uiFeaturesForScanner === "function") {
+    return scan.uiFeaturesForScanner(profile, {
+      writesAllowed: vehicleWritesAllowed(),
+      caseRelearnAllowed: caseRelearnAllowed(),
+      vehicleIdentified: vehicleIdentified(),
+      vehicle: sessionVehicle,
+    });
+  }
+  return {
+    readCodes: true,
+    probeAbs: vehicleIdentified(),
+    clearEcm: vehicleWritesAllowed(),
+    clearBcm: false,
+    clearEbcm: vehicleIdentified() && vehicleWritesAllowed(),
+    clearDicDash: false,
+    resetAbs: vehicleIdentified() && vehicleWritesAllowed(),
+    resetTraction: vehicleIdentified() && vehicleWritesAllowed(),
+    resetStabilitrak: vehicleIdentified() && vehicleWritesAllowed(),
+    tpmsGuide: true,
+    caseRelearn: false,
+    elmAt: true,
+    adapterReach: true,
+    stabilitrakPanel: true,
+  };
 }
 
 function setText(node, value) {
@@ -107,29 +181,52 @@ function caseRelearnAllowed() {
 }
 
 function buttons() {
-  const writes = vehicleWritesAllowed();
-  const caseOk = caseRelearnAllowed();
+  const feat = currentUiFeatures();
   const cancelScanBtn = el("btnBtCancelScan");
   if (connect) connect.disabled = busy || !available || Boolean(active);
   if (scanAll) scanAll.disabled = busy || !available || Boolean(active);
-  if (read) read.disabled = busy || !ready;
-  if (probeAbsBtn) probeAbsBtn.disabled = busy || !ready;
-  if (clear) clear.disabled = busy || !ready || !writes;
-  if (clearEcmBtn) clearEcmBtn.disabled = busy || !ready || !writes;
-  if (clearBcmBtn) clearBcmBtn.disabled = busy || !ready || !writes;
-  if (clearDicBtn) clearDicBtn.disabled = busy || !ready || !writes;
-  if (resetAbsBtn) resetAbsBtn.disabled = busy || !ready || !writes;
-  if (resetTractionBtn) resetTractionBtn.disabled = busy || !ready || !writes;
-  if (resetStabilitrakBtn) resetStabilitrakBtn.disabled = busy || !ready || !writes;
-  if (relearnBtn) {
-    relearnBtn.disabled = busy || !ready || !caseOk;
-    relearnBtn.hidden = !caseOk;
+  function show(btn, visible, enabled) {
+    if (!btn) return;
+    btn.hidden = !visible;
+    btn.disabled = !visible || busy || !enabled;
   }
+  show(read, feat.readCodes, ready);
+  show(probeAbsBtn, feat.probeAbs, ready);
+  show(clearEcmBtn, feat.clearEcm, ready);
+  show(clearBcmBtn, feat.clearBcm, ready);
+  show(clear, feat.clearEbcm, ready);
+  show(clearDicBtn, feat.clearDicDash, ready);
+  show(resetAbsBtn, feat.resetAbs, ready);
+  show(resetTractionBtn, feat.resetTraction, ready);
+  show(resetStabilitrakBtn, feat.resetStabilitrak, ready);
+  show(relearnBtn, feat.caseRelearn, ready);
+  const tpmsBtn = el("btnBtTpmsRelearn");
+  show(tpmsBtn, feat.tpmsGuide, true);
+  const reachBtn = el("btnBtAdapterReach");
+  show(reachBtn, feat.adapterReach, true);
+  const stabBtn = el("btnBtStabilitrak");
+  show(stabBtn, feat.stabilitrakPanel, true);
   if (cancelScanBtn) {
     cancelScanBtn.disabled = !busy;
     cancelScanBtn.hidden = !busy;
   }
   if (disconnect) disconnect.disabled = busy || !ready;
+  const vehicleLine = el("btVehicleIdentity");
+  if (vehicleLine) {
+    const bits = ["Vehicle: " + primaryVehicleLabel()];
+    if (sessionVehicle && sessionVehicle.vin) bits.push("VIN " + sessionVehicle.vin);
+    if (sessionVehicle && sessionVehicle.year) bits.push("year " + sessionVehicle.year);
+    if (sessionVehicle && sessionVehicle.make) bits.push("make " + sessionVehicle.make);
+    if (sessionVehicle && sessionVehicle.model) bits.push("model " + sessionVehicle.model);
+    if (sessionVehicle && sessionVehicle.category) bits.push(sessionVehicle.category);
+    vehicleLine.textContent = bits.join(" · ");
+  }
+  const scannerLine = el("btScannerCapability");
+  if (scannerLine) {
+    scannerLine.textContent = adapterProfile
+      ? "Scanner: " + (adapterProfile.label || adapterProfile.id)
+      : "Scanner: not connected";
+  }
 }
 
 function refreshDiagReportSummary() {
@@ -163,8 +260,36 @@ function refreshAdapterProfile() {
   } catch (_) {
     /* cold start */
   }
-  adapterProfile = { id: "generic", label: "generic ELM-class", absCapable: true };
+  adapterProfile = {
+    id: "generic",
+    label: "generic ELM-class",
+    absCapable: "partial",
+    ebcmReach: "partial",
+  };
   return adapterProfile;
+}
+
+function moduleConfirmedThisSession(role) {
+  return !!gmlanConfirmedRoles[String(role || "").toLowerCase()];
+}
+
+function refuseUnverifiedModuleAction(actionLabel, role) {
+  const need = String(role || "module").toUpperCase();
+  log(
+    actionLabel +
+      " blocked: " +
+      need +
+      " was not confirmed on its own response ID this session. Run Probe ABS / EBCM (GMLAN read-only discovery) first. No clear/relearn was sent."
+  );
+  const session = diagSession();
+  if (session && typeof session.recordOutcome === "function") {
+    session.recordOutcome(
+      actionLabel,
+      false,
+      need + " unverified this session — clear/relearn disabled until RESPONDED_ON_EXPECTED_ID"
+    );
+  }
+  return false;
 }
 
 function absNoAnswerMessage(profile) {
@@ -403,6 +528,10 @@ function showCodes(codes, reply, label, options) {
           reply: reply,
           moduleResponded: opts.moduleResponded === true,
           endOfListSeen: opts.endOfListSeen === true,
+          incomplete: opts.incomplete === true,
+          timedOut: opts.timedOut === true,
+          cancelled: opts.cancelled === true,
+          partial: opts.partial === true,
           adapterConnected: true,
           commandSent: true,
         })
@@ -448,6 +577,75 @@ function logFeatureAvailability() {
       "); TPMS=" +
       info.tpms.reason
   );
+}
+
+function vinFromElmReply(reply) {
+  const scan = scanApiSafe();
+  if (!scan || typeof scan.asVin !== "function") return null;
+  const compact = String(reply || "")
+    .toUpperCase()
+    .replace(/[^A-HJ-NPR-Z0-9]/g, "");
+  for (let i = 0; i + 17 <= compact.length; i++) {
+    const ok = scan.asVin(compact.slice(i, i + 17));
+    if (ok) return ok;
+  }
+  return null;
+}
+
+async function identifyVehicleLive(scanner) {
+  const scan = scanApiSafe();
+  log("Identifying vehicle first (Mode 09 VIN)…");
+  await sendOptional(scanner, "ATSP0", 800);
+  await sendOptional(scanner, "ATSH7DF", 400);
+  const reply = await sendOptional(scanner, "0902", 12000);
+  log("> 0902\n" + (reply || "(no reply)"));
+  const vin = vinFromElmReply(reply);
+  const catalog = typeof window !== "undefined" ? window.VehicleCatalog : null;
+  const identified =
+    scan && typeof scan.identifyVehicleFromVin === "function"
+      ? scan.identifyVehicleFromVin(vin, catalog)
+      : null;
+  if (identified && scan.vehicleIsIdentified && scan.vehicleIsIdentified(identified)) {
+    let merged = identified;
+    const nhtsaApi = typeof window !== "undefined" ? window.ATDDNhtsaVin : null;
+    if (nhtsaApi && typeof nhtsaApi.decodeVin === "function" && identified.vin) {
+      log("Looking up VIN on NHTSA vPIC…");
+      try {
+        const nhtsa = await nhtsaApi.decodeVin(identified.vin);
+        if (nhtsa && nhtsa.ok) {
+          merged = nhtsaApi.mergeIntoVehicle(identified, nhtsa);
+          log(
+            "NHTSA: " +
+              [nhtsa.year, nhtsa.make, nhtsa.model, nhtsa.engine, nhtsa.transmission]
+                .filter(Boolean)
+                .join(" · ")
+          );
+        } else {
+          log(
+            "NHTSA incomplete (" +
+              ((nhtsa && nhtsa.reason) || "no data") +
+              ") — not inventing specs."
+          );
+        }
+      } catch (err) {
+        log("NHTSA lookup failed: " + (err && err.message ? err.message : err));
+      }
+    }
+    setSessionVehicle(merged);
+    log(
+      "Vehicle identified: " +
+        merged.label +
+        (merged.engine ? " · " + merged.engine : "") +
+        (merged.transmission ? " · " + merged.transmission : "")
+    );
+    return merged;
+  }
+  setSessionVehicle((scan && scan.UNKNOWN_VEHICLE) || null);
+  log(
+    "Vehicle not identified from VIN. Chassis clear/reset stay hidden until VIN answers. Reply: " +
+      (reply || "(empty)")
+  );
+  return sessionVehicle;
 }
 
 function mergeUnique(target, more) {
@@ -1507,6 +1705,10 @@ async function clearBcm() {
     log("Vehicle-changing commands are disabled (ATDD_RELEASE_GATES). No Clear BCM was sent.");
     return;
   }
+  if (!moduleConfirmedThisSession("bcm")) {
+    refuseUnverifiedModuleAction("Clear BCM", "bcm");
+    return;
+  }
   const accepted = await confirmClear("bcm");
   if (!accepted) {
     log("Clear BCM cancelled. Nothing was sent to the vehicle.");
@@ -1548,6 +1750,10 @@ async function clearVehicle() {
   if (!ready) return;
   if (!vehicleWritesAllowed()) {
     log("Vehicle-changing commands are disabled (ATDD_RELEASE_GATES). No Clear ABS / EBCM was sent.");
+    return;
+  }
+  if (!moduleConfirmedThisSession("ebcm")) {
+    refuseUnverifiedModuleAction("Clear ABS / EBCM", "ebcm");
     return;
   }
   const accepted = await confirmClear("abs");
@@ -1649,6 +1855,10 @@ async function clearDicDash() {
   if (!ready) return;
   if (!vehicleWritesAllowed()) {
     log("Vehicle-changing commands are disabled (ATDD_RELEASE_GATES). No Clear DIC / dash was sent.");
+    return;
+  }
+  if (!moduleConfirmedThisSession("bcm") || !moduleConfirmedThisSession("ebcm")) {
+    refuseUnverifiedModuleAction("Clear DIC / dash + ABS", "bcm+ebcm");
     return;
   }
   const accepted = await confirmClear("dic");
@@ -1923,6 +2133,10 @@ async function resetChassisAid(kind) {
     );
     return;
   }
+  if (!moduleConfirmedThisSession("ebcm")) {
+    refuseUnverifiedModuleAction("Reset " + String(kind || "chassis"), "ebcm");
+    return;
+  }
   let api;
   try {
     api = scanApi();
@@ -1939,9 +2153,9 @@ async function resetChassisAid(kind) {
     title: label + "?",
     body:
       explain +
-      " This probes chassis codes first, clears EBCM over J1850 + CAN, then re-checks codes. Success is shown only after clear-accept (54).",
+      " This probes chassis codes first, clears EBCM over J1850 + CAN, then re-reads accepted modules. Success requires attributed accept + zero-code re-read (not bare 54).",
     note:
-      "Mode 04 engine clear is not used. Lamps can stay lit until key-off / door / 60s / >10 mph even after a real accept. Active wheel-speed faults block a lasting reset.",
+      "Mode 04 engine clear is not used. Lamps can stay lit until key-off / door / 60s / >10 mph even after a verified clear. Active wheel-speed faults block a lasting reset.",
     confirmLabel: label,
   });
   if (!accepted) {
@@ -2642,6 +2856,102 @@ function exportProbeReport() {
   log("Probe-only report export started (" + a.download + ").");
 }
 
+function refreshCompatibilityReport() {
+  const panel = el("scannerCompatPanel");
+  const body = el("scannerCompatBody");
+  if (!body) return;
+  const caps = typeof window !== "undefined" ? window.ATDDVehicleCapabilities : null;
+  if (!caps || typeof caps.compatibilityReport !== "function") {
+    body.textContent = "Compatibility helper not loaded.";
+    return;
+  }
+  const report = caps.compatibilityReport(adapterProfile || { id: "generic", label: "not connected" }, sessionVehicle, {
+    writesAllowed: vehicleWritesAllowed(),
+    caseRelearnAllowed: caseRelearnAllowed(),
+  });
+  const lines = [
+    report.rule,
+    "Vehicle: " + report.vehicleLabel + " (identified=" + report.vehicleIdentified + ", family=" + report.makeFamily + ")",
+    "Scanner: " + report.scannerLabel + (report.ebcmClaim ? " · " + report.ebcmClaim : ""),
+    "Hidden controls: " + (report.hiddenControls.length ? report.hiddenControls.join(", ") : "(none)"),
+    "Unavailable / not claimed:",
+  ].concat((report.unavailable || []).map((u) => " • " + u));
+  const specs = typeof window !== "undefined" ? window.ATDDVehicleSpecs : null;
+  if (specs && typeof specs.specsForVehicle === "function") {
+    const pack = specs.specsForVehicle(sessionVehicle);
+    lines.push("Specs known: " + (Object.keys(pack.known).length ? Object.keys(pack.known).join(", ") : "(none)"));
+    lines.push("Specs " + specs.NOT_IN_BUNDLE + ": " + Object.keys(pack.missing).join(", "));
+  }
+  body.textContent = lines.join("\n");
+  if (panel) panel.hidden = false;
+}
+
+function applyManualVehicleFromFields() {
+  const yearEl = el("year");
+  const makeEl = el("make");
+  const modelEl = el("model");
+  const engineEl = el("engine");
+  const transEl = el("trans");
+  const fuelEl = el("fuel");
+  const year = yearEl && yearEl.value ? Number(yearEl.value) : null;
+  const make = makeEl && makeEl.value ? String(makeEl.value).trim() : "";
+  const model = modelEl && modelEl.value ? String(modelEl.value).trim() : "";
+  if (!make && !model && !(year && Number.isFinite(year))) {
+    log("Manual identify needs year, make, or model.");
+    return null;
+  }
+  const catalog = typeof window !== "undefined" ? window.VehicleCatalog : null;
+  let entry = null;
+  if (catalog && typeof catalog.matchYmm === "function") {
+    entry = catalog.matchYmm(year, make || null, model || null);
+  }
+  if (entry) {
+    const label =
+      (catalog && typeof catalog.entryLabel === "function" && catalog.entryLabel(entry)) ||
+      entry.display_name ||
+      [entry.make, entry.model, entry.year_text || entry.year].filter(Boolean).join(" ");
+    const applied = {
+      year: entry.year || entry.year_start || null,
+      make: entry.make || null,
+      model: entry.model || null,
+      engine: (engineEl && engineEl.value && String(engineEl.value).trim()) || null,
+      transmission: (transEl && transEl.value && String(transEl.value).trim()) || null,
+      fuel: (fuelEl && fuelEl.value && String(fuelEl.value).trim()) || null,
+      vin: (sessionVehicle && sessionVehicle.vin) || null,
+      catalogId: entry.id || null,
+      label: label,
+      source: "manual+catalog",
+      confidence: "ymm-manual",
+      addressingPolicy: "identify-before-module-writes",
+      category: entry.category || "Car/Truck",
+    };
+    if (applied.engine) applied.label = applied.label + " · " + applied.engine;
+    setSessionVehicle(applied);
+    log("Manual vehicle applied from catalog: " + primaryVehicleLabel());
+    refreshCompatibilityReport();
+    return sessionVehicle;
+  }
+  const manual = {
+    year: Number.isFinite(year) ? year : null,
+    make: make || null,
+    model: model || null,
+    engine: (engineEl && engineEl.value && String(engineEl.value).trim()) || null,
+    transmission: (transEl && transEl.value && String(transEl.value).trim()) || null,
+    fuel: (fuelEl && fuelEl.value && String(fuelEl.value).trim()) || null,
+    vin: (sessionVehicle && sessionVehicle.vin) || null,
+    catalogId: null,
+    label: [year, make, model].filter(Boolean).join(" ") || "Manual vehicle",
+    source: "manual",
+    confidence: make && model && year ? "ymm-manual" : "manual",
+    addressingPolicy: "identify-before-module-writes",
+    category: "Car/Truck",
+  };
+  setSessionVehicle(manual);
+  log("Manual vehicle applied: " + primaryVehicleLabel());
+  refreshCompatibilityReport();
+  return sessionVehicle;
+}
+
 function wireScannerUi() {
   if (!panel) return;
   const lead = panel.querySelector(".lead");
@@ -2650,53 +2960,18 @@ function wireScannerUi() {
   // Keep launch text simple — do not call scanApi() during cold start.
   setText(
     lead,
-    "Pair any compatible Bluetooth OBD-II / ELM327-class BLE reader (FIXD, Veepeak, Vgate, OBDLink, generic ELM, and similar). Probe/Clear use DUMMY DIAGNOSTICS J1850 + CAN ABS path. Tuned for " +
-      primaryVehicleLabel() +
-      ". FIXD claim is " +
-      FIXD_COMPATIBILITY +
-      " (other brands: ELM AT + profile detection)."
+    "Pair any ELM327-style BLE OBD-II adapter. After Connect, VIN identifies the vehicle and only scanner-supported actions are shown. Proprietary non-ELM tools are refused."
   );
   setText(heading, "Bluetooth · OBD-II Scanner");
   const writes = vehicleWritesAllowed();
   setText(
     help,
-    writes
-      ? "Read codes is emissions (Mode 03/07/0A). Clear ECM is Mode 04. Clear BCM and Clear ABS / EBCM use J1850 + CAN. Reset ABS / Traction / StabiliTrak probe chassis codes, require EBCM clear-accept (54), re-check codes, then auto-open lamp-reset troubleshooting — they never claim success from Mode 04 alone. Clear DIC / dash + ABS clears message-center and ABS codes even if DIY repair is unfinished, then opens Stabilitrak / Traction ON. TPMS uses the built-in key-fob / DIC relearn (not ELM sensor programming). Cam / crank relearn runs CASE / CKP on the scanner. Copy / Export diagnostic report captures the session. No simulated data."
-      : "Read codes is emissions (Mode 03/07/0A). Vehicle-changing clears, resets, and relearn are DISABLED on this App Store candidate until field-verified. Probe ABS, TPMS panel, and diagnostic report remain available. No simulated data."
+    "Connect identifies the vehicle from VIN against the cars/trucks index, then shows only actions that scanner class supports. Unsupported functions stay hidden. " +
+      (writes
+        ? "Clears/resets require an identified vehicle and a capable scanner. No simulated data."
+        : "Vehicle-changing writes are DISABLED on this App Store candidate until field-verified.")
   );
   setText(connect, "Connect");
-  if (clearEcmBtn) {
-    setText(clearEcmBtn, writes ? "Clear ECM" : "Clear ECM (disabled)");
-    clearEcmBtn.hidden = !writes;
-  }
-  if (clearBcmBtn) {
-    setText(clearBcmBtn, writes ? "Clear BCM" : "Clear BCM (disabled)");
-    clearBcmBtn.hidden = !writes;
-  }
-  if (clear) {
-    setText(clear, writes ? "Clear ABS / EBCM" : "Clear ABS / EBCM (disabled)");
-    clear.hidden = !writes;
-  }
-  if (clearDicBtn) {
-    setText(clearDicBtn, writes ? "Clear DIC / dash + ABS" : "Clear DIC / dash + ABS (disabled)");
-    clearDicBtn.hidden = !writes;
-  }
-  if (resetAbsBtn) {
-    setText(resetAbsBtn, writes ? "Reset ABS" : "Reset ABS (disabled)");
-    resetAbsBtn.hidden = !writes;
-  }
-  if (resetTractionBtn) {
-    setText(resetTractionBtn, writes ? "Reset Traction" : "Reset Traction (disabled)");
-    resetTractionBtn.hidden = !writes;
-  }
-  if (resetStabilitrakBtn) {
-    setText(resetStabilitrakBtn, writes ? "Reset StabiliTrak" : "Reset StabiliTrak (disabled)");
-    resetStabilitrakBtn.hidden = !writes;
-  }
-  if (relearnBtn) {
-    setText(relearnBtn, writes ? "Cam / crank relearn" : "Cam / crank relearn (disabled)");
-    relearnBtn.hidden = !writes;
-  }
   if (probeAbsBtn) setText(probeAbsBtn, "Probe ABS / EBCM");
   if (tpmsRelearnBtn) setText(tpmsRelearnBtn, "TPMS — Tire Pressure Sensor Relearn");
   if (diagReportBtn) setText(diagReportBtn, "Copy diagnostic report");
@@ -2726,13 +3001,10 @@ function wireScannerUi() {
   setText(
     el("btSupport"),
     available
-      ? "iPhone Bluetooth ready. Tuned for " +
-          primaryVehicleLabel() +
-          ". ABS/brake clear prefers OBDLink MX+/CX or Vgate iCar Pro. FIXD claim " +
-          FIXD_COMPATIBILITY +
-          "."
+      ? "iPhone Bluetooth ready. Identify vehicle first after Connect. FIXD claim " + FIXD_COMPATIBILITY + "."
       : "The native Bluetooth connection is unavailable in this copy."
   );
+  buttons();
   if (connect) connect.onclick = () => choose();
   if (scanAll) scanAll.onclick = () => choose();
   if (read) read.onclick = readVehicle;
@@ -2751,6 +3023,16 @@ function wireScannerUi() {
   if (exportDiagReportBtn) exportDiagReportBtn.onclick = () => exportDiagnosticReport();
   if (probeReportBtn) probeReportBtn.onclick = () => void copyProbeReport();
   if (exportProbeReportBtn) exportProbeReportBtn.onclick = () => exportProbeReport();
+  const manualBtn = el("btnBtIdentifyManual");
+  if (manualBtn) {
+    manualBtn.onclick = () => {
+      const card = el("vehicleFieldsCard");
+      if (card && typeof card.open !== "undefined") card.open = true;
+      applyManualVehicleFromFields();
+    };
+  }
+  const compatBtn = el("btnBtCompatReport");
+  if (compatBtn) compatBtn.onclick = () => refreshCompatibilityReport();
   bindStabilitrakUi();
   bindTpmsUi();
   bindAdapterReachUi();
@@ -2759,6 +3041,7 @@ function wireScannerUi() {
     session.reset({ vehicleLabel: primaryVehicleLabel() });
   }
   refreshDiagReportSummary();
+  refreshCompatibilityReport();
   if (disconnect) {
     disconnect.onclick = () =>
       perform(async () => {
@@ -2789,11 +3072,7 @@ async function choose() {
       },
     });
     active = scanner;
-    log(
-      "Choose OBDLink / Vgate / FIXD / ELM327-style BLE adapter. Primary truck: " +
-        primaryVehicleLabel() +
-        "."
-    );
+    log("Choose an ELM327-style BLE adapter. Vehicle is identified after connect (VIN Mode 09).");
     log("FIXD compatibility is " + FIXD_COMPATIBILITY + ".");
     const [device] = await scanner.scan();
     await scanner.connect(device.id);
@@ -2820,18 +3099,23 @@ async function choose() {
           : null;
       const session = diagSession();
       if (session) {
-        session.setVehicle({ label: primaryVehicleLabel() });
+        setSessionVehicle((scan && scan.UNKNOWN_VEHICLE) || null);
         session.setScanner({
           name: adapterDeviceName || "",
           identity: String(adapterIdentity || "").trim(),
           profileId: profile.id,
           profileLabel: profile.label,
-          absCapable: !!profile.absCapable,
+          absCapable: profile.absCapable,
+          ebcmReach: profile.ebcmReach || (profile.absCapable === true ? "best-effort" : "partial"),
+          ebcmClaim: (caps && caps.ebcmClaim) || "",
         });
         if (caps && caps.unsupported) {
           caps.unsupported.forEach(function (item) {
             session.addUnsupported(item);
           });
+        }
+        if (caps && caps.ebcmClaim) {
+          log("EBCM capability: " + caps.ebcmClaim);
         }
         const sensors =
           scan && typeof scan.chassisSensorCapability === "function"
@@ -2861,14 +3145,32 @@ async function choose() {
         nameNote +
         ". Adapter profile: " +
         profile.label +
-        ". EBCM claim: " +
+        "."
+    );
+    if (profile.id === "proprietary") {
+      log(
+        "This adapter looks proprietary (not ELM AT). DUMMY DIAGNOSTICS cannot send OBD commands through it. Use an ELM327 / OBDLink / Vgate / FIXD-class BLE adapter."
+      );
+      setSessionVehicle((window.ATDDVehicleScan && window.ATDDVehicleScan.UNKNOWN_VEHICLE) || null);
+      buttons();
+      refreshDiagReportSummary();
+      return;
+    }
+    await identifyVehicleLive(scanner);
+    log(
+      "Probe finished. Adapter: " +
+        profile.label +
+        ". Vehicle: " +
+        primaryVehicleLabel() +
+        ". Only scanner-supported actions are shown. EBCM claim: " +
         ((caps && caps.ebcmClaim) || "BEST EFFORT") +
-        ". Tap Read codes (emissions). Probe ABS / Clear / Reset run DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app on FIXD hardware)."
+        "."
     );
     if (caps && caps.unsupported && caps.unsupported.length) {
       log("Unsupported on this scanner class: " + caps.unsupported.join("; "));
     }
     logFeatureAvailability();
+    buttons();
     refreshDiagReportSummary();
   });
 }

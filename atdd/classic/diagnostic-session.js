@@ -18,10 +18,11 @@
       startedAt: nowIso(),
       updatedAt: nowIso(),
       vehicle: {
-        label: s.vehicleLabel || "2008 GMC Sierra 1500 SLT flex-fuel",
-        year: s.year || 2008,
-        make: s.make || "GMC",
-        model: s.model || "Sierra 1500",
+        label: s.vehicleLabel || "Unknown vehicle — connect and identify first",
+        year: s.year != null ? s.year : null,
+        make: s.make || "",
+        model: s.model || "",
+        vin: s.vin || "",
         notes: s.vehicleNotes || ""
       },
       scanner: {
@@ -30,6 +31,8 @@
         profileId: "",
         profileLabel: "",
         absCapable: null,
+        ebcmReach: null,
+        ebcmClaim: "",
         unsupported: []
       },
       moduleCommunication: [],
@@ -193,8 +196,13 @@
         "- Profile: " +
           (session.scanner.profileLabel || session.scanner.profileId || "(unknown)") +
           "  absCapable=" +
-          String(session.scanner.absCapable)
+          String(session.scanner.absCapable) +
+          "  ebcmReach=" +
+          String(session.scanner.ebcmReach || "(unset)")
       );
+      if (session.scanner.ebcmClaim) {
+        lines.push("- EBCM claim: " + session.scanner.ebcmClaim);
+      }
       if (session.scanner.unsupported.length) {
         lines.push("- Unsupported / limited on this adapter:");
         session.scanner.unsupported.forEach(function (u) {
@@ -317,8 +325,13 @@
         "- Profile: " +
           (session.scanner.profileLabel || session.scanner.profileId || "(unknown)") +
           "  absCapable=" +
-          String(session.scanner.absCapable)
+          String(session.scanner.absCapable) +
+          "  ebcmReach=" +
+          String(session.scanner.ebcmReach || "(unset)")
       );
+      if (session.scanner.ebcmClaim) {
+        lines.push("- EBCM claim: " + session.scanner.ebcmClaim);
+      }
       lines.push("- Detected protocol: " + (session.protocol || "(not recorded)"));
       lines.push("");
       lines.push("Probe field exchanges");

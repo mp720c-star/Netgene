@@ -140,6 +140,36 @@
     return [entry.make, entry.model, yearBit].filter(Boolean).join(" ");
   }
 
+  /**
+   * Match VIN-decoded make/year against the automotive index (12k+ car/truck rows).
+   * Prefers exact make+year+model when modelHint provided; otherwise first make+year hit.
+   */
+  function matchFromVinBasics(decoded, modelHint) {
+    if (!decoded || !decoded.ok) return null;
+    const make = decoded.make;
+    const year = decoded.year;
+    if (!make || year == null) return null;
+    const hint = String(modelHint || "").trim().toLowerCase();
+    const hits = search({ type: "car_truck", make, year });
+    if (!hits.length) return null;
+    if (hint) {
+      const preferred = hits.find((e) => String(e.model || "").toLowerCase().includes(hint));
+      if (preferred) return preferred;
+    }
+    // Prefer shorter model names (base trim) over long packages when only make+year known.
+    return hits.slice().sort((a, b) => String(a.model || "").length - String(b.model || "").length)[0];
+  }
+
+  function matchYmm(year, make, model) {
+    const hits = search({
+      type: "car_truck",
+      year: year == null || year === "" ? null : Number(year),
+      make: make || null,
+      model: model || null,
+    });
+    return hits.length ? hits[0] : null;
+  }
+
   const api = {
     TYPE_LABELS,
     TYPE_ORDER,
@@ -157,7 +187,9 @@
     badge,
     cdiSourceKeys,
     entryLabel,
-    coversYear
+    coversYear,
+    matchFromVinBasics,
+    matchYmm
   };
 
   root.VehicleCatalog = api;
