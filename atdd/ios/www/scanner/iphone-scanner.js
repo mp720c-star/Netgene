@@ -163,8 +163,36 @@ function refreshAdapterProfile() {
   } catch (_) {
     /* cold start */
   }
-  adapterProfile = { id: "generic", label: "generic ELM-class", absCapable: true };
+  adapterProfile = {
+    id: "generic",
+    label: "generic ELM-class",
+    absCapable: "partial",
+    ebcmReach: "partial",
+  };
   return adapterProfile;
+}
+
+function moduleConfirmedThisSession(role) {
+  return !!gmlanConfirmedRoles[String(role || "").toLowerCase()];
+}
+
+function refuseUnverifiedModuleAction(actionLabel, role) {
+  const need = String(role || "module").toUpperCase();
+  log(
+    actionLabel +
+      " blocked: " +
+      need +
+      " was not confirmed on its own response ID this session. Run Probe ABS / EBCM (GMLAN read-only discovery) first. No clear/relearn was sent."
+  );
+  const session = diagSession();
+  if (session && typeof session.recordOutcome === "function") {
+    session.recordOutcome(
+      actionLabel,
+      false,
+      need + " unverified this session — clear/relearn disabled until RESPONDED_ON_EXPECTED_ID"
+    );
+  }
+  return false;
 }
 
 function absNoAnswerMessage(profile) {
@@ -403,6 +431,10 @@ function showCodes(codes, reply, label, options) {
           reply: reply,
           moduleResponded: opts.moduleResponded === true,
           endOfListSeen: opts.endOfListSeen === true,
+          incomplete: opts.incomplete === true,
+          timedOut: opts.timedOut === true,
+          cancelled: opts.cancelled === true,
+          partial: opts.partial === true,
           adapterConnected: true,
           commandSent: true,
         })
@@ -1507,6 +1539,10 @@ async function clearBcm() {
     log("Vehicle-changing commands are disabled (ATDD_RELEASE_GATES). No Clear BCM was sent.");
     return;
   }
+  if (!moduleConfirmedThisSession("bcm")) {
+    refuseUnverifiedModuleAction("Clear BCM", "bcm");
+    return;
+  }
   const accepted = await confirmClear("bcm");
   if (!accepted) {
     log("Clear BCM cancelled. Nothing was sent to the vehicle.");
@@ -1548,6 +1584,10 @@ async function clearVehicle() {
   if (!ready) return;
   if (!vehicleWritesAllowed()) {
     log("Vehicle-changing commands are disabled (ATDD_RELEASE_GATES). No Clear ABS / EBCM was sent.");
+    return;
+  }
+  if (!moduleConfirmedThisSession("ebcm")) {
+    refuseUnverifiedModuleAction("Clear ABS / EBCM", "ebcm");
     return;
   }
   const accepted = await confirmClear("abs");
@@ -1649,6 +1689,10 @@ async function clearDicDash() {
   if (!ready) return;
   if (!vehicleWritesAllowed()) {
     log("Vehicle-changing commands are disabled (ATDD_RELEASE_GATES). No Clear DIC / dash was sent.");
+    return;
+  }
+  if (!moduleConfirmedThisSession("bcm") || !moduleConfirmedThisSession("ebcm")) {
+    refuseUnverifiedModuleAction("Clear DIC / dash + ABS", "bcm+ebcm");
     return;
   }
   const accepted = await confirmClear("dic");
@@ -1923,6 +1967,10 @@ async function resetChassisAid(kind) {
     );
     return;
   }
+  if (!moduleConfirmedThisSession("ebcm")) {
+    refuseUnverifiedModuleAction("Reset " + String(kind || "chassis"), "ebcm");
+    return;
+  }
   let api;
   try {
     api = scanApi();
@@ -1939,9 +1987,9 @@ async function resetChassisAid(kind) {
     title: label + "?",
     body:
       explain +
-      " This probes chassis codes first, clears EBCM over J1850 + CAN, then re-checks codes. Success is shown only after clear-accept (54).",
+      " This probes chassis codes first, clears EBCM over J1850 + CAN, then re-reads accepted modules. Success requires attributed accept + zero-code re-read (not bare 54).",
     note:
-      "Mode 04 engine clear is not used. Lamps can stay lit until key-off / door / 60s / >10 mph even after a real accept. Active wheel-speed faults block a lasting reset.",
+      "Mode 04 engine clear is not used. Lamps can stay lit until key-off / door / 60s / >10 mph even after a verified clear. Active wheel-speed faults block a lasting reset.",
     confirmLabel: label,
   });
   if (!accepted) {
@@ -2826,12 +2874,17 @@ async function choose() {
           identity: String(adapterIdentity || "").trim(),
           profileId: profile.id,
           profileLabel: profile.label,
-          absCapable: !!profile.absCapable,
+          absCapable: profile.absCapable,
+          ebcmReach: profile.ebcmReach || (profile.absCapable === true ? "best-effort" : "partial"),
+          ebcmClaim: (caps && caps.ebcmClaim) || "",
         });
         if (caps && caps.unsupported) {
           caps.unsupported.forEach(function (item) {
             session.addUnsupported(item);
           });
+        }
+        if (caps && caps.ebcmClaim) {
+          log("EBCM capability: " + caps.ebcmClaim);
         }
         const sensors =
           scan && typeof scan.chassisSensorCapability === "function"

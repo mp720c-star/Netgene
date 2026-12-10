@@ -564,7 +564,12 @@
     if (scan && typeof scan.classifyAdapter === "function") {
       adapterProfile = scan.classifyAdapter(device && device.name, adapterIdentity);
     } else {
-      adapterProfile = { id: "generic", label: "generic ELM-class", absCapable: true };
+      adapterProfile = {
+        id: "generic",
+        label: "generic ELM-class",
+        absCapable: "partial",
+        ebcmReach: "partial"
+      };
     }
     return adapterProfile;
   }
@@ -646,12 +651,17 @@
         identity: String(adapterIdentity || "").trim(),
         profileId: profile.id,
         profileLabel: profile.label,
-        absCapable: !!profile.absCapable
+        absCapable: profile.absCapable,
+        ebcmReach: profile.ebcmReach || (profile.absCapable === true ? "best-effort" : "partial"),
+        ebcmClaim: (caps && caps.ebcmClaim) || ""
       });
       if (caps && caps.unsupported) {
         caps.unsupported.forEach(function (item) {
           session.addUnsupported(item);
         });
+      }
+      if (caps && caps.ebcmClaim) {
+        log("EBCM capability: " + caps.ebcmClaim);
       }
       const sensors =
         scan && typeof scan.chassisSensorCapability === "function"
@@ -2360,9 +2370,9 @@
       title: label + "?",
       body:
         explain +
-        " This probes chassis codes first, clears EBCM over J1850 + CAN, then re-checks codes. Success is shown only after clear-accept (54).",
+        " This probes chassis codes first, clears EBCM over J1850 + CAN, then re-reads accepted modules. Success requires attributed accept + zero-code re-read (not bare 54).",
       note:
-        "Mode 04 engine clear is not used. Lamps can stay lit until key-off / door / 60s / >10 mph even after a real accept. Active wheel-speed faults block a lasting reset.",
+        "Mode 04 engine clear is not used. Lamps can stay lit until key-off / door / 60s / >10 mph even after a verified clear. Active wheel-speed faults block a lasting reset.",
       confirmLabel: label
     });
     if (!accepted) {
@@ -2434,18 +2444,33 @@
       alsoPhysical04: false
     });
 
-    log("Step 3/4 — Re-probe chassis after clear.");
+    log("Step 3/4 — Re-read accepted EBCM modules after clear (silence is not success).");
+    const verified = await verifyAcceptedClearsLive(scan, absCleared.accepts, label);
+    reclassifyClearTargetsWithVerdicts(absCleared, verified);
     await probeAbsShortLive();
 
     let afterChassis = [];
-    // Prefer codes reported into the session by probe helpers when available.
     if (session) {
       const afterSnap = session.get();
       afterChassis = (afterSnap.chassisCodesAfter || afterSnap.chassisCodesBefore || []).slice();
     }
+    verified.verdicts.forEach(function (row) {
+      (row.verdict.returnedCodes || []).forEach(function (c) {
+        if (String(c).charAt(0) === "C" && afterChassis.indexOf(c) === -1) afterChassis.push(c);
+      });
+    });
     const blockers =
       (scan && typeof scan.blockingChassisCodes === "function" && scan.blockingChassisCodes(afterChassis)) ||
       [];
+
+    const clearReplies = [];
+    (absCleared.accepts || []).forEach(function (row) {
+      if (row && row.reply) clearReplies.push(row.reply);
+    });
+    (verified.verdicts || []).forEach(function (row) {
+      if (row && row.verdict && row.verdict.reply) clearReplies.push(row.verdict.reply);
+      else if (row && row.reply) clearReplies.push(row.reply);
+    });
 
     const failureActions =
       (scan &&
@@ -2461,9 +2486,10 @@
         ? scan.classifyDiagnosticFailure({
             profile: profile,
             clearAccepted: !!absCleared.clearedCount,
+            postClearVerified: !!verified.anyCleared && !verified.anyReturned && !blockers.length,
             chassisCodesAfter: afterChassis,
             attemptedClear: true,
-            replies: []
+            replies: clearReplies
           })
         : null;
     const classified =
@@ -2475,45 +2501,66 @@
       log("Classification: " + classified.classId + " — " + classified.summary);
     }
 
-    if (!absCleared.clearedCount || (classified && classified.success !== true && classified.classId !== "ACTIVE_VEHICLE_FAULT")) {
-      if (!absCleared.clearedCount) {
-        const explanation =
-          (classified && classified.summary) ||
-          absNoAnswerMessage(profile) +
-            " " +
-            label +
-            " did not receive clear-accept (54). Reporting FAILURE — not a successful reset.";
-        log(explanation);
-        if (classified && classified.classId === "ADAPTER_LIMITATION") {
-          log("ADAPTER_LIMITATION — do not confuse with a vehicle module pass.");
-        }
-        failureActions.forEach(function (step, i) {
-          log("Troubleshoot " + (i + 1) + ": " + step);
-        });
-        if (session) {
-          session.recordOutcome(label, false, explanation);
-          session.addCorrectiveActions(failureActions);
-          session.setCodesAfter([], afterChassis);
-        }
-        showStabilitrakPanel({
-          reason: "reset-miss",
-          body:
-            label +
-            " failed: " +
-            ((classified && classified.classId) || "CLEAR_NOT_ACCEPTED") +
-            ". No EBCM clear-accept (54). Follow the auto troubleshooting in the log."
-        });
-        showAdapterReachPanel({ reason: "no-accept" });
-        return;
+    if (!absCleared.clearedCount) {
+      const explanation =
+        (classified && classified.summary) ||
+        absNoAnswerMessage(profile) +
+          " " +
+          label +
+          " did not receive clear-accept (54). Reporting FAILURE — not a successful reset.";
+      log(explanation);
+      if (classified && classified.classId === "ADAPTER_LIMITATION") {
+        log("ADAPTER_LIMITATION — do not confuse with a vehicle module pass.");
       }
+      failureActions.forEach(function (step, i) {
+        log("Troubleshoot " + (i + 1) + ": " + step);
+      });
+      if (session) {
+        session.recordOutcome(label, false, explanation);
+        session.addCorrectiveActions(failureActions);
+        session.setCodesAfter([], afterChassis);
+      }
+      showStabilitrakPanel({
+        reason: "reset-miss",
+        body:
+          label +
+          " failed: " +
+          ((classified && classified.classId) || "CLEAR_NOT_ACCEPTED") +
+          ". No EBCM clear-accept (54). Follow the auto troubleshooting in the log."
+      });
+      showAdapterReachPanel({ reason: "no-accept" });
+      return;
     }
 
-    if (blockers.length || (classified && classified.classId === "ACTIVE_VEHICLE_FAULT")) {
+    // Accept alone is not success — silence / unverifiable re-read fails closed.
+    if (!verified.anyCleared && !verified.anyReturned && !blockers.length) {
+      const explanation =
+        (classified && classified.classId === "CLEAR_ACCEPT_SEEN" && classified.summary) ||
+        label +
+          " got a clear-accept, but the EBCM post-clear re-read did not verify zero codes. Silence is not success — reporting FAILURE.";
+      log(explanation);
+      failureActions.forEach(function (step, i) {
+        log("Troubleshoot " + (i + 1) + ": " + step);
+      });
+      if (session) {
+        session.recordOutcome(label, false, explanation);
+        session.addCorrectiveActions(failureActions);
+        session.setCodesAfter([], afterChassis);
+      }
+      showStabilitrakPanel({
+        reason: "reset-unverifiable",
+        body: explanation + " Probe ABS / EBCM and export the report before retrying.",
+        autoStartReset: false
+      });
+      return;
+    }
+
+    if (blockers.length || verified.anyReturned || (classified && classified.classId === "ACTIVE_VEHICLE_FAULT")) {
       const explanation =
         (classified && classified.classId === "ACTIVE_VEHICLE_FAULT" && classified.summary) ||
         label +
           " got clear-accept, but blocking chassis codes remain: " +
-          blockers.join(", ") +
+          (blockers.length ? blockers : afterChassis).join(", ") +
           ". Lamps will return until those faults are repaired. Not reporting a clean success.";
       log(explanation);
       failureActions.forEach(function (step, i) {
@@ -2532,14 +2579,28 @@
       return;
     }
 
+    if (!verified.anyCleared) {
+      const explanation =
+        (classified && classified.summary) ||
+        label + " clear-accept was not verified by a zero-code EBCM re-read. Not reporting success.";
+      log(explanation);
+      if (session) session.recordOutcome(label, false, explanation);
+      showStabilitrakPanel({
+        reason: "reset-unverifiable",
+        body: explanation,
+        autoStartReset: false
+      });
+      return;
+    }
+
     const okToReport =
       classified && typeof scan.assertNoFalseSuccess === "function"
         ? scan.assertNoFalseSuccess(classified).success === true
-        : !!absCleared.clearedCount;
+        : verified.anyCleared === true;
     if (!okToReport) {
       const explanation =
         (classified && classified.summary) ||
-        label + " blocked false success — clear-accept not verified.";
+        label + " blocked false success — clear-accept not verified by re-read.";
       log(explanation);
       if (session) session.recordOutcome(label, false, explanation);
       return;
@@ -2547,7 +2608,7 @@
 
     const successExplain =
       label +
-      " clear-accept verified (CLEAR_ACCEPT_VERIFIED). Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
+      " clear verified (CLEAR_ACCEPT_VERIFIED: accept + zero-code re-read). Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
       "Reporting clear success only — not inventing a lamp-off result.";
     log("Step 4/4 — " + successExplain);
     if (scan && typeof scan.postClearBrakeLampHint === "function") {
@@ -2565,7 +2626,7 @@
       reason: "reset-ok",
       body:
         label +
-        " accepted by EBCM. Complete the lamp reset now (key off → door → 60s → >10 mph). Tap Lamps still on if telltales remain.",
+        " verified by EBCM. Complete the lamp reset now (key off → door → 60s → >10 mph). Tap Lamps still on if telltales remain.",
       autoStartReset: true
     });
   }

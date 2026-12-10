@@ -30,6 +30,8 @@
         profileId: "",
         profileLabel: "",
         absCapable: null,
+        ebcmReach: null,
+        ebcmClaim: "",
         unsupported: []
       },
       moduleCommunication: [],
@@ -193,8 +195,13 @@
         "- Profile: " +
           (session.scanner.profileLabel || session.scanner.profileId || "(unknown)") +
           "  absCapable=" +
-          String(session.scanner.absCapable)
+          String(session.scanner.absCapable) +
+          "  ebcmReach=" +
+          String(session.scanner.ebcmReach || "(unset)")
       );
+      if (session.scanner.ebcmClaim) {
+        lines.push("- EBCM claim: " + session.scanner.ebcmClaim);
+      }
       if (session.scanner.unsupported.length) {
         lines.push("- Unsupported / limited on this adapter:");
         session.scanner.unsupported.forEach(function (u) {
@@ -317,8 +324,13 @@
         "- Profile: " +
           (session.scanner.profileLabel || session.scanner.profileId || "(unknown)") +
           "  absCapable=" +
-          String(session.scanner.absCapable)
+          String(session.scanner.absCapable) +
+          "  ebcmReach=" +
+          String(session.scanner.ebcmReach || "(unset)")
       );
+      if (session.scanner.ebcmClaim) {
+        lines.push("- EBCM claim: " + session.scanner.ebcmClaim);
+      }
       lines.push("- Detected protocol: " + (session.protocol || "(not recorded)"));
       lines.push("");
       lines.push("Probe field exchanges");

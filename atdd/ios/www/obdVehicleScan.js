@@ -176,8 +176,9 @@
 
   /**
    * Classify the connected dongle for ABS/EBCM reachability.
-   * FIXD is treated as ABS-capable: ATDD runs J1850 + aggressive CAN that the
-   * FIXD app does not expose. Chassis/generic keep CRA/flow-control preference.
+   * FIXD/generic are PARTIAL: ATDD still attempts J1850 + CAN beyond the FIXD
+   * app, but must not export absCapable=true (that oversold reach on Sierra).
+   * Chassis-class adapters keep absCapable=true; CRA/flow-control preferred.
    */
   function classifyAdapter(deviceName, identityText) {
     var blob = (String(deviceName || "") + " " + String(identityText || "")).toUpperCase();
@@ -185,20 +186,23 @@
       return Object.freeze({
         id: "chassis",
         label: "chassis-capable (OBDLink / Vgate / STN)",
-        absCapable: true
+        absCapable: true,
+        ebcmReach: "best-effort"
       });
     }
     if (/\bFIXD\b/.test(blob)) {
       return Object.freeze({
         id: "fixd",
         label: "FIXD-class (DUMMY DIAGNOSTICS ABS beyond FIXD app)",
-        absCapable: true
+        absCapable: "partial",
+        ebcmReach: "partial"
       });
     }
     return Object.freeze({
       id: "generic",
       label: "generic ELM-class",
-      absCapable: true
+      absCapable: "partial",
+      ebcmReach: "partial"
     });
   }
 
@@ -668,8 +672,11 @@
   /**
    * Classify chassis diagnostic outcomes so UI/logs never treat adapter silence
    * or active faults as a successful vehicle reset.
-   * Classes: CLEAR_ACCEPT_VERIFIED | ACTIVE_VEHICLE_FAULT | CLEAR_NOT_ACCEPTED |
-   * ADAPTER_LIMITATION | VEHICLE_COMM_FAILURE | INCONCLUSIVE
+   * Classes: CLEAR_ACCEPT_VERIFIED | CLEAR_ACCEPT_SEEN | ACTIVE_VEHICLE_FAULT |
+   * CLEAR_NOT_ACCEPTED | ADAPTER_LIMITATION | VEHICLE_COMM_FAILURE | INCONCLUSIVE
+   *
+   * success=true requires postClearVerified (attributed accept + zero-code re-read).
+   * Bare clear-accept alone is CLEAR_ACCEPT_SEEN / success=false.
    */
   function classifyDiagnosticFailure(context) {
     var ctx = context || {};
@@ -680,6 +687,7 @@
     });
     var joined = replies.join("\n");
     var accepted = ctx.clearAccepted === true;
+    var postClearVerified = ctx.postClearVerified === true;
     var blockers =
       typeof blockingChassisCodes === "function"
         ? blockingChassisCodes(ctx.chassisCodesAfter || [])
@@ -705,15 +713,27 @@
       });
     }
 
-    if (accepted) {
+    if (accepted && postClearVerified) {
       return Object.freeze({
         classId: "CLEAR_ACCEPT_VERIFIED",
         success: true,
         falseSuccessForbidden: true,
         summary:
-          "EBCM clear-accept (54) verified. This is clear success only — not a lamp-off claim. Finish key-off → door → 60s → drive >10 mph.",
+          "EBCM clear verified (accept + zero-code re-read). This is clear success only — not a lamp-off claim. Finish key-off → door → 60s → drive >10 mph.",
         ownerAction:
           "Complete the EBCM lamp self-test. If lamps return with codes, classify as ACTIVE_VEHICLE_FAULT after Probe ABS."
+      });
+    }
+
+    if (accepted) {
+      return Object.freeze({
+        classId: "CLEAR_ACCEPT_SEEN",
+        success: false,
+        falseSuccessForbidden: true,
+        summary:
+          "EBCM returned clear-accept (54), but post-clear module re-read did not verify zero codes. Not reporting reset success.",
+        ownerAction:
+          "Probe ABS / EBCM, export the diagnostic report, and retry only after an attributed zero-code re-read. Silence / NO DATA is not success."
       });
     }
 
@@ -775,9 +795,13 @@
         classId: "INCONCLUSIVE",
         success: false,
         falseSuccessForbidden: true,
-        summary: "Blocked false success — only CLEAR_ACCEPT_VERIFIED may report ok=true.",
-        ownerAction: c.ownerAction || "Re-run Probe ABS / Clear and require accept 54."
+        summary:
+          "Blocked false success — only CLEAR_ACCEPT_VERIFIED (accept + verified re-read) may report ok=true.",
+        ownerAction: c.ownerAction || "Re-run Probe ABS / Clear and require accept 54 plus zero-code re-read."
       });
+    }
+    if (c.classId === "CLEAR_ACCEPT_SEEN") {
+      return Object.freeze(Object.assign({}, c, { success: false, falseSuccessForbidden: true }));
     }
     if (c.success !== true) {
       return Object.freeze(Object.assign({}, c, { success: false, falseSuccessForbidden: true }));

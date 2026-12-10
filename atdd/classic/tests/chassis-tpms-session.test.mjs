@@ -134,7 +134,7 @@ const activeClass = scan.assertNoFalseSuccess(
 assert.equal(activeClass.success, false);
 assert.equal(activeClass.classId, "ACTIVE_VEHICLE_FAULT");
 
-const okClass = scan.assertNoFalseSuccess(
+const acceptOnly = scan.assertNoFalseSuccess(
   scan.classifyDiagnosticFailure({
     profile: { id: "chassis" },
     clearAccepted: true,
@@ -142,8 +142,25 @@ const okClass = scan.assertNoFalseSuccess(
     replies: ["54"]
   })
 );
+assert.equal(acceptOnly.success, false);
+assert.equal(acceptOnly.classId, "CLEAR_ACCEPT_SEEN");
+
+const okClass = scan.assertNoFalseSuccess(
+  scan.classifyDiagnosticFailure({
+    profile: { id: "chassis" },
+    clearAccepted: true,
+    postClearVerified: true,
+    chassisCodesAfter: [],
+    replies: ["54", "43 00"]
+  })
+);
 assert.equal(okClass.success, true);
 assert.equal(okClass.classId, "CLEAR_ACCEPT_VERIFIED");
+
+const fixdAdapter = scan.classifyAdapter("FIXD", "ELM327 v1.5");
+assert.equal(fixdAdapter.absCapable, "partial");
+assert.equal(fixdAdapter.ebcmReach, "partial");
+assert.match(scan.scannerCapabilityMatrix(fixdAdapter).ebcmClaim, /PARTIAL/i);
 
 const eol = scan.parseMode03StyleCodes("43 01 33 00 00");
 assert.ok(eol.codes.includes("P0133") || eol.codes.length >= 1);

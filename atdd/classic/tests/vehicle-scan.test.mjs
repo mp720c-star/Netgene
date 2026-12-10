@@ -153,8 +153,11 @@ assert.deepEqual(list(scan.CHASSIS_EBCM_SETUP), ["ATH1", "ATAL", "ATCAF1", "ATST
 assert.equal(scan.classifyAdapter("OBDLink CX", "STN2120").id, "chassis");
 assert.equal(scan.classifyAdapter("Vgate iCar Pro", "").id, "chassis");
 assert.equal(scan.classifyAdapter("FIXD", "ELM327").id, "fixd");
-assert.equal(scan.classifyAdapter("FIXD", "ELM327").absCapable, true);
+assert.equal(scan.classifyAdapter("FIXD", "ELM327").absCapable, "partial");
+assert.equal(scan.classifyAdapter("FIXD", "ELM327").ebcmReach, "partial");
 assert.equal(scan.classifyAdapter("VEEPEAK", "ELM327 v1.5").id, "generic");
+assert.equal(scan.classifyAdapter("VEEPEAK", "ELM327 v1.5").absCapable, "partial");
+assert.equal(scan.classifyAdapter("OBDLink CX", "STN2120").absCapable, true);
 assert.deepEqual(
   list(scan.ebcmHeaderAttempts({ request: "241", response: "641" }, { id: "fixd" })[0].commands),
   ["ATSH241", "ATCRA641", "ATFCSH241", "ATFCSD300000", "ATFCSM1"]
