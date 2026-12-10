@@ -12,7 +12,7 @@ if (!["ios", "android"].includes(platform)) throw new Error("Choose ios or andro
 function copySite(source, destination) {
   fs.cpSync(source, destination, {
     recursive: true,
-    filter: (file) => !["sw.js", "tests", "SOURCE.txt", "cdi-models.json"].includes(path.basename(file)),
+    filter: (file) => !["sw.js", "tests", "SOURCE.txt", "cdi-models.json", "ddtEngine.js", "resistance.js"].includes(path.basename(file)),
   });
 }
 
@@ -35,7 +35,12 @@ if (platform === "android") {
   const entry = path.join(out, "index.html");
   let html = fs.readFileSync(entry, "utf8").replace(/\r\n/g, "\n");
   html = replaceOnce(html, '<script src="./bluetooth.js"></script>', '<script type="module" src="./scanner/iphone-scanner.js"></script>');
-  html = replaceOnce(html, '<details class="extra card" id="privacyCard">\n          <summary>Privacy', '<p><a href="./tools/index.html#cdi">Ignition & electrical diagnostics</a></p>\n        <details class="extra card" id="privacyCard">\n          <summary>Privacy');
+  // Legal pack summary text must stay in sync with classic/index.html (builds 52–53+).
+  html = replaceOnce(
+    html,
+    '<details class="extra card" id="privacyCard">\n          <summary>Legal, privacy, support &amp; fees</summary>',
+    '<p><a href="./tools/index.html#obd2">Connect Scanner</a></p>\n        <details class="extra card" id="privacyCard">\n          <summary>Legal, privacy, support &amp; fees</summary>'
+  );
   fs.writeFileSync(entry, html);
   const cdi = path.join(tools, "index.html");
   let cdiHtml = fs.readFileSync(cdi, "utf8");
