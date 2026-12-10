@@ -493,3 +493,23 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Innova protocol | not implemented; no fabricated commands |
 | Regression | `npm test` exit 0 |
 | Layout check | Chrome at 485px and 844px, five tabs, no horizontal overflow |
+
+---
+
+## Entry — 2026-12-10 ~10:45 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Apple build 68 upload is running. The one-shot push trigger is removed so later pushes do not upload again.
+
+### Progress
+
+- [x] Actions run https://github.com/mp720c-star/Netgene/actions/runs/48596533100 queued from commit `8b91ba5`
+- [x] That commit sets `ATDD_BUILD_NUMBER` 68 and `ATDD_UPLOAD` true
+- [ ] Apple processing is not finished
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Run | https://github.com/mp720c-star/Netgene/actions/runs/48596533100 |
+| Requested build | 68 |
