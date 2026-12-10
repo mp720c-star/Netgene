@@ -1,10 +1,13 @@
 name: atdd-ios-testflight
 
 on:
-  # Push trigger removed after run 48641860259 was queued.
-  # That run uploads Apple build 70 (build 69 plus the reference home layout).
-  # Further pushes must not start another archive or TestFlight upload.
-  # Build 66, Build 67, Build 68, and Build 69 must not be uploaded again.
+  # One upload of Apple build 71. Build 69 and 70 call requestGeometryUpdate,
+  # which leaves every button dead on iOS 26+. Remove this push trigger after
+  # the run is queued.
+  # Build 66, Build 67, Build 68, Build 69, and Build 70 must not be uploaded again.
+  push:
+    branches:
+      - cursor/atdd-home-layout-adc6
   workflow_dispatch:
     inputs:
       upload:
@@ -34,6 +37,8 @@ concurrency:
 
 env:
   # Build the branch selected in Run workflow. That branch holds the ATDD Connect source.
+  ATDD_UPLOAD: "true"
+  ATDD_BUILD_NUMBER: "71"
   BUNDLE_ID: com.netgene.atdd.ble
   EXPECTED_PROFILE_UUID: ce2e5ad5-a404-44da-9d64-18e53beb419b
   WORKSPACE: atdd/ios/ios/App/App.xcworkspace
