@@ -419,3 +419,25 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Pairing | Owner report only. Not observed by this VM |
 | Upload | https://github.com/mp720c-star/Netgene/actions/runs/48589761435 · upload step success |
 | Apple processing | step still running |
+
+---
+
+## Entry — 2026-12-10 ~10:28 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine reported that the Innova pairs with a button to the phone via Bluetooth. Record the method. Do not treat it as a Dummy Diagnostics session.
+
+### Progress
+
+- [x] Pairing method recorded from the owner: button to the phone via Bluetooth
+- [x] Companion app remains Repair Sol 2. Radio generation, classic or low-energy, was not captured
+- [x] Verified compatibility stays 0
+- [ ] No GATT service list has been captured
+- [ ] Apple processing for Build 67 was still running at this entry
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Pairing method | button to phone via Bluetooth, owner report only |
+| Observed by this VM | no |

@@ -3331,7 +3331,7 @@ async function choose() {
       log("No diagnostic command was sent. GATT services: " + seen);
       if (nameProfile.catalogId === "innova-3020rs") {
         log(
-          "INNOVA 3020RS experimental discovery. Owner reports it pairs with Repair Sol 2. This app is not Repair Sol 2. Pairing is not a verified scan and not a successful diagnostic."
+          "INNOVA 3020RS experimental discovery. Owner reports it pairs with a button to the phone via Bluetooth, using Repair Sol 2. This app is not Repair Sol 2. Pairing is not a verified scan and not a successful diagnostic."
         );
       }
     }

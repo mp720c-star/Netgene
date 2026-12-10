@@ -182,14 +182,15 @@
       driverId: "discover-only",
       match: /INNOVA[\s-]*3020|3020\s*RS/i,
       products: ["3020RS"],
-      bluetoothType: "BLE",
+      bluetoothType: "Bluetooth",
       hardwareRevision: null,
       firmware: null,
       serviceUuids: [],
       companionApp: "Repair Sol 2",
       pairsWithCompanionApp: "owner-reported",
+      pairingMethod: "button to phone via Bluetooth",
       documentation:
-        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2, and the scanner pairs. This catalog has no protocol or service-UUID document for that app. Pairing was not observed by Dummy Diagnostics and is not a verified session.",
+        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2. The scanner pairs with a button to the phone via Bluetooth. Classic versus low-energy was not captured. This catalog has no protocol or service-UUID document. Pairing was not observed by Dummy Diagnostics and is not a verified session.",
       limitations:
         "Experimental GATT discovery and logging only. No ELM, clear, or relearn command is sent. Owner-reported pairing is not a Dummy Diagnostics connection.",
     },
@@ -375,6 +376,7 @@
       limitations: (entry && entry.limitations) || null,
       companionApp: (entry && entry.companionApp) || null,
       pairsWithCompanionApp: (entry && entry.pairsWithCompanionApp) || null,
+      pairingMethod: (entry && entry.pairingMethod) || null,
       products: entry && entry.products ? Object.freeze(entry.products.slice()) : Object.freeze(["Generic BLE OBD"]),
       protocolNotes: PROTOCOL_NOTES[classId] || PROTOCOL_NOTES.generic,
     });

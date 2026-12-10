@@ -113,6 +113,8 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
   assert.equal(innova.serviceUuids.length, 0);
   assert.equal(innova.companionApp, "Repair Sol 2");
   assert.equal(innova.pairsWithCompanionApp, "owner-reported");
+  assert.equal(innova.pairingMethod, "button to phone via Bluetooth");
+  assert.equal(innova.bluetoothType, "Bluetooth");
   assert.equal(innova.verified, false);
   const ui = ble.uiFeatures(innova, { writesAllowed: true, vehicleIdentified: true });
   assert.equal(ui.readCodes, false);
