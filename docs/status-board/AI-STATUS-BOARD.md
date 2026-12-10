@@ -247,4 +247,5 @@ Safest path: keep `main` frozen · build on `cursor/unified-ai-platform-b8a1` ·
 | Resume point | PR #72 `4eb75c1` · run 62 https://github.com/mp720c-star/Netgene/actions/runs/48479567134 |
 | Prior archive | Build 65 · https://github.com/mp720c-star/Netgene/actions/runs/48495299921 |
 | This change | operation outcomes + stationary gate. CASE stays off. Field clears stay on |
+| Archive | Run 66 in progress · https://github.com/mp720c-star/Netgene/actions/runs/48552776061 · build number 66 · upload not armed |
 | Hardware | NOT_TESTED |
