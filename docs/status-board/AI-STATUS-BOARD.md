@@ -441,3 +441,28 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | --- | --- |
 | Pairing method | button to phone via Bluetooth, owner report only |
 | Observed by this VM | no |
+
+---
+
+## Entry — 2026-12-10 ~10:32 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Apple marked Dummy Diagnostics build 67 VALID. It can be installed from TestFlight. The Innova no-command logger is not in that build.
+
+### Progress
+
+- [x] Actions run 70 completed successfully
+- [x] Export method `app-store-connect`, profile `ce2e5ad5-a404-44da-9d64-18e53beb419b`, `CFBundleVersion` 67, `get-task-allow=false`, codesign verified
+- [x] Apple upload succeeded. Delivery UUID `321e25b0-55b7-4387-84b2-f17e10cd1fd2`. Apple received it at 10:26 AM America/Chicago
+- [x] `APPLE_PROCESSING_STATE=VALID` for build 67, marketing version 1.2.0, recorded at 10:28 AM America/Chicago
+- [ ] Physical FIXD and Innova results remain **NOT_TESTED**
+- [ ] The Innova discovery logger is only in the branch tip, not in this IPA
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Run | https://github.com/mp720c-star/Netgene/actions/runs/48589761435 |
+| Apple state | VALID |
+| Build | 67 · `com.netgene.atdd.ble` · 1.2.0 |
+| IPA source | `38452a5` / app source `8d619ca` |

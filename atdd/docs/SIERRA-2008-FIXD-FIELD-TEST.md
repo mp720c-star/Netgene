@@ -81,7 +81,7 @@ Parked, engine off, FIXD connected, BCM and EBCM already confirmed. This section
 
 Michael Paine reported the Innova connected at about 10:24 AM America/Chicago on December 10, 2026, named its phone app Repair Sol 2, and reported that it pairs with a button to the phone via Bluetooth. This computer has no Bluetooth radio and received no GATT log. That pairing is not a Dummy Diagnostics session and is not a verified read or clear. Dummy Diagnostics does not send Repair Sol 2 commands.
 
-The build uploading as Apple build 67 still sends `ATI` and `ATDP` before it classifies Innova as a tool this app cannot drive. Do not treat that session as a scan.
+Apple build 67 is on TestFlight and still sends `ATI` and `ATDP` before it classifies Innova as a tool this app cannot drive. Do not treat that session as a scan.
 
 The next app build, after it is on the phone, should:
 
