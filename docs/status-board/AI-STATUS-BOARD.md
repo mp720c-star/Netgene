@@ -395,3 +395,27 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Companion app | Repair Sol 2, owner report only |
 | Protocol document | none |
 | Service UUIDs | blank |
+
+---
+
+## Entry — 2026-12-10 ~10:27 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine reported that the Innova pairs. Record pairing as an owner report. Do not treat it as a Dummy Diagnostics session. The TestFlight upload step for Build 67 succeeded, and Apple processing is still being recorded.
+
+### Progress
+
+- [x] Owner report: the Innova pairs. Companion app remains Repair Sol 2
+- [x] Pairing is recorded as `owner-reported`. Verified compatibility stays 0
+- [x] Actions run 70 completed the TestFlight upload step
+- [ ] Apple processing state is not confirmed in this entry
+- [ ] No GATT service list has been captured
+- [ ] The uploading IPA does not include the no-command Innova logger
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Pairing | Owner report only. Not observed by this VM |
+| Upload | https://github.com/mp720c-star/Netgene/actions/runs/48589761435 · upload step success |
+| Apple processing | step still running |

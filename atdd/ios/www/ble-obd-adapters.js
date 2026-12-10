@@ -187,10 +187,11 @@
       firmware: null,
       serviceUuids: [],
       companionApp: "Repair Sol 2",
+      pairsWithCompanionApp: "owner-reported",
       documentation:
-        "Owner report, 2026-12-10: the Innova companion app on the phone is named Repair Sol 2. This catalog has no protocol or service-UUID document for that app. Dummy Diagnostics is not Repair Sol 2.",
+        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2, and the scanner pairs. This catalog has no protocol or service-UUID document for that app. Pairing was not observed by Dummy Diagnostics and is not a verified session.",
       limitations:
-        "Experimental GATT discovery and logging only. No ELM, clear, or relearn command is sent. Not a verified diagnostic session.",
+        "Experimental GATT discovery and logging only. No ELM, clear, or relearn command is sent. Owner-reported pairing is not a Dummy Diagnostics connection.",
     },
     { id: "innova", brand: "Innova", classId: "proprietary", supportTier: "unsupported", match: /\bINNOVA\b/i, products: ["Innova"] },
     { id: "bosch", brand: "Bosch", classId: "proprietary", match: /\bBOSCH\b|ADS.?3/i, products: ["Bosch ADS", "Bosch BLE"] },
@@ -373,6 +374,7 @@
       documentation: (entry && entry.documentation) || null,
       limitations: (entry && entry.limitations) || null,
       companionApp: (entry && entry.companionApp) || null,
+      pairsWithCompanionApp: (entry && entry.pairsWithCompanionApp) || null,
       products: entry && entry.products ? Object.freeze(entry.products.slice()) : Object.freeze(["Generic BLE OBD"]),
       protocolNotes: PROTOCOL_NOTES[classId] || PROTOCOL_NOTES.generic,
     });
