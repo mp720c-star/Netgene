@@ -612,3 +612,24 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Actions run number | 71 |
 | TestFlight / CFBundleVersion | 68 |
 | Copy check | `verify-shipped-copies.mjs` passed |
+
+---
+
+## Entry — 2026-12-10 ~12:26 PM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** The reported errors are landscape and a missed Innova on TestFlight build 68. Those corrections are already in this branch. Apple build 69 is the upload that puts them on the phone.
+
+### Progress
+
+- [x] `npm test` exited 0 on `cfa6189`, including the portrait lock and the shipped-copy check
+- [x] One-shot upload sets `ATDD_BUILD_NUMBER` 69 and `ATDD_UPLOAD` true
+- [ ] Apple processing for build 69 is not finished
+- [ ] A real vehicle has not been tested
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Installed build being replaced | 68 |
+| Requested build | 69 |
