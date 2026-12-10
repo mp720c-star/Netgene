@@ -1,10 +1,8 @@
 name: atdd-ios-testflight
 
 on:
-  # TEMP one-shot #2: archive-only for 4eb75c1 (no simulator; upload=false). Remove after run starts.
-  push:
-    branches:
-      - cursor/atdd-eng-order-honesty-dd1d
+  # Push one-shot removed after dim-light scan hang fix upload run 47637196202 started.
+  # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
   workflow_dispatch:
     inputs:
       upload:
@@ -29,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: atdd-ios-testflight-buildonly-62b
+  group: atdd-ios-testflight
   cancel-in-progress: false
 
 env:
@@ -48,7 +46,6 @@ jobs:
       - name: Check out ATDD Connect
         uses: actions/checkout@v4
         with:
-          ref: 4eb75c1ab73581607f021648eca6fdd4e6d3e040
           persist-credentials: false
 
       - uses: actions/setup-node@v4
@@ -60,7 +57,7 @@ jobs:
           MARKETING_VERSION: ${{ inputs.marketing_version || '1.2.0' }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "4eb75c1ab73581607f021648eca6fdd4e6d3e040"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -f atdd/ios/package.json
           test -f atdd/ios/package-lock.json
           grep -q 'registerPlugin("BluetoothLe")' atdd/web/js/capacitor-ble-transport.js
@@ -97,11 +94,11 @@ jobs:
           node tests/stored-codes.test.mjs
 
       - name: Open the actual app in the iPhone simulator
-        if: ${{ false }}
+        if: ${{ inputs.private_device_test }}
         run: bash atdd/ios/tests/verify-simulator.sh
 
       - name: Find existing registered-device profiles for ATDD
-        if: ${{ github.event_name == 'push' || (inputs.private_device_test && inputs.upload != true) }}
+        if: ${{ inputs.private_device_test && !inputs.upload }}
         env:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -239,7 +236,6 @@ jobs:
       - name: Verify the contents and signature of the exported iPhone app
         env:
           IPA_PATH: ${{ steps.export.outputs.path }}
-          MARKETING_VERSION: ${{ inputs.marketing_version || '1.2.0' }}
         run: |
           set -euo pipefail
           /usr/bin/ditto -x -k "$IPA_PATH" "$RUNNER_TEMP/ipa-check"
@@ -253,39 +249,6 @@ jobs:
           node atdd/ios/scripts/verify-ios-content.mjs "$app/public"
           node -e 'const c=require(process.argv[1]); if(!c.packageClassList.includes("BluetoothLe"))process.exit(1)' "$app/capacitor.config.json"
           shasum -a 256 "$IPA_PATH"
-
-          {
-            echo "SOURCE_COMMIT=$(git rev-parse HEAD)"
-            echo "TRIGGER_COMMIT=$GITHUB_SHA"
-            echo "BUILD_NUMBER=$GITHUB_RUN_NUMBER"
-            echo "MARKETING_VERSION=${MARKETING_VERSION:-1.2.0}"
-            echo "BUNDLE_ID=$BUNDLE_ID"
-            echo "EXPORT_METHOD=${{ steps.profile.outputs.method }}"
-            echo "PROFILE_NAME=${{ steps.profile.outputs.name }}"
-            echo "IPA_SHA256=$(shasum -a 256 "$IPA_PATH" | awk '{print $1}')"
-            echo "CODESIGN=verified-deep-strict"
-            echo "UPLOAD=false"
-          } | tee "$RUNNER_TEMP/atdd-build62-summary.txt"
-          security cms -D -i "$app/embedded.mobileprovision" > "$RUNNER_TEMP/embedded-profile.plist"
-          /usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/embedded-profile.plist" | tee -a "$RUNNER_TEMP/atdd-build62-summary.txt"
-          /usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/embedded-profile.plist" | tee -a "$RUNNER_TEMP/atdd-build62-summary.txt"
-          if /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' "$RUNNER_TEMP/embedded-profile.plist" >/dev/null 2>&1; then
-            echo "PROVISIONED_DEVICES=yes" | tee -a "$RUNNER_TEMP/atdd-build62-summary.txt"
-          else
-            echo "PROVISIONED_DEVICES=no (App Store / no device list)" | tee -a "$RUNNER_TEMP/atdd-build62-summary.txt"
-          fi
-
-      - name: Save build summary (no public IPA)
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: atdd-build-summary-${{ github.run_number }}
-          path: |
-            ${{ runner.temp }}/atdd-build62-summary.txt
-            ${{ runner.temp }}/atdd-simulator-boot.log
-            ${{ runner.temp }}/atdd-simulator-build.log
-          if-no-files-found: ignore
-          retention-days: 14
 
       - name: Encrypt the build for the requesting computer
         if: ${{ !inputs.upload && inputs.artifact_recipient != '' }}
@@ -311,7 +274,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the verified build to TestFlight
-        if: ${{ inputs.upload == true }}
+        if: ${{ inputs.upload || github.event_name == 'push' }}
         uses: apple-actions/upload-testflight-build@v2
         with:
           app-path: ${{ steps.export.outputs.path }}
@@ -320,7 +283,7 @@ jobs:
           api-private-key: ${{ secrets.ASC_PRIVATE_KEY }}
 
       - name: Record Apple processing status
-        if: ${{ inputs.upload == true }}
+        if: ${{ inputs.upload || github.event_name == 'push' }}
         env:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
