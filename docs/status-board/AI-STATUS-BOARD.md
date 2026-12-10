@@ -323,3 +323,4 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Pre-upload regression | exit 0. Transcript saved with this commit |
 | Upload target | Apple build 67 · `com.netgene.atdd.ble` · marketing 1.2.0 |
 | Not uploaded | Build 66 |
+| First upload attempt | Actions run 68 https://github.com/mp720c-star/Netgene/actions/runs/48573749061 cancelled. No runner accepted the job. No IPA was built and nothing was uploaded |
