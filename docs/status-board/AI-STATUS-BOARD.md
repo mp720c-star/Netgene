@@ -635,3 +635,29 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Requested build | 69 |
 
 Apple rejected the first upload of build 69. Error 90474: an iPad-capable app cannot list portrait alone unless it requires the full screen. `UIRequiresFullScreen` is now set. The iPhone orientation list remains portrait only. The upload is being sent again as build 69 because Apple did not accept the first file.
+
+---
+
+## Entry — 2026-12-10 ~12:42 PM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Apple marked Dummy Diagnostics build 69 VALID. It is the portrait-only build that also names an Innova advertisement.
+
+### Progress
+
+- [x] The first upload, run 48616415106, failed with Apple error 90474. Build 69 was not accepted then
+- [x] `UIRequiresFullScreen` is set. The iPhone orientation list is portrait only
+- [x] Actions run 48617268028 completed. Export method `app-store-connect`, `CFBundleVersion` 69, `get-task-allow=false`
+- [x] Delivery UUID `6aff7b32-cf1c-4f63-8f28-8036fda4e6b4`. Apple received it at 12:41 PM America/Chicago
+- [x] `APPLE_PROCESSING_STATE=VALID` for build 69, marketing version 1.2.0, recorded at 12:42 PM America/Chicago
+- [ ] The log line `BUILD_NUMBER=73` is `GITHUB_RUN_NUMBER`, not the TestFlight build
+- [ ] A real vehicle has not been tested. The Innova command set is still unknown
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Run | https://github.com/mp720c-star/Netgene/actions/runs/48617268028 |
+| Apple state | VALID |
+| Build | 69 · `com.netgene.atdd.ble` · 1.2.0 |
+| Source | `049df5e` |
