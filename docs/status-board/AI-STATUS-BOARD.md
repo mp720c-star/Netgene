@@ -633,3 +633,5 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | --- | --- |
 | Installed build being replaced | 68 |
 | Requested build | 69 |
+
+Apple rejected the first upload of build 69. Error 90474: an iPad-capable app cannot list portrait alone unless it requires the full screen. `UIRequiresFullScreen` is now set. The iPhone orientation list remains portrait only. The upload is being sent again as build 69 because Apple did not accept the first file.

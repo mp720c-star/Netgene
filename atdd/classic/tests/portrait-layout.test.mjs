@@ -15,6 +15,7 @@ const ipad = plist.match(/<key>UISupportedInterfaceOrientations~ipad<\/key>\s*<a
 assert.ok(ipad, "iPad orientation list is present");
 const ipadOrientations = [...ipad[1].matchAll(/<string>([^<]+)<\/string>/g)].map((match) => match[1]);
 assert.deepEqual(ipadOrientations, ["UIInterfaceOrientationPortrait"]);
+assert.match(plist, /<key>UIRequiresFullScreen<\/key>\s*<true\/>/);
 
 const swift = ["AppDelegate.swift", "SceneDelegate.swift"]
   .map((name) => fs.readFileSync(path.join(atdd, "ios/ios/App/App", name), "utf8"))
