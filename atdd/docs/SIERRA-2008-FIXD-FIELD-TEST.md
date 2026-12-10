@@ -81,11 +81,11 @@ Parked, engine off, FIXD connected, BCM and EBCM already confirmed. This section
 
 Michael Paine reported the Innova connected at about 10:24 AM America/Chicago on December 10, 2026, named its phone app Repair Sol 2, and reported that it pairs with a button to the phone via Bluetooth. This computer has no Bluetooth radio and received no GATT log. That pairing is not a Dummy Diagnostics session and is not a verified read or clear. Dummy Diagnostics does not send Repair Sol 2 commands.
 
-Apple build 67 is on TestFlight and still sends `ATI` and `ATDP` before it classifies Innova as a tool this app cannot drive. Do not treat that session as a scan.
+Apple build 67 is on TestFlight and failed field testing. It required an ELM327 write/notify channel and sent `ATI` and `ATDP`. Repair Sol 2 speaks a different protocol, so that session is not a scan.
 
-The next app build, after it is on the phone, should:
+Build 68 opens the Bluetooth link first, lists GATT services, and sends no command unless the scanner is classified as ELM327 and a write/notify channel exists. On the phone:
 
 1. Connect the 3020RS and leave the engine off.
-2. Confirm the log says `No diagnostic command was sent` and `INNOVA 3020RS experimental discovery`.
-3. Copy the `GATT services:` line into the report. Service UUIDs stay blank in the catalog until that line exists.
-4. Leave every diagnostic button hidden. A connect line is not a successful read or clear.
+2. Confirm the log says `DUMMY DIAGNOSTICS Bluetooth link is open` and `No diagnostic command was sent`.
+3. Copy the `GATT:` line into the report. Service UUIDs stay blank in the catalog until that line exists.
+4. Leave every diagnostic button hidden. A Bluetooth link is not a successful read or clear.

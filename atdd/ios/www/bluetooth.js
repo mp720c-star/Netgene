@@ -95,7 +95,7 @@
     const el = byId("btLog");
     if (!el) return;
     const line = String(msg);
-    el.textContent = el.textContent && el.textContent !== "Idle. Tap Connect, with the adapter powered in the OBD port."
+    el.textContent = el.textContent && el.textContent !== "Idle. DUMMY DIAGNOSTICS. Tap Connect with the scanner powered. Press the scanner pair button, then pick it in the iPhone list."
       ? el.textContent + "\n" + line
       : line;
     el.scrollTop = el.scrollHeight;
@@ -219,19 +219,19 @@
       if (!visible) node.disabled = true;
       else node.disabled = busy || !enabledWhenVisible;
     }
-    show("btnBtReadCodes", feat.readCodes, connected);
-    show("btnBtProbeAbs", feat.probeAbs, connected);
-    show("btnBtClearEcm", feat.clearEcm, connected);
-    show("btnBtClearBcm", feat.clearBcm, connected);
-    show("btnBtClearVehicle", feat.clearEbcm, connected);
-    show("btnBtClearDicDash", feat.clearDicDash, connected);
-    show("btnBtResetAbs", feat.resetAbs, connected);
-    show("btnBtResetTraction", feat.resetTraction, connected);
-    show("btnBtResetStabilitrak", feat.resetStabilitrak, connected);
-    show("btnBtCamCrankRelearn", feat.caseRelearn, connected);
-    show("btnBtTpmsRelearn", feat.tpmsGuide, true);
-    show("btnBtAdapterReach", feat.adapterReach, true);
-    show("btnBtStabilitrak", feat.stabilitrakPanel, true);
+    show("btnBtReadCodes", connected && feat.readCodes, connected);
+    show("btnBtProbeAbs", connected && feat.probeAbs, connected);
+    show("btnBtClearEcm", connected && feat.clearEcm, connected);
+    show("btnBtClearBcm", connected && feat.clearBcm, connected);
+    show("btnBtClearVehicle", connected && feat.clearEbcm, connected);
+    show("btnBtClearDicDash", connected && feat.clearDicDash, connected);
+    show("btnBtResetAbs", connected && feat.resetAbs, connected);
+    show("btnBtResetTraction", connected && feat.resetTraction, connected);
+    show("btnBtResetStabilitrak", connected && feat.resetStabilitrak, connected);
+    show("btnBtCamCrankRelearn", connected && feat.caseRelearn, connected);
+    show("btnBtTpmsRelearn", connected && feat.tpmsGuide, true);
+    show("btnBtAdapterReach", connected && feat.adapterReach, true);
+    show("btnBtStabilitrak", connected && feat.stabilitrakPanel, true);
     const vehicleLine = byId("btVehicleIdentity");
     if (vehicleLine) {
       const bits = ["Vehicle: " + primaryVehicleLabel()];
@@ -976,7 +976,13 @@
           /* storage unavailable */
         }
       }
-      log("Connected to " + (device.name || "adapter") + ". Adapter profile: " + profile.label + ".");
+      log(
+        "DUMMY DIAGNOSTICS Bluetooth link is open to " +
+          (device.name || "adapter") +
+          ". Adapter profile: " +
+          profile.label +
+          ". This is not a successful scan."
+      );
       log("Diagnostic buttons stay hidden. Support tier: " + (profile.supportTier || preview.id) + ".");
       setSessionVehicle((previewScan && previewScan.UNKNOWN_VEHICLE) || null);
       setBusy(false);
@@ -3260,19 +3266,19 @@
     const criteria = (proc && proc.successCriteria) || [];
     const session = diagSession();
     const explanation =
-      "Owner confirmed TPMS relearn completion (horn chirps / TIRE LEARNING ACTIVE cleared). No scanner-programmed sensor IDs were written.";
-    log("TPMS relearn success confirmed by owner.");
+      "Owner tapped the TPMS check. Dummy Diagnostics did not receive a vehicle confirmation. No scanner-programmed sensor IDs were written.";
+    log("Owner tapped the TPMS check. Dummy Diagnostics did not receive a vehicle confirmation, so this is not a successful relearn.");
     criteria.forEach(function (c, i) {
       log("TPMS check " + (i + 1) + ": " + c);
     });
     if (session) {
-      session.recordOutcome("TPMS relearn", true, explanation);
+      session.recordOutcome("TPMS relearn", false, explanation);
       session.logEvent("tpms-success", explanation);
     }
     const panel = byId("tpmsPanel");
     if (panel) {
       const body = byId("tpmsPanelBody");
-      if (body) body.textContent = "Relearn marked complete. Set placard pressures and verify the TPMS lamp is off.";
+      if (body) body.textContent = "The app did not receive a vehicle confirmation. Check the horn chirp and the TPMS lamp on the truck.";
     }
   }
 

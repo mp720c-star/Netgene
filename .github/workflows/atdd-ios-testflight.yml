@@ -1,10 +1,11 @@
 name: atdd-ios-testflight
 
 on:
-  # Push trigger removed after run 48589761435 was queued.
-  # That run is the third attempt to upload Apple build 67.
-  # Further pushes must not start another archive or TestFlight upload.
-  # Build 66 (run 48552776061) stays suspended and must not be uploaded.
+  # One upload of Apple build 68. Remove this push trigger after the run is queued.
+  # Do not upload Build 66 or Build 67 again.
+  push:
+    branches:
+      - cursor/atdd-build68-8b12
   workflow_dispatch:
     inputs:
       upload:
@@ -34,6 +35,8 @@ concurrency:
 
 env:
   # Build the branch selected in Run workflow. That branch holds the ATDD Connect source.
+  ATDD_UPLOAD: "true"
+  ATDD_BUILD_NUMBER: "68"
   BUNDLE_ID: com.netgene.atdd.ble
   EXPECTED_PROFILE_UUID: ce2e5ad5-a404-44da-9d64-18e53beb419b
   WORKSPACE: atdd/ios/ios/App/App.xcworkspace

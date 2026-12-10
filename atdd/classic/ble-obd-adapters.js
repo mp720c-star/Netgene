@@ -103,7 +103,7 @@
       resetAbs: false,
       resetTraction: false,
       resetStabilitrak: false,
-      tpmsGuide: true,
+      tpmsGuide: false,
       caseRelearn: false,
       absCapable: false,
       ebcmReach: "unsupported",
@@ -119,7 +119,7 @@
       resetAbs: false,
       resetTraction: false,
       resetStabilitrak: false,
-      tpmsGuide: true,
+      tpmsGuide: false,
       caseRelearn: false,
       absCapable: false,
       ebcmReach: "unsupported",
@@ -408,10 +408,10 @@
       resetAbs: elm && f.resetAbs && writes && vehicleReady,
       resetTraction: elm && f.resetTraction && writes && vehicleReady,
       resetStabilitrak: elm && f.resetStabilitrak && writes && vehicleReady,
-      tpmsGuide: f.tpmsGuide !== false,
+      tpmsGuide: elm && f.tpmsGuide !== false,
       caseRelearn: elm && f.caseRelearn && caseGate && vehicleReady,
       elmAt: elm,
-      adapterReach: true,
+      adapterReach: elm,
       stabilitrakPanel: elm && (f.resetStabilitrak || f.clearEbcm),
       manufacturerSpecific: elm && (f.clearBcm || f.resetStabilitrak),
     };
@@ -453,6 +453,9 @@
     if (!f.probeAbs) unsupported.push("ABS / EBCM probe on this scanner class");
     if (!f.clearBcm) unsupported.push("BCM clear on this scanner class");
     if (!f.clearEbcm) unsupported.push("ABS / EBCM clear on this scanner class");
+    if (p.catalogId === "innova-3020rs" || /innova/i.test(p.brand || "")) {
+      unsupported.push("Repair Sol 2 protocol (not implemented; no service UUIDs or command set in this repository)");
+    }
     return Object.freeze({
       profileId: id,
       brand: p.brand || "",

@@ -31,7 +31,7 @@
   ];
 
   const RESULTS_PLACEHOLDER = "Nothing yet. Capture sound or a photo, or enter a code, then tap Diagnose now.";
-  const IDLE_BT_LOG = "Idle. Tap Connect, with the adapter powered in the OBD port.";
+  const IDLE_BT_LOG = "Idle. DUMMY DIAGNOSTICS. Tap Connect with the scanner powered. Press the scanner pair button, then pick it in the iPhone list.";
 
   function getItem(storage, key) {
     if (!storage || typeof storage.getItem !== "function") return null;

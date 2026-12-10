@@ -30,6 +30,7 @@ const scanAll = el("btnBtScanAll");
 const output = el("btLog");
 let active;
 let ready = false;
+let linkOpen = false;
 let adapterReady = false;
 let busy = false;
 let available = false;
@@ -216,27 +217,27 @@ function buttons() {
     btn.hidden = !visible;
     btn.disabled = !visible || busy || !enabled;
   }
-  show(read, feat.readCodes, ready);
-  show(probeAbsBtn, feat.probeAbs, ready);
-  show(clearEcmBtn, feat.clearEcm, ready);
-  show(clearBcmBtn, feat.clearBcm, ready);
-  show(clear, feat.clearEbcm, ready);
-  show(clearDicBtn, feat.clearDicDash, ready);
-  show(resetAbsBtn, feat.resetAbs, ready);
-  show(resetTractionBtn, feat.resetTraction, ready);
-  show(resetStabilitrakBtn, feat.resetStabilitrak, ready);
-  show(relearnBtn, feat.caseRelearn, ready);
+  show(read, linkOpen && feat.readCodes, ready);
+  show(probeAbsBtn, linkOpen && feat.probeAbs, ready);
+  show(clearEcmBtn, linkOpen && feat.clearEcm, ready);
+  show(clearBcmBtn, linkOpen && feat.clearBcm, ready);
+  show(clear, linkOpen && feat.clearEbcm, ready);
+  show(clearDicBtn, linkOpen && feat.clearDicDash, ready);
+  show(resetAbsBtn, linkOpen && feat.resetAbs, ready);
+  show(resetTractionBtn, linkOpen && feat.resetTraction, ready);
+  show(resetStabilitrakBtn, linkOpen && feat.resetStabilitrak, ready);
+  show(relearnBtn, linkOpen && feat.caseRelearn, ready);
   const tpmsBtn = el("btnBtTpmsRelearn");
-  show(tpmsBtn, feat.tpmsGuide, true);
+  show(tpmsBtn, linkOpen && feat.tpmsGuide, true);
   const reachBtn = el("btnBtAdapterReach");
-  show(reachBtn, feat.adapterReach, true);
+  show(reachBtn, linkOpen && feat.adapterReach, true);
   const stabBtn = el("btnBtStabilitrak");
-  show(stabBtn, feat.stabilitrakPanel, true);
+  show(stabBtn, linkOpen && feat.stabilitrakPanel, true);
   if (cancelScanBtn) {
     cancelScanBtn.disabled = !busy;
     cancelScanBtn.hidden = !busy;
   }
-  if (disconnect) disconnect.disabled = busy || !ready;
+  if (disconnect) disconnect.disabled = busy || !linkOpen;
   const vehicleLine = el("btVehicleIdentity");
   if (vehicleLine) {
     const bits = ["Vehicle: " + primaryVehicleLabel()];
@@ -249,9 +250,13 @@ function buttons() {
   }
   const scannerLine = el("btScannerCapability");
   if (scannerLine) {
-    scannerLine.textContent = adapterProfile
-      ? "Scanner: " + (adapterProfile.label || adapterProfile.id)
-      : "Scanner: not connected";
+    scannerLine.textContent = !linkOpen
+      ? "DUMMY DIAGNOSTICS: scanner not connected"
+      : adapterProfile && adapterProfile.driverId !== "elm-at"
+        ? "DUMMY DIAGNOSTICS: Bluetooth link open. Diagnostics unavailable — " + (adapterProfile.label || "no ELM327 channel") + "."
+        : adapterProfile
+          ? "DUMMY DIAGNOSTICS scanner: " + (adapterProfile.label || adapterProfile.id)
+          : "DUMMY DIAGNOSTICS: Bluetooth link open. Scanner not identified.";
   }
 }
 
@@ -347,6 +352,7 @@ async function release(scanner) {
   if (active === scanner) {
     active = undefined;
     ready = false;
+    linkOpen = false;
     adapterReady = false;
     answeredNodes = [];
     lastMilOn = false;
@@ -2844,17 +2850,17 @@ function confirmTpmsSuccess() {
   const criteria = (proc && proc.successCriteria) || [];
   const session = diagSession();
   const explanation =
-    "Owner confirmed TPMS relearn completion (horn chirps / TIRE LEARNING ACTIVE cleared). No scanner-programmed sensor IDs were written.";
-  log("TPMS relearn success confirmed by owner.");
+    "Owner tapped the TPMS check. Dummy Diagnostics did not receive a vehicle confirmation. No scanner-programmed sensor IDs were written.";
+  log("Owner tapped the TPMS check. Dummy Diagnostics did not receive a vehicle confirmation, so this is not a successful relearn.");
   criteria.forEach(function (c, i) {
     log("TPMS check " + (i + 1) + ": " + c);
   });
   if (session) {
-    session.recordOutcome("TPMS relearn", true, explanation);
+    session.recordOutcome("TPMS relearn", false, explanation);
     session.logEvent("tpms-success", explanation);
   }
   const body = el("tpmsPanelBody");
-  if (body) body.textContent = "Relearn marked complete. Set placard pressures and verify the TPMS lamp is off.";
+  if (body) body.textContent = "The app did not receive a vehicle confirmation. Check the horn chirp and the TPMS lamp on the truck.";
 }
 
 function showAdapterReachPanel(options) {
@@ -3151,15 +3157,15 @@ function wireScannerUi() {
   // Keep launch text simple — do not call scanApi() during cold start.
   setText(
     lead,
-    "Pair any ELM327-style BLE OBD-II adapter. After Connect, VIN identifies the vehicle and only scanner-supported actions are shown. Proprietary non-ELM tools are refused."
+    "DUMMY DIAGNOSTICS. Connect opens a Bluetooth Low Energy link. ELM327-class adapters, including FIXD, can run diagnostics after the adapter answers. Innova 3020RS uses Repair Sol 2, which this app does not speak. A Bluetooth link is not a successful scan."
   );
-  setText(heading, "Bluetooth · OBD-II Scanner");
+  setText(heading, "Bluetooth · DUMMY DIAGNOSTICS");
   const writes = vehicleWritesAllowed();
   setText(
     help,
-    "Connect identifies the vehicle from VIN against the cars/trucks index, then shows only actions that scanner class supports. Unsupported functions stay hidden. " +
+    "Press the scanner pair button, then pick it in the iPhone list. Diagnostic buttons appear only for an ELM327 channel on an identified vehicle. " +
       (writes
-        ? "Clears/resets require an identified vehicle and a capable scanner. No simulated data."
+        ? "Clears and resets stay off until that vehicle and scanner support them. No simulated data."
         : "Vehicle-changing writes are DISABLED on this App Store candidate until field-verified.")
   );
   setText(connect, "Connect");
@@ -3243,6 +3249,37 @@ function wireScannerUi() {
   buttons();
 }
 
+function explainConnectionFailure(error) {
+  const msg = (error && error.message) || String(error || "unknown Bluetooth error");
+  if (/^DUMMY DIAGNOSTICS/.test(msg)) return msg;
+  if (/cancel/i.test(msg)) {
+    return "DUMMY DIAGNOSTICS: no scanner was selected. The iPhone Bluetooth list was closed. No diagnostic command was sent.";
+  }
+  if (/timed out|timeout/i.test(msg)) {
+    return "DUMMY DIAGNOSTICS: Bluetooth link failed. The phone did not finish connecting within 20 seconds. The scanner may be off, out of range, or paired only inside Repair Sol 2. No diagnostic command was sent. Detail: " + msg;
+  }
+  if (/Bluetooth is off/i.test(msg)) {
+    return "DUMMY DIAGNOSTICS: " + msg + " No diagnostic command was sent.";
+  }
+  return "DUMMY DIAGNOSTICS connection failed. " + msg + " No diagnostic command was sent.";
+}
+
+function formatGattLog(services) {
+  if (!services || !services.length) return "(no GATT services reported)";
+  return services
+    .map(function (svc) {
+      const chars = (svc.characteristics || [])
+        .map(function (item) {
+          const props = item.properties || {};
+          const names = Object.keys(props).filter(function (key) { return props[key]; });
+          return (item.uuid || "?") + (names.length ? " [" + names.join(",") + "]" : "");
+        })
+        .join("; ");
+      return (svc.uuid || "?") + (chars ? " characteristics " + chars : "");
+    })
+    .join(" | ");
+}
+
 async function choose() {
   if (panel) {
     panel.hidden = false;
@@ -3278,63 +3315,48 @@ async function choose() {
     const remembered =
       adapters && typeof adapters.readRemembered === "function" ? adapters.readRemembered(store) : [];
     let device = null;
+    let opened = null;
     if (remembered.length > 1) {
       log("More than one remembered scanner. Choose the one to use.");
     } else if (remembered.length === 1) {
       const row = remembered[0];
       log("Trying remembered scanner " + row.name + ".");
       try {
-        const preview = adapters && adapters.classify ? adapters.classify(row.name, "") : { driverId: "elm-at" };
-        const discoverOnly = preview.driverId === "discover-only" || preview.driverId === "refuse";
-        await scanner.connect(row.id, { name: row.name, discoverOnly: discoverOnly });
+        opened = await scanner.connect(row.id, { name: row.name, discoverOnly: true });
         device = { id: row.id, name: row.name };
       } catch (err) {
-        log(
-          "Remembered scanner did not reconnect. Opening the chooser. " +
-            (err && err.message ? err.message : "")
-        );
+        log("Remembered scanner did not reconnect. Opening the chooser. " + explainConnectionFailure(err));
         device = null;
       }
     }
     if (!device) {
-      log("The iPhone system list is the manual choice when more than one scanner is nearby.");
-      const picked = await scanner.scan();
-      device = picked[0];
-      const preview = adapters && adapters.classify ? adapters.classify(device.name || "", "") : { driverId: "elm-at" };
-      const discoverOnly = preview.driverId === "discover-only" || preview.driverId === "refuse";
-      if (discoverOnly) await scanner.connect(device.id, { name: device.name, discoverOnly: true });
-      else await scanner.connect(device.id);
+      log("DUMMY DIAGNOSTICS uses Bluetooth Low Energy. Press the scanner button, then pick it in the iPhone list. A pairing inside Repair Sol 2 does not open a data channel here.");
+      let picked;
+      try {
+        picked = await scanner.scan();
+      } catch (err) {
+        throw new Error(explainConnectionFailure(err));
+      }
+      device = picked && picked[0];
+      if (!device || !device.id) {
+        throw new Error("DUMMY DIAGNOSTICS: the iPhone list returned no scanner. No diagnostic command was sent.");
+      }
+      try {
+        opened = await scanner.connect(device.id, { name: device.name, discoverOnly: true });
+      } catch (err) {
+        throw new Error(explainConnectionFailure(err));
+      }
     }
     if (active !== scanner) throw new Error("Scanner disconnected.");
-    ready = true;
+    linkOpen = true;
+    ready = false;
     adapterReady = false;
     answeredNodes = [];
     adapterDeviceName = device.name || "BLE adapter";
     adapterIdentity = "";
     const nameProfile = refreshAdapterProfile();
-    const skipCommands =
-      nameProfile.driverId === "discover-only" ||
-      nameProfile.driverId === "refuse" ||
-      nameProfile.id === "proprietary" ||
-      nameProfile.id === "investigate";
-    if (!skipCommands) {
-      try {
-        const ati = await sendOptional(scanner, "ATI", 4000);
-        const atdp = await sendOptional(scanner, "ATDP", 4000);
-        adapterIdentity = (ati || "") + " " + (atdp || "");
-      } catch (_) {
-        adapterIdentity = "";
-      }
-    } else {
-      const services = scanner._lastServices || [];
-      const seen = services.map((svc) => svc.uuid).filter(Boolean).join(", ") || "(none reported)";
-      log("No diagnostic command was sent. GATT services: " + seen);
-      if (nameProfile.catalogId === "innova-3020rs") {
-        log(
-          "INNOVA 3020RS experimental discovery. Owner reports it pairs with a button to the phone via Bluetooth, using Repair Sol 2. This app is not Repair Sol 2. Pairing is not a verified scan and not a successful diagnostic."
-        );
-      }
-    }
+    const hasChannel = !!(opened && opened.write && opened.notify);
+    const useElm = nameProfile.driverId === "elm-at" && hasChannel;
     const profile = refreshAdapterProfile();
     let caps = null;
     try {
@@ -3360,7 +3382,7 @@ async function choose() {
             session.addUnsupported(item);
           });
         }
-        if (caps && caps.ebcmClaim) {
+        if (caps && caps.ebcmClaim && useElm) {
           log("EBCM capability: " + caps.ebcmClaim);
         }
         const sensors =
@@ -3374,7 +3396,10 @@ async function choose() {
         }
         session.logEvent(
           "connect",
-          "Connected " + (adapterDeviceName || "adapter") + " as " + profile.label
+          (useElm ? "ELM channel open on " : "Bluetooth link open on ") +
+            (adapterDeviceName || "adapter") +
+            " as " +
+            profile.label
         );
       }
     } catch (_) {
@@ -3385,14 +3410,9 @@ async function choose() {
       : device.isKnownObdName
         ? " (known OBD/ELM-class name)"
         : "";
-    log(
-      "Connected to " +
-        adapterDeviceName +
-        nameNote +
-        ". Adapter profile: " +
-        profile.label +
-        "."
-    );
+    log("DUMMY DIAGNOSTICS Bluetooth link is open to " + adapterDeviceName + nameNote + ".");
+    log("GATT: " + formatGattLog(scanner._lastServices));
+    log("Adapter profile: " + profile.label + ".");
     if (adapters && typeof adapters.rememberScanner === "function" && device && device.id) {
       adapters.rememberScanner(store, {
         id: device.id,
@@ -3402,17 +3422,50 @@ async function choose() {
         driverId: profile.driverId,
       });
     }
-    if (profile.id === "proprietary" || profile.id === "investigate" || skipCommands) {
+    if (!useElm) {
       log(
-        profile.id === "investigate"
-          ? "Discovery log only. Diagnostic buttons stay hidden until a command is verified on this scanner."
-          : "This adapter looks proprietary (not ELM AT). DUMMY DIAGNOSTICS cannot send OBD commands through it. Use an ELM327 / OBDLink / Vgate / FIXD-class BLE adapter."
+        nameProfile.driverId !== "elm-at"
+          ? "Reason: this scanner is classified as " +
+              (profile.label || nameProfile.driverId) +
+              ". Dummy Diagnostics does not send ELM327 commands to it."
+          : "Reason: no ELM327 write/notify channel was found. Dummy Diagnostics does not guess a proprietary command."
       );
+      if (/innova|3020/i.test(adapterDeviceName + " " + (profile.catalogId || ""))) {
+        log(
+          "INNOVA 3020RS uses Repair Sol 2. Dummy Diagnostics is not Repair Sol 2 and does not have that protocol. The pair button can pair the phone. Pairing is not a diagnostic session."
+        );
+      }
+      log("No diagnostic command was sent. This is not a successful scan.");
       setSessionVehicle((window.ATDDVehicleScan && window.ATDDVehicleScan.UNKNOWN_VEHICLE) || null);
       buttons();
       refreshDiagReportSummary();
       return;
     }
+    try {
+      await scanner.enableElmChannel();
+    } catch (err) {
+      log(explainConnectionFailure(err));
+      buttons();
+      refreshDiagReportSummary();
+      return;
+    }
+    ready = true;
+    try {
+      const ati = await sendOptional(scanner, "ATI", 4000);
+      const atdp = await sendOptional(scanner, "ATDP", 4000);
+      adapterIdentity = (ati || "") + " " + (atdp || "");
+    } catch (_) {
+      adapterIdentity = "";
+    }
+    refreshAdapterProfile();
+    log(
+      "ELM327 channel is open on " +
+        adapterDeviceName +
+        nameNote +
+        ". Adapter profile: " +
+        ((adapterProfile && adapterProfile.label) || profile.label) +
+        ". Vehicle identification follows."
+    );
     await identifyVehicleLive(scanner);
     log(
       "Probe finished. Adapter: " +
@@ -3435,7 +3488,7 @@ async function choose() {
 window.ATDDIphoneScanner = {
   async resetSession() {
     await release(active);
-    if (output) output.textContent = "Idle. Tap Connect, with the adapter powered in the OBD port.";
+    if (output) output.textContent = "Idle. DUMMY DIAGNOSTICS. Tap Connect with the scanner powered. Press the scanner pair button, then pick it in the iPhone list.";
   },
   ELM_ADAPTER_INIT,
   // Production caller hooks for SYNTHETIC integration fixtures (no hardware).

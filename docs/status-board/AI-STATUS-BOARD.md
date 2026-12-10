@@ -466,3 +466,30 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Apple state | VALID |
 | Build | 67 · `com.netgene.atdd.ble` · 1.2.0 |
 | IPA source | `38452a5` / app source `8d619ca` |
+
+---
+
+## Entry — 2026-12-10 ~10:44 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Build 68. Build 67 failed owner field testing because it required an ELM327 channel. Portrait layout is restored and the Bluetooth log names the exact failure.
+
+### Progress
+
+- [x] Root cause: Build 67 threw when no ELM327 write/notify channel existed, or it sent `ATI` and `ATDP`. Repair Sol 2 is a different protocol. This repository has no Innova service UUIDs and no Repair Sol 2 command set
+- [x] Connect now opens the Bluetooth Low Energy link first, logs GATT services, and sends ELM commands only when the scanner is classified `elm-at` and a write/notify channel exists. FIXD still takes that path
+- [x] A link without that channel logs the reason and sends no command. It is not called a successful scan
+- [x] Diagnostic, TPMS, and adapter-reach buttons stay hidden until that channel is open and the vehicle supports the action
+- [x] Portrait remains the first supported orientation. Landscape rotation stays allowed. Phone layout fits the scan, vehicle, symptoms, results, and more screens at 485px and 844px with no horizontal overflow
+- [x] `npm test` exited 0
+- [x] Catalog rows were not invented. Verified compatibility stays 0
+- [ ] Apple build 68 upload is requested on the next push. It is not on TestFlight yet
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Build 67 | VALID on TestFlight, rejected in field testing |
+| Innova protocol | not implemented; no fabricated commands |
+| Regression | `npm test` exit 0 |
+| Layout check | Chrome at 485px and 844px, five tabs, no horizontal overflow |

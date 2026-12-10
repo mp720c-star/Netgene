@@ -121,6 +121,15 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
   assert.equal(ui.clearEcm, false);
   assert.equal(ui.clearEbcm, false);
   assert.equal(ui.elmAt, false);
+  assert.equal(ui.tpmsGuide, false);
+  assert.equal(ui.adapterReach, false);
+  const shown = scan.uiFeaturesForScanner(innova, { writesAllowed: true, vehicleIdentified: true });
+  assert.equal(shown.readCodes, false);
+  assert.equal(shown.tpmsGuide, false);
+  assert.equal(shown.adapterReach, false);
+  const fixdShown = scan.uiFeaturesForScanner({ id: "fixd" }, { writesAllowed: true, vehicleIdentified: true });
+  assert.equal(fixdShown.readCodes, true);
+  assert.equal(fixdShown.adapterReach, true);
   const other = ble.classify("INNOVA", "");
   assert.equal(other.id, "proprietary");
   assert.equal(other.driverId, "refuse");
@@ -153,12 +162,17 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
 
 {
   const iphone = fs.readFileSync(path.join(atdd, "ios/scanner/iphone-scanner.js"), "utf8");
-  const guard = iphone.indexOf('nameProfile.driverId === "discover-only"');
+  const guard = iphone.indexOf('const useElm = nameProfile.driverId === "elm-at" && hasChannel');
   const ati = iphone.indexOf('sendOptional(scanner, "ATI"');
-  assert.ok(guard > 0 && ati > guard, "INNOVA and unknown scanners are classified before any AT command");
+  assert.ok(guard > 0 && ati > guard, "ELM commands run only after the scanner is classified and a write/notify channel exists");
+  assert.match(iphone, /discoverOnly: true/);
+  assert.match(iphone, /enableElmChannel/);
   assert.match(iphone, /No diagnostic command was sent/);
-  assert.match(iphone, /INNOVA 3020RS experimental discovery/);
+  assert.match(iphone, /DUMMY DIAGNOSTICS connection failed|explainConnectionFailure/);
+  assert.match(iphone, /Repair Sol 2/);
+  assert.doesNotMatch(iphone, /Connected to /);
   assert.match(fs.readFileSync(path.join(classic, "bluetooth.js"), "utf8"), /No diagnostic command was sent/);
+  assert.doesNotMatch(fs.readFileSync(path.join(classic, "bluetooth.js"), "utf8"), /Connected to /);
 }
 
 // www mirrors must stay in sync for capability + VIN path.

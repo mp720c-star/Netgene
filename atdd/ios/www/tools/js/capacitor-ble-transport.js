@@ -375,6 +375,57 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
         characteristic: notify.characteristic,
       });
     },
+    async enableElmChannel() {
+      const ble = plugin();
+      if (!connected || !deviceId) {
+        throw new Error("DUMMY DIAGNOSTICS: Bluetooth link is not open, so no ELM327 channel was started.");
+      }
+      if (!write || !notify) {
+        const seen = lastServices.map((s) => s.uuid).join(", ") || "(none)";
+        throw new Error(
+          "DUMMY DIAGNOSTICS: Bluetooth link is open to " +
+            (deviceName || deviceId) +
+            ", but no ELM327 write/notify channel was found. Services: " +
+            seen +
+            ". No diagnostic command was sent.",
+        );
+      }
+      const writeProps = write.properties || {};
+      const notifyProps = notify.properties || {};
+      if (writeProps.writeWithoutResponse) writeMode = "writeWithoutResponse";
+      else if (writeProps.write) writeMode = "write";
+      else {
+        throw new Error(
+          "DUMMY DIAGNOSTICS: a write characteristic was found, but it does not allow write or write-without-response. No diagnostic command was sent.",
+        );
+      }
+      if (!notifyProps.notify && !notifyProps.indicate) {
+        throw new Error(
+          "DUMMY DIAGNOSTICS: a notify characteristic was found, but it does not support notifications. No diagnostic command was sent.",
+        );
+      }
+      write = {
+        service: assertBleUuid(write.service, "Write service"),
+        characteristic: assertBleUuid(write.characteristic, "Write characteristic"),
+      };
+      notify = {
+        service: assertBleUuid(notify.service, "Notify service"),
+        characteristic: assertBleUuid(notify.characteristic, "Notify characteristic"),
+      };
+      if (typeof ble.addListener === "function") {
+        for (const key of notificationEventKeys(deviceId, notify.service, notify.characteristic)) {
+          const handle = await ble.addListener(key, (event) => {
+            onValue(event?.value ?? event);
+          });
+          if (handle) notifyHandles.push(handle);
+        }
+      }
+      await ble.startNotifications({
+        deviceId,
+        service: notify.service,
+        characteristic: notify.characteristic,
+      });
+    },
     async inspectServices() {
       return lastServices;
     },
