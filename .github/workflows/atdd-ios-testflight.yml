@@ -1,13 +1,9 @@
 name: atdd-ios-testflight
 
 on:
-  # One archive for Build 67. Push cannot upload: inputs.upload is only
-  # set by workflow_dispatch, and the upload step requires it to be true.
-  # Remove this push trigger as soon as the run is queued.
+  # Push trigger removed after run 48558426411 (build 67) was queued.
+  # Further pushes must not start another macOS archive or TestFlight upload.
   # Build 66 (run 48552776061) is suspended and must not be uploaded.
-  push:
-    branches:
-      - cursor/atdd-diag-outcomes-8b12
   workflow_dispatch:
     inputs:
       upload:
