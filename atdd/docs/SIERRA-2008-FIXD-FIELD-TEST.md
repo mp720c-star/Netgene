@@ -1,0 +1,66 @@
+# 2008 GMC Sierra — FIXD field test for the ad-hoc iPhone build
+
+**Vehicle:** 2008 GMC Sierra 1500 SLT 5.3L (GMT900 reference truck). It is not the default vehicle in the app. Identification has to come from the VIN or from a manual selection.  
+**Adapter:** FIXD in the DLC. Close the FIXD app before connecting.  
+**App:** DUMMY DIAGNOSTICS ad-hoc build installed from the retained IPA. Not TestFlight.  
+**Status of this sheet:** procedure only. Every row below is **NOT_TESTED** until the phone and the truck produce a saved diagnostic report.
+
+Gates on this build: channel `testflight-field`. Mode 04 and module clears are enabled. CASE / cam-crank relearn is **off** (`allow_case_relearn=false`). TPMS programming is not in this build.
+
+## Before the key goes on
+
+1. Key off. Battery about 12.4 V or higher.
+2. FIXD seated in the DLC. FIXD’s own app closed.
+3. If a Maestro is installed, set its OBD2 mode to Auto Disable or Disabled.
+4. Install the ad-hoc IPA on the one iPhone named in the build summary. Confirm the app opens and shows DUMMY DIAGNOSTICS.
+5. Have a way to copy the diagnostic report off the phone before any clear.
+
+## 1. Connect and automatic VIN
+
+1. Key ON, engine off.
+2. Connect the FIXD adapter from the app.
+3. The app identifies the vehicle with Mode 09 (`0902`) before chassis controls appear.
+4. Record the advertised Bluetooth name, ATI/ATDP, and the VIN the app shows.
+5. If NHTSA does not answer, engine and transmission stay empty. Do not type in a guess and treat it as a scan result. Manual identify is allowed when the VIN read is incomplete.
+6. A Bluetooth connection alone is not a successful module read.
+
+## 2. Module scan, read only
+
+1. Read codes. Save the report before any clear.
+2. Probe **ABS / EBCM** only. Wait until it finishes. Do not start a second probe over the first.
+3. The report should show the adapter, the protocol commands, the module role (`ebcm` rather than a mislabeled ECM/BCM), request and response IDs, and the raw replies.
+4. Honest results include adapter limitation (`NO DATA` or `?` from FIXD), a bus failure, or real C/U codes. An empty list after a timeout is an incomplete scan, not “no codes.”
+5. FIXD’s reach to the EBCM is still **partial** until this report shows an attributed module reply. 2010 Silverado addresses are candidates until this Sierra answers.
+
+## 3. ABS and traction control
+
+1. Only after the probe report is saved, and only if you mean to clear.
+2. **Clear ABS / EBCM** or **Reset ABS / Traction / StabiliTrak** uses the on-screen confirm.
+3. Adapter `OK` is not success. A bare clear-accept is not success. Success is an attributed re-read with no codes left on that module.
+4. If codes remain, the result is an active fault.
+5. Lamp check, after a verified clear: key off, open the door, wait about 60 seconds, then drive above 10 mph.
+6. **Clear ECM** does not clear ABS. **Clear BCM** and **Clear DIC / dash** are separate confirms.
+7. Red BRAKE by itself can be fluid or the parking brake. This app does not clear TPMS.
+
+## 4. Code clearing
+
+1. Note stored and pending codes before the clear.
+2. Confirm the clear. If you cancel, the report must not say CLEARED for a module that was not re-read. Modules that were not attempted stay NOT_ATTEMPTED.
+3. After each clear, re-read that module. Keep the export.
+
+## 5. Relearn functions that this build supports
+
+| Control | On this build | What to do on the Sierra |
+| --- | --- | --- |
+| StabiliTrak / traction lamp reset | Shown for a GM vehicle after identify, when the scanner can reach chassis | Use it only after a verified ABS/EBCM clear, then the key-off / door / drive check |
+| Clear ECM, Clear BCM, Clear ABS / EBCM, Clear DIC / dash | Enabled, each with its own confirm | One module at a time. Re-read before calling it clear |
+| TPMS | Guide only | Do not expect the light to go out from this app |
+| CASE / cam-crank (Mode AE) | **Disabled** | Do not run it. This truck’s DLC has no J1850 pin 2, and that path is still unverified |
+| SRS, SAS, EPB, DPF, oil reset | Hidden | Not part of this test |
+
+## What not to do
+
+- Do not upload this build to TestFlight as part of the test.
+- Do not treat a simulated or empty reply as a live code.
+- Do not declare FIXD fully ABS-capable from a connect screen.
+- Stop and export the report if the scan hangs or the adapter returns `NO DATA`.
