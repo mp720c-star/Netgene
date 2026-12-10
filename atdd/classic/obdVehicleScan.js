@@ -218,7 +218,7 @@
         ebcmReach: "partial"
       });
     }
-    if (/BLUEDRIVER|THINKDIAG|THINKCAR|\bAUTEL\b|\bLAUNCH\b|FOXWELL|\bINNOVA\b/.test(blob)) {
+    if (/BLUEDRIVER|\bCARLY\b|THINKDIAG|THINKCAR|\bAUTEL\b|\bLAUNCH\b|FOXWELL|\bINNOVA\b|TOPDON|MUCAR|\bXTOOL\b/.test(blob)) {
       return Object.freeze({
         id: "proprietary",
         classId: "proprietary",
@@ -953,14 +953,15 @@
   }
 
   function uiFeaturesForScanner(profile, options) {
+    var opts = options || {};
     var catalog = root.ATDDBleAdapters;
     if (catalog && typeof catalog.uiFeatures === "function") {
-      return catalog.uiFeatures(profile || classifyAdapter("", ""), options || {});
+      return catalog.uiFeatures(profile || classifyAdapter("", ""), opts);
     }
     var matrix = scannerCapabilityMatrix(profile);
-    var writes = !!(options && options.writesAllowed);
-    var ready = !!(options && options.vehicleIdentified);
-    return Object.freeze({
+    var writes = !!opts.writesAllowed;
+    var ready = !!opts.vehicleIdentified;
+    var scannerUi = {
       readCodes: matrix.emissionsReadClear !== false,
       probeAbs: !!matrix.ebcmProbeClear && ready,
       clearEcm: writes && matrix.emissionsReadClear !== false,
@@ -971,11 +972,20 @@
       resetTraction: writes && ready && !!matrix.ebcmProbeClear,
       resetStabilitrak: writes && ready && !!matrix.ebcmProbeClear,
       tpmsGuide: matrix.tpmsRelearnGuide !== false,
-      caseRelearn: !!(options && options.caseRelearnAllowed),
+      caseRelearn: !!opts.caseRelearnAllowed,
       elmAt: !(profile && profile.id === "proprietary"),
       adapterReach: true,
-      stabilitrakPanel: !!matrix.ebcmProbeClear
-    });
+      stabilitrakPanel: !!matrix.ebcmProbeClear,
+      manufacturerSpecific: !!(profile && (profile.id === "chassis" || profile.id === "fixd"))
+    };
+    var vehCaps = root.ATDDVehicleCapabilities;
+    if (vehCaps && typeof vehCaps.andFeatures === "function") {
+      var vehicleFeat =
+        opts.vehicleFeatures ||
+        (opts.vehicle ? vehCaps.featuresForVehicle(opts.vehicle) : null);
+      if (vehicleFeat) return vehCaps.andFeatures(scannerUi, vehicleFeat);
+    }
+    return Object.freeze(scannerUi);
   }
 
   // VIN year digit (position 10) — SAE J273 codes used on North American VINs.

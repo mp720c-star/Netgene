@@ -56,9 +56,15 @@
           <p class="small" id="btVehicleIdentity">Vehicle: Unknown vehicle — connect and identify first</p>
           <p class="small" id="btScannerCapability">Scanner: not connected</p>
           <div class="status-banner warn" id="btIphoneGate" hidden></div>
+          <div class="status-banner" id="scannerCompatPanel" hidden>
+            <p><strong>Scanner + vehicle compatibility report</strong></p>
+            <pre class="small" id="scannerCompatBody" style="white-space:pre-wrap;margin:0"></pre>
+          </div>
           <div class="row secondary-actions">
             <button class="warn" id="btnBtConnect">Connect</button>
             <button class="secondary" id="btnBtScanAll">Scan any BLE device</button>
+            <button class="secondary" id="btnBtIdentifyManual">Identify vehicle manually</button>
+            <button class="secondary" id="btnBtCompatReport">Compatibility report</button>
             <button class="secondary" id="btnBtReadCodes" disabled>Read codes</button>
             <button class="warn" id="btnBtCancelScan" hidden disabled>Stop scan</button>
             <button class="secondary" id="btnBtProbeAbs" hidden disabled>Probe ABS / EBCM</button>
@@ -345,7 +351,7 @@
         </details>
 
         <details class="extra card" id="vehicleFieldsCard">
-          <summary>Vehicle (optional)</summary>
+          <summary>Vehicle (manual identify)</summary>
           <div class="small">Freeform fields for a vehicle that is not in the index, or to add engine, mileage, and a nickname. Picking a catalog vehicle on the Vehicle tab fills year, make, and model.</div>
           <div class="grid g3">
             <div><label for="year">Year</label><select id="year"></select></div>
@@ -444,6 +450,9 @@
   <script src="./sessionReset.js"></script>
   <script src="./scanReadout.js"></script>
   <script src="./ble-obd-adapters.js"></script>
+  <script src="./vehicleCapabilities.js"></script>
+  <script src="./vehicleSpecs.js"></script>
+  <script src="./nhtsaVinDecode.js"></script>
   <script src="./obdVehicleScan.js"></script>
   <script src="./verifiedClear.js"></script>
   <script src="./data/release-gates.js"></script>

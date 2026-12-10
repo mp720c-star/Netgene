@@ -122,6 +122,7 @@
     { id: "lelink", brand: "LELink", classId: "chassis", match: /LELINK|LE.?LINK/i, products: ["LELink", "LELink Lite"] },
     { id: "kiwi", brand: "PLX Kiwi", classId: "chassis", match: /\bKIWI\b/i, products: ["Kiwi 3", "Kiwi 2"] },
     { id: "carista", brand: "Carista", classId: "chassis", match: /CARISTA/i, products: ["Carista OBD2"] },
+    { id: "carly", brand: "Carly", classId: "proprietary", match: /\bCARLY\b/i, products: ["Carly adapter"] },
     { id: "biafao", brand: "Biafao", classId: "chassis", match: /BIAFAO/i, products: ["Biafao"] },
     { id: "konnwei", brand: "Konnwei", classId: "chassis", match: /KONNWEI|KW9/i, products: ["KW902", "KW903", "KONNWEI"] },
     { id: "vlinker", brand: "vLinker", classId: "chassis", match: /\bVLINKER\b/i, products: ["vLinker MC+", "vLinker FD"] },
@@ -173,8 +174,61 @@
     "NEXAS", "MOTOPOWER", "Panlong", "BlueDriver", "Thinkdiag", "Autel",
     "LAUNCH", "Foxwell", "Innova", "Biafao", "OBDII", "Mini", "Viecar",
     "WINGONEER", "OBDCheck", "TOPDON", "MUCAR", "XTOOL", "Bosch", "Eonon",
-    "NaviSky", "OBDKey", "ScanXL", "Thinkcar", "AP200", "DBScar",
+    "NaviSky", "OBDKey", "ScanXL", "Thinkcar", "AP200", "DBScar", "Carly",
   ]);
+
+  /**
+   * Honest protocol / OS notes. Field proof stays NOT_TESTED until measured.
+   * BLE = Bluetooth Low Energy; Classic = Bluetooth Classic SPP (not equivalently
+   * available to third-party iPhone apps).
+   */
+  var PROTOCOL_NOTES = Object.freeze({
+    chassis: Object.freeze({
+      protocol: "ELM327 AT + STN extended (OBDLink/Vgate class)",
+      transportPreferred: "BLE",
+      transportAlso: "Classic SPP on Android/desktop where OS allows",
+      ios: "BLE when adapter exposes GATT UART",
+      android: "BLE and often Classic",
+      firmware: "Vendor STN/ELM firmware — ATDD sends AT only; no reflash",
+      fieldProof: "NOT_TESTED in Cloud Agent; BEST EFFORT for chassis when ELM answers",
+    }),
+    fixd: Object.freeze({
+      protocol: "ELM327-compatible AT over BLE (FIXD Sensor)",
+      transportPreferred: "BLE",
+      transportAlso: "none claimed",
+      ios: "BLE",
+      android: "BLE",
+      firmware: "FIXD app-locked — ATDD does not reflash; ABS beyond FIXD app is PARTIAL",
+      fieldProof: "Emissions path used in prior field logs; EBCM PARTIAL / NOT universally verified",
+    }),
+    generic: Object.freeze({
+      protocol: "ELM327 AT (clone quality varies)",
+      transportPreferred: "BLE",
+      transportAlso: "Classic SPP on some clones (Android)",
+      ios: "BLE only for clones that expose GATT",
+      android: "BLE and/or Classic depending on dongle",
+      firmware: "Unbranded ELM clones — identify via ATI; treat chassis as PARTIAL",
+      fieldProof: "NOT_TESTED per SKU — generic fallback only",
+    }),
+    emissions: Object.freeze({
+      protocol: "ELM327 AT or display-only HUD",
+      transportPreferred: "BLE",
+      transportAlso: "varies",
+      ios: "BLE if GATT present",
+      android: "varies",
+      firmware: "HUD/display tools may not expose full AT for chassis",
+      fieldProof: "Chassis unsupported by class",
+    }),
+    proprietary: Object.freeze({
+      protocol: "Vendor app protocol (not ELM AT) — BlueDriver, Carly, Thinkcar, Autel, Launch, TOPDON, etc.",
+      transportPreferred: "BLE to vendor app",
+      transportAlso: "vendor-specific",
+      ios: "Vendor app only — ATDD cannot drive",
+      android: "Vendor app only — ATDD cannot drive",
+      firmware: "Closed — ATDD refuses proprietary adapters honestly",
+      fieldProof: "UNSUPPORTED for ATDD AT command path",
+    }),
+  });
 
   function classFeatures(classId) {
     return CLASS[classId] || CLASS.generic;
@@ -235,6 +289,7 @@
       ebcmReach: features.ebcmReach,
       features: features,
       products: entry && entry.products ? Object.freeze(entry.products.slice()) : Object.freeze(["Generic BLE OBD"]),
+      protocolNotes: PROTOCOL_NOTES[classId] || PROTOCOL_NOTES.generic,
     });
   }
 
@@ -253,7 +308,7 @@
       else f = CLASS.generic;
     }
     var elm = f.elmAt !== false;
-    return Object.freeze({
+    var scannerUi = {
       readCodes: elm && f.readCodes,
       probeAbs: elm && f.probeAbs && vehicleReady,
       clearEcm: elm && f.clearEcm && writes,
@@ -268,7 +323,16 @@
       elmAt: elm,
       adapterReach: true,
       stabilitrakPanel: elm && (f.resetStabilitrak || f.clearEbcm),
-    });
+      manufacturerSpecific: elm && (f.clearBcm || f.resetStabilitrak),
+    };
+    var vehCaps = root.ATDDVehicleCapabilities;
+    if (vehCaps && typeof vehCaps.andFeatures === "function" && opts.vehicle) {
+      return vehCaps.andFeatures(scannerUi, vehCaps.featuresForVehicle(opts.vehicle));
+    }
+    if (vehCaps && typeof vehCaps.andFeatures === "function" && opts.vehicleFeatures) {
+      return vehCaps.andFeatures(scannerUi, opts.vehicleFeatures);
+    }
+    return Object.freeze(scannerUi);
   }
 
   function capabilityMatrix(profile) {
@@ -313,15 +377,37 @@
     });
   }
 
+  function adapterCompatibilityMatrix() {
+    return CATALOG.map(function (entry) {
+      var features = classFeatures(entry.classId);
+      var notes = PROTOCOL_NOTES[entry.classId] || PROTOCOL_NOTES.generic;
+      return Object.freeze({
+        id: entry.id,
+        brand: entry.brand,
+        classId: entry.classId,
+        products: Object.freeze((entry.products || []).slice()),
+        elmAt: features.elmAt !== false,
+        absCapable: features.absCapable,
+        ebcmReach: features.ebcmReach,
+        protocol: notes.protocol,
+        ios: notes.ios,
+        android: notes.android,
+        fieldProof: notes.fieldProof,
+      });
+    });
+  }
+
   var api = {
     CLASS: CLASS,
     CATALOG: CATALOG,
     BLE_NAME_PREFIXES: BLE_NAME_PREFIXES,
+    PROTOCOL_NOTES: PROTOCOL_NOTES,
     classFeatures: classFeatures,
     matchCatalogEntry: matchCatalogEntry,
     classify: classify,
     uiFeatures: uiFeatures,
     capabilityMatrix: capabilityMatrix,
+    adapterCompatibilityMatrix: adapterCompatibilityMatrix,
     nameFilters: function () {
       return BLE_NAME_PREFIXES.map(function (p) {
         return { namePrefix: p };

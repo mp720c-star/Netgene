@@ -179,6 +179,7 @@
         writesAllowed: vehicleWritesAllowed(),
         caseRelearnAllowed: caseOk,
         vehicleIdentified: identified,
+        vehicle: sessionVehicle,
       });
     }
     return {
@@ -303,9 +304,12 @@
         model: sessionVehicle.model,
         vin: sessionVehicle.vin || "",
         notes: sessionVehicle.source || "",
+        engine: sessionVehicle.engine || "",
+        transmission: sessionVehicle.transmission || "",
       });
     }
     applyFeatureVisibility();
+    refreshCompatibilityReport();
     return sessionVehicle;
   }
 
@@ -329,21 +333,165 @@
     log("> 0902\n" + (reply || "(no reply)"));
     const vin = vinFromElmReply(reply);
     const catalog = global.VehicleCatalog;
-    const identified =
+    let identified =
       scan && typeof scan.identifyVehicleFromVin === "function"
         ? scan.identifyVehicleFromVin(vin, catalog)
         : null;
     if (identified && scan.vehicleIsIdentified && scan.vehicleIsIdentified(identified)) {
+      const nhtsaApi = global.ATDDNhtsaVin;
+      if (nhtsaApi && typeof nhtsaApi.decodeVin === "function" && identified.vin) {
+        log("Looking up VIN on NHTSA vPIC (authoritative DecodeVinValues)…");
+        try {
+          const nhtsa = await nhtsaApi.decodeVin(identified.vin);
+          if (nhtsa && nhtsa.ok) {
+            identified = nhtsaApi.mergeIntoVehicle(identified, nhtsa);
+            log(
+              "NHTSA: " +
+                [nhtsa.year, nhtsa.make, nhtsa.model, nhtsa.engine, nhtsa.transmission]
+                  .filter(Boolean)
+                  .join(" · ")
+            );
+          } else {
+            log(
+              "NHTSA decode incomplete (" +
+                ((nhtsa && nhtsa.reason) || (nhtsa && nhtsa.errorText) || "no data") +
+                "). Keeping local VIN/catalog fields only — not inventing specs."
+            );
+          }
+        } catch (err) {
+          log("NHTSA lookup failed: " + (err && err.message ? err.message : err));
+        }
+      }
       setSessionVehicle(identified);
-      log("Vehicle identified: " + identified.label);
+      const specs = global.ATDDVehicleSpecs;
+      if (specs && typeof specs.specsForVehicle === "function") {
+        const pack = specs.specsForVehicle(identified);
+        log(
+          "Vehicle identified: " +
+            identified.label +
+            ". Specs known: " +
+            Object.keys(pack.known).join(", ") +
+            ". Missing stay " +
+            specs.NOT_IN_BUNDLE +
+            " (never fabricated)."
+        );
+      } else {
+        log("Vehicle identified: " + identified.label);
+      }
       return identified;
     }
     setSessionVehicle((scan && scan.UNKNOWN_VEHICLE) || null);
     log(
-      "Vehicle not identified from VIN. Chassis clear/reset stay hidden until VIN answers or you pick a vehicle on the Vehicle tab. Reply: " +
+      "Vehicle not identified from VIN. Chassis clear/reset stay hidden until VIN answers or you Identify manually (Vehicle tab / optional fields). Reply: " +
         (reply || "(empty)")
     );
     return sessionVehicle;
+  }
+
+  function applyManualVehicleFromFields() {
+    const yearEl = byId("year");
+    const makeEl = byId("make");
+    const modelEl = byId("model");
+    const engineEl = byId("engine");
+    const transEl = byId("trans");
+    const fuelEl = byId("fuel");
+    const year = yearEl && yearEl.value ? Number(yearEl.value) : null;
+    const make = makeEl && makeEl.value ? String(makeEl.value).trim() : "";
+    const model = modelEl && modelEl.value ? String(modelEl.value).trim() : "";
+    if (!make && !model && !(year && Number.isFinite(year))) {
+      log("Manual identify needs year, make, or model. Open Vehicle tab or optional fields.");
+      return null;
+    }
+    const catalog = global.VehicleCatalog;
+    let entry = null;
+    if (catalog && typeof catalog.matchYmm === "function") {
+      entry = catalog.matchYmm(year, make || null, model || null);
+    }
+    if (entry && typeof applyCatalogVehicle === "function") {
+      const applied = applyCatalogVehicle(entry);
+      if (engineEl && engineEl.value) {
+        applied.engine = String(engineEl.value).trim();
+        applied.label = applied.label + " · " + applied.engine;
+        setSessionVehicle(applied);
+      }
+      if (transEl && transEl.value) {
+        applied.transmission = String(transEl.value).trim();
+        setSessionVehicle(applied);
+      }
+      if (fuelEl && fuelEl.value) {
+        applied.fuel = String(fuelEl.value).trim();
+        setSessionVehicle(applied);
+      }
+      log("Manual vehicle applied from catalog: " + primaryVehicleLabel());
+      return sessionVehicle;
+    }
+    const manual = {
+      year: Number.isFinite(year) ? year : null,
+      make: make || null,
+      model: model || null,
+      engine: (engineEl && engineEl.value && String(engineEl.value).trim()) || null,
+      transmission: (transEl && transEl.value && String(transEl.value).trim()) || null,
+      fuel: (fuelEl && fuelEl.value && String(fuelEl.value).trim()) || null,
+      vin: (sessionVehicle && sessionVehicle.vin) || null,
+      catalogId: null,
+      label: [year, make, model].filter(Boolean).join(" ") || "Manual vehicle",
+      source: "manual",
+      confidence: make && model && year ? "ymm-manual" : "manual",
+      addressingPolicy: "identify-before-module-writes",
+      category: "Car/Truck",
+    };
+    setSessionVehicle(manual);
+    log("Manual vehicle applied (not in index match): " + primaryVehicleLabel());
+    return sessionVehicle;
+  }
+
+  function refreshCompatibilityReport() {
+    const panel = byId("scannerCompatPanel");
+    const body = byId("scannerCompatBody");
+    if (!body) return;
+    const caps = global.ATDDVehicleCapabilities;
+    if (!caps || typeof caps.compatibilityReport !== "function") {
+      body.textContent = "Compatibility helper not loaded.";
+      return;
+    }
+    const report = caps.compatibilityReport(adapterProfile || { id: "generic", label: "not connected" }, sessionVehicle, {
+      writesAllowed: vehicleWritesAllowed(),
+      caseRelearnAllowed: releaseGates().allow_case_relearn === true,
+    });
+    const lines = [
+      report.rule,
+      "Vehicle: " + report.vehicleLabel + " (identified=" + report.vehicleIdentified + ", family=" + report.makeFamily + ")",
+      "Scanner: " + report.scannerLabel + (report.ebcmClaim ? " · " + report.ebcmClaim : ""),
+      "Hidden controls: " + (report.hiddenControls.length ? report.hiddenControls.join(", ") : "(none)"),
+      "Unavailable / not claimed:",
+    ].concat((report.unavailable || []).map(function (u) {
+      return " • " + u;
+    }));
+    const specs = global.ATDDVehicleSpecs;
+    if (specs && typeof specs.specsForVehicle === "function") {
+      const pack = specs.specsForVehicle(sessionVehicle);
+      lines.push(
+        "Specs known: " +
+          (Object.keys(pack.known).length ? Object.keys(pack.known).join(", ") : "(none)")
+      );
+      lines.push(
+        "Specs " +
+          specs.NOT_IN_BUNDLE +
+          ": " +
+          Object.keys(pack.missing)
+            .map(function (k) {
+              return k;
+            })
+            .join(", ")
+      );
+      lines.push(
+        "Vehicle index coverage: " +
+          pack.coverage.entries +
+          " car/truck rows (YMM identity only in bundle)."
+      );
+    }
+    body.textContent = lines.join("\n");
+    if (panel) panel.hidden = false;
   }
 
   function releaseGates() {
@@ -3208,11 +3356,23 @@
     if (exportReport) exportReport.onclick = () => exportDiagnosticReport();
     if (copyProbe) copyProbe.onclick = () => void copyProbeReport();
     if (exportProbe) exportProbe.onclick = () => exportProbeReport();
+    const manualBtn = byId("btnBtIdentifyManual");
+    if (manualBtn) {
+      manualBtn.onclick = () => {
+        const card = byId("vehicleFieldsCard");
+        if (card && typeof card.open !== "undefined") card.open = true;
+        applyManualVehicleFromFields();
+        refreshCompatibilityReport();
+      };
+    }
+    const compatBtn = byId("btnBtCompatReport");
+    if (compatBtn) compatBtn.onclick = () => refreshCompatibilityReport();
     const session = diagSession();
     if (session && typeof session.reset === "function") {
       session.reset({ vehicleLabel: primaryVehicleLabel() });
     }
     refreshDiagReportSummary();
+    refreshCompatibilityReport();
 
     if (disc) {
       disc.onclick = async () => {
@@ -3257,6 +3417,8 @@
     parseMode03Response,
     decodeDtcPair,
     applyCatalogVehicle: applyCatalogVehicle,
+    applyManualVehicleFromFields: applyManualVehicleFromFields,
+    refreshCompatibilityReport: refreshCompatibilityReport,
     getSessionVehicle: function () {
       return sessionVehicle;
     },

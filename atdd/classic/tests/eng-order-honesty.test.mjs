@@ -106,8 +106,16 @@ assert.equal(
   fs.readFileSync(path.join(classic, "ble-obd-adapters.js"), "utf8"),
   fs.readFileSync(path.join(atdd, "ios/www/ble-obd-adapters.js"), "utf8")
 );
-assert.match(iosScanner, /identifyVehicleLive|currentUiFeatures/);
-assert.match(classicBt, /identifyVehicleLive|applyFeatureVisibility/);
+assert.equal(
+  fs.readFileSync(path.join(classic, "vehicleCapabilities.js"), "utf8"),
+  fs.readFileSync(path.join(atdd, "ios/www/vehicleCapabilities.js"), "utf8")
+);
+assert.equal(
+  fs.readFileSync(path.join(classic, "nhtsaVinDecode.js"), "utf8"),
+  fs.readFileSync(path.join(atdd, "ios/www/nhtsaVinDecode.js"), "utf8")
+);
+assert.match(iosScanner, /identifyVehicleLive|currentUiFeatures|ATDDNhtsaVin/);
+assert.match(classicBt, /identifyVehicleLive|applyFeatureVisibility|compatibilityReport/);
 assert.doesNotMatch(
   fs.readFileSync(path.join(classic, "obdVehicleScan.js"), "utf8"),
   /PRIMARY_VEHICLE = GMT900|PRIMARY_VEHICLE = \{[\s\S]*Sierra/

@@ -27,8 +27,9 @@
       </ul>
 
       <h2>Brand targets (claim only after field proof)</h2>
-      <p>FIXD, Veepeak, Vgate, OBDLink, and generic ELM327-style BLE readers may appear in discovery when the OS exposes them. Manufacturer-specific ABS, write, and learn paths remain labeled until verified on physical vehicles.</p>
-      <p><strong>Physical vehicle + adapter verification status for this release package:</strong> UNVERIFIED in this Cloud Agent environment. See the App Store Submission Package compatibility matrix.</p>
+      <p>Expandable registry covers FIXD, ELM327 clones, OBDLink, Veepeak, Vgate, vLinker, Carista, and many others. Proprietary app-locked tools (BlueDriver, Carly, Thinkcar, Autel, Launch, TOPDON, …) are refused honestly — ATDD cannot send ELM AT through them.</p>
+      <p>Diagnostic controls appear only when <strong>both</strong> the connected scanner class and the identified vehicle support them. Reading a module never grants reset/program permission.</p>
+      <p><strong>Physical vehicle + adapter verification status for this release package:</strong> UNVERIFIED / NOT_TESTED in this Cloud Agent environment. See <code>atdd/docs/ATDD-UNIVERSAL-VEHICLE-SCANNER-ARCHITECTURE.md</code> and the in-app Compatibility report.</p>
 
       <h2>Important distinctions</h2>
       <ul>
