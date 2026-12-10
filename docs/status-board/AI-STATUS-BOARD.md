@@ -194,3 +194,31 @@ Safest path: keep `main` frozen · build on `cursor/unified-ai-platform-b8a1` ·
 | Run | https://github.com/mp720c-star/Netgene/actions/runs/48494428937 |
 | Eligibility | Ad hoc, one registered device only. IPA not downloadable |
 | PR #74 | OPEN, not merged |
+
+---
+
+## Entry — 2026-12-10 ~1:26 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Keep the Build 64 ad-hoc profile and retain a new signed IPA. No merge, no TestFlight, no Command Center edits.
+
+### Progress
+
+- [x] Same profile as Build 64: **ATDD Private iPhone Test** `d715b6f1-b3e3-42f8-b2d7-4cbe5060959c`, `release-testing`, `get-task-allow=false`
+- [x] [Run 48495299921](https://github.com/mp720c-star/Netgene/actions/runs/48495299921) succeeded in 2m13s. Build **65**. Commit `c5cb87e9bbb0be6b1c272a67f2beee05466dc717`
+- [x] `codesign --verify --deep --strict` passed. IPA SHA-256 `ba7325bce77bb49f72afba7ff7c0e7c6f01184923660a7d78339689a06f6a960` matches the downloaded `App.ipa`
+- [x] The profile’s one device matches the registered iPhone named **Mike ATDD iPhone**. Apple returned no model string. UDID was not printed
+- [x] IPA artifact retained until 2026-12-24 1:26 AM America/Chicago: https://github.com/mp720c-star/Netgene/actions/runs/48495299921/artifacts/16376557187
+- [x] Push trigger removed in `cd64f06`. No second archive
+- [x] Sierra FIXD procedure written: `atdd/docs/SIERRA-2008-FIXD-FIELD-TEST.md`. Truck results remain **NOT_TESTED**. CASE stays off
+- [ ] Google Doc Status Board still needs this entry pasted
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Built commit | `c5cb87e9bbb0be6b1c272a67f2beee05466dc717` |
+| Trigger removed | `cd64f06d170c785e25887fae66b7f341a3ffdcc4` |
+| Download | https://github.com/mp720c-star/Netgene/actions/runs/48495299921/artifacts/16376557187 |
+| Install | Eligible on Mike ATDD iPhone only |
+| PR #74 | OPEN, not merged |

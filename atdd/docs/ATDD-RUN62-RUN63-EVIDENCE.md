@@ -124,3 +124,30 @@ Reviewed `fb1a841c`. The iOS app tree (`atdd/classic`, `atdd/ios/www`, `atdd/ios
 | Extra macOS run | none. Push trigger removed in `6f24d327` |
 
 Installation eligibility: this ad hoc signature can be installed on the one device in that profile, with Finder or Apple Configurator. It cannot be installed on any other iPhone, and it is not a TestFlight build. The IPA file was not saved, so this specific build cannot be installed until a later authorized export keeps the file. The log does not print the UDID, so equality with the phone currently in hand is not proven here.
+
+---
+
+## Build 65 — signed IPA retained — VERIFIED
+
+Same ad-hoc profile as Build 64. TestFlight was not used. The push trigger was removed in `cd64f06` after the run queued. No second macOS archive started.
+
+| Item | Value |
+| --- | --- |
+| Run | [48495299921](https://github.com/mp720c-star/Netgene/actions/runs/48495299921) · success · 1:24–1:26 AM America/Chicago, Dec 10, 2026 |
+| Built commit | `c5cb87e9bbb0be6b1c272a67f2beee05466dc717` |
+| Build number | **65** |
+| Export | `release-testing` |
+| Profile | ATDD Private iPhone Test · `d715b6f1-b3e3-42f8-b2d7-4cbe5060959c` |
+| Devices | 1, matched to the registered iPhone named **Mike ATDD iPhone** |
+| Model | Apple returned an empty model string |
+| get-task-allow | false |
+| Profile expiration | 2027-11-20 18:23:03 UTC |
+| codesign | verified deep strict |
+| IPA SHA-256 | `ba7325bce77bb49f72afba7ff7c0e7c6f01184923660a7d78339689a06f6a960` |
+| Download | https://github.com/mp720c-star/Netgene/actions/runs/48495299921/artifacts/16376557187 |
+| Artifact expires | 2026-12-24 1:26 AM America/Chicago |
+| Inside the zip | `App.ipa` (the SHA above is of that IPA, checked after download) |
+
+The GitHub download is a zip. Unzip it and install `App.ipa` with Finder or Apple Configurator on Mike ATDD iPhone. It is not eligible for any other phone.
+
+Sierra procedure, still **NOT_TESTED** on the truck: `atdd/docs/SIERRA-2008-FIXD-FIELD-TEST.md`.
