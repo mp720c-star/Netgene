@@ -1,8 +1,10 @@
 name: atdd-ios-testflight
 
 on:
-  # Push one-shot removed after dim-light scan hang fix upload run 47637196202 started.
-  # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
+  # TEMP one-shot: build-only for PR #72 candidate 4eb75c1 (upload=false). Remove after run starts.
+  push:
+    branches:
+      - cursor/atdd-eng-order-honesty-dd1d
   workflow_dispatch:
     inputs:
       upload:
@@ -46,6 +48,8 @@ jobs:
       - name: Check out ATDD Connect
         uses: actions/checkout@v4
         with:
+          # Pin compile source to authorized candidate; trigger commit is this one-shot only.
+          ref: 4eb75c1ab73581607f021648eca6fdd4e6d3e040
           persist-credentials: false
 
       - uses: actions/setup-node@v4
@@ -57,7 +61,8 @@ jobs:
           MARKETING_VERSION: ${{ inputs.marketing_version || '1.2.0' }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # Authorized candidate source (not the one-shot trigger commit).
+          test "$(git rev-parse HEAD)" = "4eb75c1ab73581607f021648eca6fdd4e6d3e040"
           test -f atdd/ios/package.json
           test -f atdd/ios/package-lock.json
           grep -q 'registerPlugin("BluetoothLe")' atdd/web/js/capacitor-ble-transport.js
@@ -94,11 +99,11 @@ jobs:
           node tests/stored-codes.test.mjs
 
       - name: Open the actual app in the iPhone simulator
-        if: ${{ inputs.private_device_test }}
+        if: ${{ inputs.private_device_test || github.event_name == 'push' }}
         run: bash atdd/ios/tests/verify-simulator.sh
 
       - name: Find existing registered-device profiles for ATDD
-        if: ${{ inputs.private_device_test && !inputs.upload }}
+        if: ${{ (inputs.private_device_test || github.event_name == 'push') && inputs.upload != true }}
         env:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -274,7 +279,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the verified build to TestFlight
-        if: ${{ inputs.upload || github.event_name == 'push' }}
+        if: ${{ inputs.upload == true }}
         uses: apple-actions/upload-testflight-build@v2
         with:
           app-path: ${{ steps.export.outputs.path }}
@@ -283,7 +288,7 @@ jobs:
           api-private-key: ${{ secrets.ASC_PRIVATE_KEY }}
 
       - name: Record Apple processing status
-        if: ${{ inputs.upload || github.event_name == 'push' }}
+        if: ${{ inputs.upload == true }}
         env:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
