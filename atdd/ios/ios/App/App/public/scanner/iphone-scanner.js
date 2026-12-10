@@ -1,4 +1,4 @@
-import { capacitorBleAvailable, createCapacitorBleTransport, formatBlePayloadDiagnostic } from "../tools/js/capacitor-ble-transport.js";
+import { capacitorBleAvailable, chooseScannerFromSurvey, createCapacitorBleTransport, formatBlePayloadDiagnostic, isInnovaAdvertisedName } from "../tools/js/capacitor-ble-transport.js";
 import { FIXD_COMPATIBILITY } from "../tools/js/obd-command-guard.js";
 import { storedCodes } from "./stored-codes.js";
 
@@ -3305,6 +3305,7 @@ async function choose() {
     active = scanner;
     log("Choose a scanner. Vehicle identification runs only after an ELM-class adapter answers.");
     log("FIXD compatibility is " + FIXD_COMPATIBILITY + ".");
+    log("Looking for an Innova 3020RS. Plug it into the vehicle, turn the ignition on, and close Repair Sol 2. Pairing the tool in iPhone Settings hides it from this scan.");
     const adapters = window.ATDDBleAdapters;
     let store = null;
     try {
@@ -3316,11 +3317,46 @@ async function choose() {
       adapters && typeof adapters.readRemembered === "function" ? adapters.readRemembered(store) : [];
     let device = null;
     let opened = null;
-    if (remembered.length > 1) {
-      log("More than one remembered scanner. Choose the one to use.");
-    } else if (remembered.length === 1) {
+    let seen = [];
+    try {
+      seen = await scanner.survey(6000);
+    } catch (err) {
+      log(explainConnectionFailure(err));
+      seen = [];
+    }
+    if (seen.length) {
+      log(
+        "Bluetooth names seen: " +
+          seen
+            .map(function (row) {
+              return row.name + (row.source === "connected" ? " (already connected to the phone)" : "");
+            })
+            .join(", ") +
+          "."
+      );
+    } else {
+      log("No named Bluetooth scanner was advertising. The iPhone list will open.");
+    }
+    const choice = chooseScannerFromSurvey(seen);
+    if (choice.action === "connect" && choice.device) {
+      log(
+        choice.reason === "innova"
+          ? "Recognized " +
+              choice.device.name +
+              " as the Innova 3020RS. Opening that Bluetooth link. This is not a Repair Sol 2 session and not a completed scan."
+          : "One known scanner is advertising: " + choice.device.name + "."
+      );
+      try {
+        opened = await scanner.connect(choice.device.id, { name: choice.device.name, discoverOnly: true });
+        device = { id: choice.device.id, name: choice.device.name };
+      } catch (err) {
+        log("That scanner did not connect. Opening the chooser. " + explainConnectionFailure(err));
+        device = null;
+      }
+    }
+    if (!device && !seen.length && remembered.length === 1 && !isInnovaAdvertisedName(remembered[0].name)) {
       const row = remembered[0];
-      log("Trying remembered scanner " + row.name + ".");
+      log("No scanner is advertising. Trying remembered scanner " + row.name + ".");
       try {
         opened = await scanner.connect(row.id, { name: row.name, discoverOnly: true });
         device = { id: row.id, name: row.name };
@@ -3328,6 +3364,8 @@ async function choose() {
         log("Remembered scanner did not reconnect. Opening the chooser. " + explainConnectionFailure(err));
         device = null;
       }
+    } else if (!device && remembered.length > 1 && !seen.length) {
+      log("More than one remembered scanner. Choose the one to use.");
     }
     if (!device) {
       log("DUMMY DIAGNOSTICS uses Bluetooth Low Energy. Press the scanner button, then pick it in the iPhone list. A pairing inside Repair Sol 2 does not open a data channel here.");
@@ -3345,6 +3383,14 @@ async function choose() {
         opened = await scanner.connect(device.id, { name: device.name, discoverOnly: true });
       } catch (err) {
         throw new Error(explainConnectionFailure(err));
+      }
+    }
+    if (typeof scanner.readGattIdentity === "function") {
+      const identityName = await scanner.readGattIdentity();
+      if (identityName) {
+        log("Bluetooth device name record: " + identityName + ". This read is not a vehicle diagnostic command.");
+        if (isInnovaAdvertisedName(identityName)) device.name = identityName;
+        else if (!device.name || device.name === "BLE adapter" || /^unknown$/i.test(device.name)) device.name = identityName;
       }
     }
     if (active !== scanner) throw new Error("Scanner disconnected.");

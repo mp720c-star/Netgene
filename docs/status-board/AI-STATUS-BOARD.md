@@ -561,3 +561,28 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | --- | --- |
 | Check | `verify-shipped-copies.mjs` |
 | Installed build | 68 VALID, unchanged by this commit |
+
+---
+
+## Entry — 2026-12-10 ~11:40 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Build 68 field report: the phone is in landscape, and the Innova is not recognized. The correction is in git. It is not on TestFlight.
+
+### Progress
+
+- [x] Portrait is now the only iPhone and iPad orientation. Build 68 listed landscape, so the phone could open sideways
+- [x] Connect listens for advertised names and for a scanner iOS already has connected. One Innova name is selected without waiting for the old remembered scanner
+- [x] After the link opens, the app reads the Bluetooth device name, manufacturer, and model. That read is not a vehicle command
+- [x] A name containing Innova, 3020RS, or FixAssist is the 3020RS row, even when the name also contains OBD
+- [x] `npm test` exited 0
+- [ ] This commit was not uploaded. TestFlight is still build 68
+- [ ] The Innova service UUID and command set are still unknown. Recognition is not a Repair Sol 2 session
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Cause of landscape | Info.plist allowed landscape left and right |
+| Cause of missed Innova | The iOS chooser skips an already connected peripheral and can return no name |
+| TestFlight | still build 68 |

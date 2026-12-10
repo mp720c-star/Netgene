@@ -10,14 +10,19 @@ const html = fs.readFileSync(path.join(atdd, "ios/www/index.html"), "utf8");
 const phone = plist.match(/<key>UISupportedInterfaceOrientations<\/key>\s*<array>([\s\S]*?)<\/array>/);
 assert.ok(phone, "iPhone orientation list is present");
 const orientations = [...phone[1].matchAll(/<string>([^<]+)<\/string>/g)].map((match) => match[1]);
-assert.equal(orientations[0], "UIInterfaceOrientationPortrait", "portrait is the default");
-assert.ok(orientations.includes("UIInterfaceOrientationLandscapeLeft"));
-assert.ok(orientations.includes("UIInterfaceOrientationLandscapeRight"));
+assert.deepEqual(orientations, ["UIInterfaceOrientationPortrait"], "the iPhone stays portrait");
+const ipad = plist.match(/<key>UISupportedInterfaceOrientations~ipad<\/key>\s*<array>([\s\S]*?)<\/array>/);
+assert.ok(ipad, "iPad orientation list is present");
+const ipadOrientations = [...ipad[1].matchAll(/<string>([^<]+)<\/string>/g)].map((match) => match[1]);
+assert.deepEqual(ipadOrientations, ["UIInterfaceOrientationPortrait"]);
 
 const swift = ["AppDelegate.swift", "SceneDelegate.swift"]
   .map((name) => fs.readFileSync(path.join(atdd, "ios/ios/App/App", name), "utf8"))
   .join("\n");
-assert.doesNotMatch(swift, /supportedInterfaceOrientations/);
+assert.match(swift, /class PortraitBridgeViewController: CAPBridgeViewController/);
+assert.match(swift, /supportedInterfaceOrientations: UIInterfaceOrientationMask \{ \.portrait \}/);
+const storyboard = fs.readFileSync(path.join(atdd, "ios/ios/App/App/Base.lproj/Main.storyboard"), "utf8");
+assert.match(storyboard, /customClass="PortraitBridgeViewController"/);
 assert.doesNotMatch(css, /screen\.orientation\.lock|orientation:\s*landscape/);
 assert.match(css, /overflow-x:clip/);
 assert.match(css, /minmax\(min\(100%, 280px\),1fr\)/);

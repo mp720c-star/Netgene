@@ -192,6 +192,35 @@ export function buildRequestDeviceOptions() {
   return {};
 }
 
+/** Innova sells the 3020RS as FixAssist. These are name checks, not a captured advertisement. */
+export function isInnovaAdvertisedName(name) {
+  return /innova|3020\s*rs|fixassist/i.test(String(name || ""));
+}
+
+/**
+ * One advertising Innova is connected directly. One other known scanner is
+ * connected directly. Several names, or none, open the iPhone list.
+ */
+export function chooseScannerFromSurvey(devices) {
+  const named = (devices || []).filter((device) => device && device.id && String(device.name || "").trim());
+  const innova = named.filter((device) => isInnovaAdvertisedName(device.name));
+  if (innova.length === 1) return { action: "connect", device: innova[0], reason: "innova" };
+  if (innova.length > 1) return { action: "picker", reason: "multiple-innova" };
+  if (named.length === 1 && named[0].knownObd) return { action: "connect", device: named[0], reason: "single-known" };
+  return { action: "picker", reason: named.length ? "choose" : "none" };
+}
+
+export function dataViewToText(value) {
+  let bytes = null;
+  if (value instanceof DataView) bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  else if (value instanceof ArrayBuffer) bytes = new Uint8Array(value);
+  else if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(value)) {
+    bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  if (!bytes || !bytes.length) return "";
+  return new TextDecoder().decode(bytes).replace(/\0/g, "").trim();
+}
+
 /**
  * Live multi-brand BLE OBD transport via Capacitor Bluetooth LE (iOS/Android).
  */
@@ -279,7 +308,7 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
 
   return {
     kind: "capacitor-ble",
-    async scan() {
+    async ensureBluetooth() {
       const ble = plugin();
       await ble.initialize({ androidNeverForLocation: true });
       if (typeof ble.isEnabled === "function") {
@@ -288,6 +317,88 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
           throw new Error("Bluetooth is off. Turn Bluetooth on, then tap Connect Scanner again.");
         }
       }
+      return ble;
+    },
+    /**
+     * Names from advertisements and from peripherals iOS already has connected.
+     * The system chooser skips connected peripherals and can show "Unknown"
+     * when the name is only in the advertisement.
+     */
+    async survey(timeoutMs = 6000) {
+      const ble = await this.ensureBluetooth();
+      const found = new Map();
+      const add = (id, name, source) => {
+        const label = String(name || "").trim();
+        if (!id || !label || /^unknown$/i.test(label)) return;
+        const prev = found.get(id);
+        if (prev && isInnovaAdvertisedName(prev.name) && !isInnovaAdvertisedName(label)) return;
+        const classified = classifyAdapterName(label);
+        found.set(id, {
+          id,
+          name: label,
+          source,
+          ...classified,
+          knownObd: classified.isKnownObdName || isInnovaAdvertisedName(label),
+        });
+      };
+      if (typeof ble.getConnectedDevices === "function") {
+        try {
+          const connected = await ble.getConnectedDevices([
+            "00001800-0000-1000-8000-00805f9b34fb",
+            "0000180a-0000-1000-8000-00805f9b34fb",
+          ]);
+          for (const device of connected || []) add(device.deviceId || device.id, device.name, "connected");
+        } catch {
+          /* A missing connected-device list still leaves the advertisement scan. */
+        }
+      }
+      let scanned = false;
+      if (typeof ble.requestLEScan === "function") {
+        try {
+          await ble.requestLEScan({}, (result) => {
+            const device = result && result.device;
+            const id = device && (device.deviceId || device.id);
+            const name = (result && result.localName) || (device && device.name) || "";
+            add(id, name, "advertisement");
+          });
+          scanned = true;
+          await new Promise((resolve) => setTimeout(resolve, timeoutMs));
+        } catch {
+          scanned = false;
+        } finally {
+          if (scanned && typeof ble.stopLEScan === "function") {
+            try { await ble.stopLEScan(); } catch { /* the chooser can still open */ }
+          }
+        }
+      }
+      return [...found.values()];
+    },
+    /** Standard GATT Device Name, Manufacturer Name, and Model Number. Not a vehicle command. */
+    async readGattIdentity() {
+      const ble = plugin();
+      if (!connected || !deviceId || typeof ble.read !== "function") return "";
+      const targets = [
+        ["00001800-0000-1000-8000-00805f9b34fb", "00002a00-0000-1000-8000-00805f9b34fb"],
+        ["0000180a-0000-1000-8000-00805f9b34fb", "00002a29-0000-1000-8000-00805f9b34fb"],
+        ["0000180a-0000-1000-8000-00805f9b34fb", "00002a24-0000-1000-8000-00805f9b34fb"],
+      ];
+      const parts = [];
+      for (const [service, characteristic] of targets) {
+        try {
+          const value = await ble.read(deviceId, service, characteristic);
+          const text = dataViewToText(value);
+          if (text) parts.push(text);
+        } catch {
+          /* This characteristic is absent. The other names can still identify the tool. */
+        }
+      }
+      const joined = parts.join(" ").trim();
+      if (isInnovaAdvertisedName(joined)) deviceName = joined;
+      else if (joined && (!deviceName || deviceName === "BLE adapter" || /^unknown$/i.test(deviceName))) deviceName = joined;
+      return joined;
+    },
+    async scan() {
+      const ble = await this.ensureBluetooth();
       const device = await ble.requestDevice(buildRequestDeviceOptions());
       deviceId = device.deviceId || device.device?.deviceId || device.id;
       deviceName = device.name || device.device?.name || "BLE adapter";

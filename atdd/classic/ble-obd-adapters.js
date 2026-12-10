@@ -180,7 +180,7 @@
       classId: "investigate",
       supportTier: "restricted",
       driverId: "discover-only",
-      match: /INNOVA[\s-]*3020|3020\s*RS/i,
+      match: /INNOVA[\s-]*3020|3020\s*RS|FIXASSIST/i,
       products: ["3020RS"],
       bluetoothType: "Bluetooth",
       hardwareRevision: null,
@@ -190,7 +190,7 @@
       pairsWithCompanionApp: "owner-reported",
       pairingMethod: "button to phone via Bluetooth",
       documentation:
-        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2. The scanner pairs with a button to the phone via Bluetooth. Classic versus low-energy was not captured. This catalog has no protocol or service-UUID document. Pairing was not observed by Dummy Diagnostics and is not a verified session.",
+        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2. The scanner pairs with a button to the phone via Bluetooth. Innova's own guide says a Settings pairing hides the tool from an app scan, and the iOS Bluetooth plugin skips peripherals that are already connected. The product page calls this tool FixAssist 3020RS. A Bluetooth name containing Innova, 3020RS, or FixAssist is this row. No service UUID or command set was captured.",
       limitations:
         "Experimental GATT discovery and logging only. No ELM, clear, or relearn command is sent. Owner-reported pairing is not a Dummy Diagnostics connection.",
     },
@@ -294,9 +294,23 @@
   }
 
   function matchCatalogEntry(deviceName, identityText) {
-    var blob = (String(deviceName || "") + " " + String(identityText || "")).toUpperCase();
+    var raw = String(deviceName || "") + " " + String(identityText || "");
+    var blob = raw.toUpperCase();
+    // Innova is checked before the generic OBD/ELM row. A name such as
+    // "INNOVA OBD" would otherwise become an ELM327 adapter.
+    if (/INNOVA[\s-]*3020|3020\s*RS|FIXASSIST/i.test(raw)) {
+      for (var j = 0; j < CATALOG.length; j++) {
+        if (CATALOG[j].id === "innova-3020rs") return CATALOG[j];
+      }
+    }
+    if (/\bINNOVA\b/i.test(raw)) {
+      for (var k = 0; k < CATALOG.length; k++) {
+        if (CATALOG[k].id === "innova") return CATALOG[k];
+      }
+    }
     for (var i = 0; i < CATALOG.length; i++) {
       var entry = CATALOG[i];
+      if (entry.id === "innova-3020rs" || entry.id === "innova") continue;
       if (entry.match.test(blob)) return entry;
     }
     return null;

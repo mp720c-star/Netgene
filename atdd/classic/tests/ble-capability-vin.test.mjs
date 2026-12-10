@@ -103,6 +103,10 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
 
 {
   const innova = ble.classify("INNOVA 3020RS", "");
+  assert.equal(ble.classify("FixAssist", "").catalogId, "innova-3020rs");
+  assert.equal(ble.classify("3020RS", "").catalogId, "innova-3020rs");
+  assert.equal(ble.classify("INNOVA OBD", "").catalogId, "innova");
+  assert.notEqual(ble.classify("INNOVA OBD", "").driverId, "elm-at");
   assert.equal(innova.catalogId, "innova-3020rs");
   assert.equal(innova.id, "investigate");
   assert.equal(innova.supportTier, "restricted");

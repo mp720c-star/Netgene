@@ -4,9 +4,11 @@ import {
   bleHexToText,
   buildRequestDeviceOptions,
   bytesToBleHex,
+  chooseScannerFromSurvey,
   decodeBleNotification,
   formatBlePayloadDiagnostic,
   isBleHexString,
+  isInnovaAdvertisedName,
   notificationEventKeys,
   textToBleHex,
 } from "../web/js/capacitor-ble-transport.js";
@@ -73,5 +75,32 @@ assert.equal(decodeBleNotification("NO DATA\r>").encoding, "ascii");
 assert.equal(decodeBleNotification("NO DATA\r>").text, "NO DATA\r>");
 
 assert.throws(() => decodeBleNotification("not-hex-and-not-an-ELM-reply"), /not BLE hex/);
+
+assert.equal(isInnovaAdvertisedName("INNOVA 3020RS"), true);
+assert.equal(isInnovaAdvertisedName("FixAssist"), true);
+assert.equal(isInnovaAdvertisedName("FIXD"), false);
+assert.equal(
+  chooseScannerFromSurvey([{ id: "a", name: "INNOVA 3020RS", knownObd: false }]).reason,
+  "innova",
+);
+assert.equal(
+  chooseScannerFromSurvey([{ id: "fixd", name: "FIXD", knownObd: true }]).reason,
+  "single-known",
+);
+assert.equal(
+  chooseScannerFromSurvey([
+    { id: "a", name: "INNOVA 3020RS", knownObd: false },
+    { id: "b", name: "FIXD", knownObd: true },
+  ]).reason,
+  "innova",
+);
+assert.equal(chooseScannerFromSurvey([]).reason, "none");
+assert.equal(
+  chooseScannerFromSurvey([
+    { id: "a", name: "FIXD", knownObd: true },
+    { id: "b", name: "OBDII", knownObd: true },
+  ]).action,
+  "picker",
+);
 
 console.log("capacitor-ble-payload: ok");
