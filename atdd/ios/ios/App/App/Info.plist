@@ -45,6 +45,8 @@
 			</array>
 		</dict>
 	</dict>
+	<key>UIRequiresFullScreen</key>
+	<true/>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>armv7</string>
@@ -52,15 +54,10 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
@@ -71,9 +68,9 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Look can import inspection photos or videos you already saved so the app can summarize them on this device.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>DUMMY DIAGNOSTICS uses Bluetooth to talk to compatible ELM327-style OBD-II adapters for vehicle diagnostics. Manufacturer-specific features are labeled until field-verified.</string>
+	<string>DUMMY DIAGNOSTICS uses Bluetooth to link to an OBD-II scanner. ELM327-class adapters can run diagnostics. Other scanners are identified and logged. A Bluetooth link is not a completed scan.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>DUMMY DIAGNOSTICS uses Bluetooth to talk to compatible ELM327-style OBD-II adapters for vehicle diagnostics. Manufacturer-specific features are labeled until field-verified.</string>
+	<string>DUMMY DIAGNOSTICS uses Bluetooth to link to an OBD-II scanner. ELM327-class adapters can run diagnostics. Other scanners are identified and logged. A Bluetooth link is not a completed scan.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

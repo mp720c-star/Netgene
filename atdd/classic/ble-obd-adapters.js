@@ -103,7 +103,7 @@
       resetAbs: false,
       resetTraction: false,
       resetStabilitrak: false,
-      tpmsGuide: true,
+      tpmsGuide: false,
       caseRelearn: false,
       absCapable: false,
       ebcmReach: "unsupported",
@@ -119,7 +119,7 @@
       resetAbs: false,
       resetTraction: false,
       resetStabilitrak: false,
-      tpmsGuide: true,
+      tpmsGuide: false,
       caseRelearn: false,
       absCapable: false,
       ebcmReach: "unsupported",
@@ -180,7 +180,7 @@
       classId: "investigate",
       supportTier: "restricted",
       driverId: "discover-only",
-      match: /INNOVA[\s-]*3020|3020\s*RS/i,
+      match: /INNOVA[\s-]*3020|3020\s*RS|FIXASSIST/i,
       products: ["3020RS"],
       bluetoothType: "Bluetooth",
       hardwareRevision: null,
@@ -190,7 +190,7 @@
       pairsWithCompanionApp: "owner-reported",
       pairingMethod: "button to phone via Bluetooth",
       documentation:
-        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2. The scanner pairs with a button to the phone via Bluetooth. Classic versus low-energy was not captured. This catalog has no protocol or service-UUID document. Pairing was not observed by Dummy Diagnostics and is not a verified session.",
+        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2. The scanner pairs with a button to the phone via Bluetooth. Innova's own guide says a Settings pairing hides the tool from an app scan, and the iOS Bluetooth plugin skips peripherals that are already connected. The product page calls this tool FixAssist 3020RS. A Bluetooth name containing Innova, 3020RS, or FixAssist is this row. No service UUID or command set was captured.",
       limitations:
         "Experimental GATT discovery and logging only. No ELM, clear, or relearn command is sent. Owner-reported pairing is not a Dummy Diagnostics connection.",
     },
@@ -294,9 +294,23 @@
   }
 
   function matchCatalogEntry(deviceName, identityText) {
-    var blob = (String(deviceName || "") + " " + String(identityText || "")).toUpperCase();
+    var raw = String(deviceName || "") + " " + String(identityText || "");
+    var blob = raw.toUpperCase();
+    // Innova is checked before the generic OBD/ELM row. A name such as
+    // "INNOVA OBD" would otherwise become an ELM327 adapter.
+    if (/INNOVA[\s-]*3020|3020\s*RS|FIXASSIST/i.test(raw)) {
+      for (var j = 0; j < CATALOG.length; j++) {
+        if (CATALOG[j].id === "innova-3020rs") return CATALOG[j];
+      }
+    }
+    if (/\bINNOVA\b/i.test(raw)) {
+      for (var k = 0; k < CATALOG.length; k++) {
+        if (CATALOG[k].id === "innova") return CATALOG[k];
+      }
+    }
     for (var i = 0; i < CATALOG.length; i++) {
       var entry = CATALOG[i];
+      if (entry.id === "innova-3020rs" || entry.id === "innova") continue;
       if (entry.match.test(blob)) return entry;
     }
     return null;
@@ -408,10 +422,10 @@
       resetAbs: elm && f.resetAbs && writes && vehicleReady,
       resetTraction: elm && f.resetTraction && writes && vehicleReady,
       resetStabilitrak: elm && f.resetStabilitrak && writes && vehicleReady,
-      tpmsGuide: f.tpmsGuide !== false,
+      tpmsGuide: elm && f.tpmsGuide !== false,
       caseRelearn: elm && f.caseRelearn && caseGate && vehicleReady,
       elmAt: elm,
-      adapterReach: true,
+      adapterReach: elm,
       stabilitrakPanel: elm && (f.resetStabilitrak || f.clearEbcm),
       manufacturerSpecific: elm && (f.clearBcm || f.resetStabilitrak),
     };
@@ -453,6 +467,9 @@
     if (!f.probeAbs) unsupported.push("ABS / EBCM probe on this scanner class");
     if (!f.clearBcm) unsupported.push("BCM clear on this scanner class");
     if (!f.clearEbcm) unsupported.push("ABS / EBCM clear on this scanner class");
+    if (p.catalogId === "innova-3020rs" || /innova/i.test(p.brand || "")) {
+      unsupported.push("Repair Sol 2 protocol (not implemented; no service UUIDs or command set in this repository)");
+    }
     return Object.freeze({
       profileId: id,
       brand: p.brand || "",

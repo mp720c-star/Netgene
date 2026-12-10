@@ -4,12 +4,23 @@ import Capacitor
 /// iOS 27+ requires UIScene lifecycle adoption. Without this delegate and the
 /// matching Info.plist UIApplicationSceneManifest, UIKit traps at launch with
 /// UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption (SIGTRAP).
+/// Keeps Dummy Diagnostics upright. Build 68 allowed landscape, and the
+/// installed phone opened in landscape.
+class PortraitBridgeViewController: CAPBridgeViewController {
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .portrait }
+    override var shouldAutorotate: Bool { false }
+}
+
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-        guard let _ = (scene as? UIWindowScene) else { return }
+        guard let windowScene = (scene as? UIWindowScene) else { return }
+        if #available(iOS 16.0, *) {
+            windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+        }
 
         // Storyboard (Main) creates CAPBridgeViewController; window is wired by UIKit.
         if let url = connectionOptions.urlContexts.first?.url {

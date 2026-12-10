@@ -1,11 +1,12 @@
 /**
- * Capacitor BLE transport for native iPhone/Android ATDD Connect FIXD.
+ * Capacitor BLE transport for native iPhone/Android DUMMY DIAGNOSTICS.
  * Uses @capacitor-community/bluetooth-le when running inside the Capacitor shell.
- * FIXD application protocol remains UNVERIFIED.
+ * Targets all compatible BLE OBD / ELM327-class adapters (not FIXD-only).
+ * Brand protocol claims remain UNVERIFIED until field evidence exists.
  */
 
 import { CANDIDATE_GATT_PROFILES } from "./fixd-protocol-probe.js";
-import { pickCharacteristics } from "./web-bluetooth-transport.js";
+import { classifyAdapterName, pickCharacteristics } from "./web-bluetooth-transport.js";
 import { assertAllowedObdCommand } from "./obd-command-guard.js";
 
 function getCapacitor() {
@@ -18,16 +19,19 @@ function getCapacitor() {
  * Looking only at `Plugins.BluetoothLe` made the installed app treat itself as a
  * web page and disable Connect Scanner.
  */
-export function resolveNativeBlePlugin(cap) {
+export function resolveNativeBlePlugin(cap, { register = true } = {}) {
   if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return null;
-  if (cap.Plugins?.BluetoothLe) return cap.Plugins.BluetoothLe;
-  if (cap.Plugins?.BleClient) return cap.Plugins.BleClient;
-  if (typeof cap.registerPlugin === "function") return cap.registerPlugin("BluetoothLe");
+  if (cap.Plugins && cap.Plugins.BluetoothLe) return cap.Plugins.BluetoothLe;
+  if (cap.Plugins && cap.Plugins.BleClient) return cap.Plugins.BleClient;
+  // Do not register during cold launch probes — early registerPlugin has killed TestFlight boots.
+  if (register && typeof cap.registerPlugin === "function") return cap.registerPlugin("BluetoothLe");
   return null;
 }
 
 export function capacitorBleAvailable() {
-  return resolveNativeBlePlugin(getCapacitor()) != null;
+  // Availability check must stay side-effect free so app open cannot crash the process.
+  return resolveNativeBlePlugin(getCapacitor(), { register: false }) != null
+    || Boolean(getCapacitor() && typeof getCapacitor().isNativePlatform === "function" && getCapacitor().isNativePlatform());
 }
 
 function plugin() {
@@ -86,16 +90,96 @@ export function textToBleHex(text) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(" ");
 }
 
-export function bleHexToText(hex) {
-  const parts = String(hex || "").trim().split(/\s+/).filter(Boolean);
-  const bytes = [];
-  for (const part of parts) {
-    if (!/^[0-9a-fA-F]{1,2}$/.test(part)) {
-      throw new Error("Adapter payload was not BLE hex.");
-    }
-    bytes.push(parseInt(part, 16));
+/**
+ * True when `value` is space-separated or contiguous hex from the BLE plugin.
+ * @capacitor-community/bluetooth-le 6.1.0 writes use spaced hex ("41 54 5a 0d").
+ * Native iOS notifications/reads use Data.toHexString(), which is contiguous
+ * with no spaces ("41545a0d"). See Conversion.swift in 6.1.0 and BleClient.convertValue().
+ */
+export function isBleHexString(value) {
+  const s = String(value || "").trim();
+  if (!s) return false;
+  if (/^(?:[0-9a-fA-F]{2})+$/.test(s)) return true;
+  if (/^[0-9a-fA-F]{1,2}$/.test(s)) return true;
+  if (/^(?:[0-9a-fA-F]{1,2})(?:\s+[0-9a-fA-F]{1,2})+$/.test(s)) return true;
+  return false;
+}
+
+export function bleHexToBytes(hex) {
+  const s = String(hex || "").trim();
+  if (!isBleHexString(s)) {
+    throw new Error("Adapter payload was not BLE hex.");
   }
-  return new TextDecoder().decode(Uint8Array.from(bytes));
+  const compact = s.replace(/\s+/g, "");
+  const even = compact.length % 2 === 0 ? compact : "0" + compact;
+  const bytes = [];
+  for (let i = 0; i < even.length; i += 2) {
+    bytes.push(parseInt(even.slice(i, i + 2), 16));
+  }
+  return Uint8Array.from(bytes);
+}
+
+export function bleHexToText(hex) {
+  return new TextDecoder().decode(bleHexToBytes(hex));
+}
+
+export function bytesToBleHex(bytes) {
+  return Array.from(bytes || [], (b) => b.toString(16).padStart(2, "0")).join(" ");
+}
+
+export function formatBlePayloadDiagnostic(bytes, text) {
+  const hex = bytes && bytes.length ? bytesToBleHex(bytes) : "(empty)";
+  const ascii = String(text ?? "").replace(/[^\x20-\x7e\r\n\t]/g, ".");
+  return "Raw adapter payload (hex): " + hex + "\nRaw adapter payload (ASCII): " + JSON.stringify(ascii);
+}
+
+function previewUnknownPayload(value) {
+  if (typeof value === "string") {
+    return "Received string (" + value.length + " chars): " + JSON.stringify(value.slice(0, 240));
+  }
+  const type = value === null ? "null" : typeof value;
+  return "Received " + type + ".";
+}
+
+/**
+ * Decode a notification or read value from the raw Capacitor BluetoothLe plugin
+ * (not BleClient). 6.1.0 iOS delivers a contiguous hex string; the JS API of
+ * BleClient would have converted that to a DataView. Arrays, DataViews, and
+ * already-decoded ASCII ELM text are also accepted. Never invents bytes.
+ */
+export function decodeBleNotification(value) {
+  if (value == null) {
+    throw new Error("Adapter payload was empty. " + previewUnknownPayload(value));
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (isBleHexString(trimmed)) {
+      const bytes = bleHexToBytes(trimmed);
+      return { bytes, text: new TextDecoder().decode(bytes), encoding: "ble-hex" };
+    }
+    // Defensive: some wrappers may already surface ASCII ELM text.
+    if (/[>]|SEARCHING|NO DATA|UNABLE TO CONNECT|BUS INIT/.test(value) && /[^0-9a-fA-F\s]/.test(value)) {
+      const bytes = new TextEncoder().encode(value);
+      return { bytes, text: value, encoding: "ascii" };
+    }
+    throw new Error("Adapter payload was not BLE hex. " + previewUnknownPayload(value));
+  }
+  let bytes = null;
+  if (value instanceof ArrayBuffer) {
+    bytes = new Uint8Array(value);
+  } else if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(value)) {
+    bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  } else if (value && value.buffer instanceof ArrayBuffer) {
+    bytes = new Uint8Array(value.buffer, value.byteOffset || 0, value.byteLength || value.buffer.byteLength);
+  } else if (Array.isArray(value) && value.every((n) => Number.isInteger(n))) {
+    bytes = Uint8Array.from(value);
+  } else if (value && typeof value.value === "string") {
+    return decodeBleNotification(value.value);
+  }
+  if (!bytes) {
+    throw new Error("Unexpected Bluetooth notification. " + previewUnknownPayload(value));
+  }
+  return { bytes, text: new TextDecoder().decode(bytes), encoding: "bytes" };
 }
 
 /**
@@ -108,10 +192,39 @@ export function buildRequestDeviceOptions() {
   return {};
 }
 
+/** Innova sells the 3020RS as FixAssist. These are name checks, not a captured advertisement. */
+export function isInnovaAdvertisedName(name) {
+  return /innova|3020\s*rs|fixassist/i.test(String(name || ""));
+}
+
 /**
- * Live FIXD/OBD transport via Capacitor Bluetooth LE (iOS/Android).
+ * One advertising Innova is connected directly. One other known scanner is
+ * connected directly. Several names, or none, open the iPhone list.
  */
-export function createCapacitorBleTransport({ onDisconnect, requireKnownProfile = false } = {}) {
+export function chooseScannerFromSurvey(devices) {
+  const named = (devices || []).filter((device) => device && device.id && String(device.name || "").trim());
+  const innova = named.filter((device) => isInnovaAdvertisedName(device.name));
+  if (innova.length === 1) return { action: "connect", device: innova[0], reason: "innova" };
+  if (innova.length > 1) return { action: "picker", reason: "multiple-innova" };
+  if (named.length === 1 && named[0].knownObd) return { action: "connect", device: named[0], reason: "single-known" };
+  return { action: "picker", reason: named.length ? "choose" : "none" };
+}
+
+export function dataViewToText(value) {
+  let bytes = null;
+  if (value instanceof DataView) bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  else if (value instanceof ArrayBuffer) bytes = new Uint8Array(value);
+  else if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(value)) {
+    bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  if (!bytes || !bytes.length) return "";
+  return new TextDecoder().decode(bytes).replace(/\0/g, "").trim();
+}
+
+/**
+ * Live multi-brand BLE OBD transport via Capacitor Bluetooth LE (iOS/Android).
+ */
+export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requireKnownProfile = false } = {}) {
   let deviceId = null;
   let deviceName = null;
   let write = null;
@@ -123,7 +236,6 @@ export function createCapacitorBleTransport({ onDisconnect, requireKnownProfile 
   let lastServices = [];
   let writeMode = "writeWithoutResponse";
   let notifyHandles = [];
-  const decoder = new TextDecoder();
 
   function finish(error, reply) {
     if (!pending) return;
@@ -138,10 +250,11 @@ export function createCapacitorBleTransport({ onDisconnect, requireKnownProfile 
   function onValue(value) {
     if (!pending) return;
     try {
-      if (typeof value === "string") buffer += bleHexToText(value);
-      else if (value?.buffer) buffer += decoder.decode(value);
-      else if (Array.isArray(value)) buffer += decoder.decode(Uint8Array.from(value));
-      else throw new Error("Unexpected Bluetooth notification.");
+      const decoded = decodeBleNotification(value);
+      if (typeof onRawPayload === "function") {
+        try { onRawPayload(decoded); } catch { /* UI logging must not break the read */ }
+      }
+      buffer += decoded.text;
       if (buffer.length > 32768) throw new Error("Scanner reply exceeded the receive buffer.");
       if (buffer.includes(">")) finish(null, buffer);
     } catch (error) {
@@ -195,7 +308,7 @@ export function createCapacitorBleTransport({ onDisconnect, requireKnownProfile 
 
   return {
     kind: "capacitor-ble",
-    async scan() {
+    async ensureBluetooth() {
       const ble = plugin();
       await ble.initialize({ androidNeverForLocation: true });
       if (typeof ble.isEnabled === "function") {
@@ -204,27 +317,137 @@ export function createCapacitorBleTransport({ onDisconnect, requireKnownProfile 
           throw new Error("Bluetooth is off. Turn Bluetooth on, then tap Connect Scanner again.");
         }
       }
+      return ble;
+    },
+    /**
+     * Names from advertisements and from peripherals iOS already has connected.
+     * The system chooser skips connected peripherals and can show "Unknown"
+     * when the name is only in the advertisement.
+     */
+    async survey(timeoutMs = 6000) {
+      const ble = await this.ensureBluetooth();
+      const found = new Map();
+      const add = (id, name, source) => {
+        const label = String(name || "").trim();
+        if (!id || !label || /^unknown$/i.test(label)) return;
+        const prev = found.get(id);
+        if (prev && isInnovaAdvertisedName(prev.name) && !isInnovaAdvertisedName(label)) return;
+        const classified = classifyAdapterName(label);
+        found.set(id, {
+          id,
+          name: label,
+          source,
+          ...classified,
+          knownObd: classified.isKnownObdName || isInnovaAdvertisedName(label),
+        });
+      };
+      if (typeof ble.getConnectedDevices === "function") {
+        try {
+          const connected = await ble.getConnectedDevices([
+            "00001800-0000-1000-8000-00805f9b34fb",
+            "0000180a-0000-1000-8000-00805f9b34fb",
+          ]);
+          for (const device of connected || []) add(device.deviceId || device.id, device.name, "connected");
+        } catch {
+          /* A missing connected-device list still leaves the advertisement scan. */
+        }
+      }
+      let scanned = false;
+      if (typeof ble.requestLEScan === "function") {
+        try {
+          await ble.requestLEScan({}, (result) => {
+            const device = result && result.device;
+            const id = device && (device.deviceId || device.id);
+            const name = (result && result.localName) || (device && device.name) || "";
+            add(id, name, "advertisement");
+          });
+          scanned = true;
+          await new Promise((resolve) => setTimeout(resolve, timeoutMs));
+        } catch {
+          scanned = false;
+        } finally {
+          if (scanned && typeof ble.stopLEScan === "function") {
+            try { await ble.stopLEScan(); } catch { /* the chooser can still open */ }
+          }
+        }
+      }
+      return [...found.values()];
+    },
+    /** Standard GATT Device Name, Manufacturer Name, and Model Number. Not a vehicle command. */
+    async readGattIdentity() {
+      const ble = plugin();
+      if (!connected || !deviceId || typeof ble.read !== "function") return "";
+      const targets = [
+        ["00001800-0000-1000-8000-00805f9b34fb", "00002a00-0000-1000-8000-00805f9b34fb"],
+        ["0000180a-0000-1000-8000-00805f9b34fb", "00002a29-0000-1000-8000-00805f9b34fb"],
+        ["0000180a-0000-1000-8000-00805f9b34fb", "00002a24-0000-1000-8000-00805f9b34fb"],
+      ];
+      const parts = [];
+      for (const [service, characteristic] of targets) {
+        try {
+          const value = await ble.read(deviceId, service, characteristic);
+          const text = dataViewToText(value);
+          if (text) parts.push(text);
+        } catch {
+          /* This characteristic is absent. The other names can still identify the tool. */
+        }
+      }
+      const joined = parts.join(" ").trim();
+      if (isInnovaAdvertisedName(joined)) deviceName = joined;
+      else if (joined && (!deviceName || deviceName === "BLE adapter" || /^unknown$/i.test(deviceName))) deviceName = joined;
+      return joined;
+    },
+    async scan() {
+      const ble = await this.ensureBluetooth();
       const device = await ble.requestDevice(buildRequestDeviceOptions());
       deviceId = device.deviceId || device.device?.deviceId || device.id;
       deviceName = device.name || device.device?.name || "BLE adapter";
       if (!deviceId) throw new Error("Capacitor BLE chooser returned no deviceId");
-      return [{ id: deviceId, name: deviceName, isFixdName: /fixd/i.test(deviceName) }];
+      return [{ id: deviceId, name: deviceName, ...classifyAdapterName(deviceName) }];
     },
-    async connect(id) {
+    async connect(id, meta) {
       const ble = plugin();
+      const options = meta && typeof meta === "object" ? meta : {};
       deviceId = id || deviceId;
+      if (options.name) deviceName = options.name;
       if (!deviceId) throw new Error("No device selected — tap Connect Scanner first.");
-      const handle = await ble.addListener("disconnected|" + deviceId, () => {
+      let recovering = false;
+      const handle = await ble.addListener("disconnected|" + deviceId, async () => {
         connected = false;
-        finish(new Error("Scanner disconnected before the vehicle reply was complete."));
-        onDisconnect?.();
+        if (recovering) return;
+        recovering = true;
+        try {
+          // Connection-state recovery: one automatic reconnect attempt.
+          await ble.connect({ deviceId, timeout: 15000 });
+          connected = true;
+          recovering = false;
+          return;
+        } catch (_) {
+          recovering = false;
+          finish(new Error("Scanner disconnected before the vehicle reply was complete."));
+          onDisconnect?.();
+        }
       });
       notifyHandles.push(handle);
-      await ble.connect({ deviceId, timeout: 20000 });
+      // Prefer CoreBluetooth auto-reconnect when the plugin forwards the option (iOS 17+).
+      try {
+        await ble.connect({
+          deviceId,
+          timeout: 20000,
+          options: { enableAutoReconnect: true }
+        });
+      } catch (_) {
+        await ble.connect({ deviceId, timeout: 20000 });
+      }
       connected = true;
       const found = await discover(ble);
       lastServices = found.inspected || [];
       this._lastServices = lastServices;
+      if (options.discoverOnly) {
+        write = found.write || null;
+        notify = found.notify || null;
+        return { services: lastServices, write: !!write, notify: !!notify };
+      }
       if (!found.write || !found.notify) {
         const seen = lastServices.map((s) => s.uuid).join(", ") || "(none)";
         throw new Error(
@@ -263,14 +486,66 @@ export function createCapacitorBleTransport({ onDisconnect, requireKnownProfile 
         characteristic: notify.characteristic,
       });
     },
+    async enableElmChannel() {
+      const ble = plugin();
+      if (!connected || !deviceId) {
+        throw new Error("DUMMY DIAGNOSTICS: Bluetooth link is not open, so no ELM327 channel was started.");
+      }
+      if (!write || !notify) {
+        const seen = lastServices.map((s) => s.uuid).join(", ") || "(none)";
+        throw new Error(
+          "DUMMY DIAGNOSTICS: Bluetooth link is open to " +
+            (deviceName || deviceId) +
+            ", but no ELM327 write/notify channel was found. Services: " +
+            seen +
+            ". No diagnostic command was sent.",
+        );
+      }
+      const writeProps = write.properties || {};
+      const notifyProps = notify.properties || {};
+      if (writeProps.writeWithoutResponse) writeMode = "writeWithoutResponse";
+      else if (writeProps.write) writeMode = "write";
+      else {
+        throw new Error(
+          "DUMMY DIAGNOSTICS: a write characteristic was found, but it does not allow write or write-without-response. No diagnostic command was sent.",
+        );
+      }
+      if (!notifyProps.notify && !notifyProps.indicate) {
+        throw new Error(
+          "DUMMY DIAGNOSTICS: a notify characteristic was found, but it does not support notifications. No diagnostic command was sent.",
+        );
+      }
+      write = {
+        service: assertBleUuid(write.service, "Write service"),
+        characteristic: assertBleUuid(write.characteristic, "Write characteristic"),
+      };
+      notify = {
+        service: assertBleUuid(notify.service, "Notify service"),
+        characteristic: assertBleUuid(notify.characteristic, "Notify characteristic"),
+      };
+      if (typeof ble.addListener === "function") {
+        for (const key of notificationEventKeys(deviceId, notify.service, notify.characteristic)) {
+          const handle = await ble.addListener(key, (event) => {
+            onValue(event?.value ?? event);
+          });
+          if (handle) notifyHandles.push(handle);
+        }
+      }
+      await ble.startNotifications({
+        deviceId,
+        service: notify.service,
+        characteristic: notify.characteristic,
+      });
+    },
     async inspectServices() {
       return lastServices;
     },
-    async send(cmd) {
+    async send(cmd, options = {}) {
       const allowed = assertAllowedObdCommand(cmd);
       const target = deviceId;
       const ble = plugin();
       const value = textToBleHex(allowed + "\r");
+      const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 12000;
       const run = () => new Promise((resolve, reject) => {
         if (!connected || !write || !target || target !== deviceId) {
           reject(new Error("Scanner disconnected."));
@@ -280,8 +555,14 @@ export function createCapacitorBleTransport({ onDisconnect, requireKnownProfile 
         pending = command;
         buffer = "";
         command.timeout = setTimeout(() => {
-          if (pending === command) finish(new Error("Timed out waiting for a complete scanner reply."));
-        }, 10000);
+          if (pending === command) {
+            const partial = buffer;
+            const extra = partial
+              ? " Partial reply:\n" + formatBlePayloadDiagnostic(new TextEncoder().encode(partial), partial)
+              : " No bytes were received.";
+            finish(new Error("Timed out waiting for a complete scanner reply." + extra));
+          }
+        }, timeoutMs);
         Promise.resolve().then(() => ble[writeMode]({
           deviceId: target, service: write.service, characteristic: write.characteristic, value,
         })).catch((error) => {

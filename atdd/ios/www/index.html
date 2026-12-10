@@ -50,8 +50,8 @@
         </div>
 
         <section class="card" id="bluetoothCard">
-          <h2>Bluetooth · OBD-II Scanner</h2>
-          <p class="lead">Pair any ELM327-style BLE OBD-II adapter. After Connect, the app identifies the vehicle from VIN and shows only actions that scanner class supports. Proprietary non-ELM tools are refused honestly.</p>
+          <h2>Bluetooth · DUMMY DIAGNOSTICS</h2>
+          <p class="lead">DUMMY DIAGNOSTICS. Connect opens a Bluetooth Low Energy link. ELM327-class adapters, including FIXD, can run diagnostics after the adapter answers. Innova 3020RS uses Repair Sol 2, which this app does not speak. A Bluetooth link is not a successful scan.</p>
           <p class="small" id="btSupport">Checking Bluetooth…</p>
           <p class="small" id="btVehicleIdentity">Vehicle: Unknown vehicle — connect and identify first</p>
           <p class="small" id="btScannerCapability">Scanner: not connected</p>
@@ -65,7 +65,7 @@
             <button class="secondary" id="btnBtScanAll">Scan any BLE device</button>
             <button class="secondary" id="btnBtIdentifyManual">Identify vehicle manually</button>
             <button class="secondary" id="btnBtCompatReport">Compatibility report</button>
-            <button class="secondary" id="btnBtReadCodes" disabled>Read codes</button>
+            <button class="secondary" id="btnBtReadCodes" hidden disabled>Read codes</button>
             <button class="warn" id="btnBtCancelScan" hidden disabled>Stop scan</button>
             <button class="secondary" id="btnBtProbeAbs" hidden disabled>Probe ABS / EBCM</button>
             <button class="warn" id="btnBtClearEcm" hidden disabled>Clear ECM</button>
@@ -76,7 +76,7 @@
             <button class="warn" id="btnBtResetTraction" hidden disabled>Reset Traction</button>
             <button class="warn" id="btnBtResetStabilitrak" hidden disabled>Reset StabiliTrak</button>
             <button class="warn" id="btnBtTpmsRelearn" hidden>TPMS — Tire Pressure Sensor Relearn</button>
-            <button class="secondary" id="btnBtAdapterReach">Adapter reach (FIXD / chassis)</button>
+            <button class="secondary" id="btnBtAdapterReach" hidden>Adapter reach (FIXD / chassis)</button>
             <button class="secondary" id="btnBtStabilitrak" hidden>StabiliTrak / Traction</button>
             <button class="secondary" id="btnBtCamCrankRelearn" hidden disabled>Cam / crank relearn</button>
             <button class="secondary" id="btnBtDiagReport">Copy diagnostic report</button>
@@ -108,7 +108,7 @@
             <div class="row secondary-actions" id="tpmsActions">
               <button type="button" class="secondary" id="btnTpmsKeyFob">Key fob procedure</button>
               <button type="button" class="secondary" id="btnTpmsDic">DIC procedure</button>
-              <button type="button" class="warn" id="btnTpmsConfirmSuccess">Confirm relearn succeeded</button>
+              <button type="button" class="warn" id="btnTpmsConfirmSuccess">I heard the chirp</button>
               <button type="button" class="secondary" id="btnTpmsHide">Hide</button>
             </div>
           </div>
@@ -125,8 +125,8 @@
             <p class="small" id="diagReportSummary">Connect and run Probe / Reset to fill the report. Copy or export anytime.</p>
             <pre id="diagReportPreview" class="bt-log diag-report-preview" hidden></pre>
           </div>
-          <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
-          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase (capped so silent nodes cannot scan forever). <strong>Reset ABS / Traction / StabiliTrak</strong> probe chassis codes, require EBCM clear-accept (54), re-check codes, then auto-open lamp-reset troubleshooting — they never claim success from Mode 04 alone. <strong>Clear DIC / dash + ABS</strong> clears body/DIC messages and ABS/brake codes even if the DIY repair is not finished. <strong>TPMS</strong> uses the built-in key-fob / DIC relearn (not ELM sensor programming). <strong>Cam / crank relearn</strong> runs CASE / CKP after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
+          <pre id="btLog" class="bt-log" aria-live="polite">Idle. DUMMY DIAGNOSTICS. Tap Connect with the scanner powered. Press the scanner pair button, then pick it in the iPhone list.</pre>
+          <p class="small mt-8">Connect identifies the vehicle from VIN against the cars/trucks index, then shows only actions that scanner class supports (OBDLink/Vgate/STN chassis, FIXD partial, generic ELM, or proprietary refused). <strong>Read codes</strong> is emissions (Mode 03/07/0A). Chassis clears/resets require an identified vehicle and a scanner that claims that feature. No option is shown for unsupported functions. Protocol claim <code>UNVERIFIED</code> until the module answers.</p>
         </section>
 
         <section class="card primary-card" id="lookupCard">
@@ -352,7 +352,7 @@
 
         <details class="extra card" id="vehicleFieldsCard">
           <summary>Vehicle (manual identify)</summary>
-          <div class="small">Freeform fields for a vehicle that is not in the index, or to add engine, mileage, and a nickname. Picking a catalog vehicle on the Vehicle tab fills year, make, and model.</div>
+          <div class="small">Use when VIN auto-identify is unavailable or incomplete. Never invents specs — enter only what you know. Catalog pick on the Vehicle tab also sets the session vehicle. Fluid/torque/wiring stay NOT_IN_BUNDLE unless from an authoritative source.</div>
           <div class="grid g3">
             <div><label for="year">Year</label><select id="year"></select></div>
             <div><label for="make">Make</label><input id="make" placeholder="Chevy, Ford, Toyota, Harley"></div>

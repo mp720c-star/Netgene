@@ -8,10 +8,10 @@
 	"plugins": {
 		"BluetoothLe": {
 			"displayStrings": {
-				"scanning": "Scanning for BLE OBD-II adapters…",
+				"scanning": "DUMMY DIAGNOSTICS — pick an OBD scanner",
 				"cancel": "Cancel",
-				"availableDevices": "Available devices",
-				"noDeviceFound": "No compatible OBD-II adapter found"
+				"availableDevices": "Nearby Bluetooth scanners",
+				"noDeviceFound": "No Bluetooth scanner was found. Power the scanner and press its pair button."
 			}
 		}
 	},

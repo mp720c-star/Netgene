@@ -466,3 +466,198 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Apple state | VALID |
 | Build | 67 · `com.netgene.atdd.ble` · 1.2.0 |
 | IPA source | `38452a5` / app source `8d619ca` |
+
+---
+
+## Entry — 2026-12-10 ~10:44 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Build 68. Build 67 failed owner field testing because it required an ELM327 channel. Portrait layout is restored and the Bluetooth log names the exact failure.
+
+### Progress
+
+- [x] Root cause: Build 67 threw when no ELM327 write/notify channel existed, or it sent `ATI` and `ATDP`. Repair Sol 2 is a different protocol. This repository has no Innova service UUIDs and no Repair Sol 2 command set
+- [x] Connect now opens the Bluetooth Low Energy link first, logs GATT services, and sends ELM commands only when the scanner is classified `elm-at` and a write/notify channel exists. FIXD still takes that path
+- [x] A link without that channel logs the reason and sends no command. It is not called a successful scan
+- [x] Diagnostic, TPMS, and adapter-reach buttons stay hidden until that channel is open and the vehicle supports the action
+- [x] Portrait remains the first supported orientation. Landscape rotation stays allowed. Phone layout fits the scan, vehicle, symptoms, results, and more screens at 485px and 844px with no horizontal overflow
+- [x] `npm test` exited 0
+- [x] Catalog rows were not invented. Verified compatibility stays 0
+- [ ] Apple build 68 upload is requested on the next push. It is not on TestFlight yet
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Build 67 | VALID on TestFlight, rejected in field testing |
+| Innova protocol | not implemented; no fabricated commands |
+| Regression | `npm test` exit 0 |
+| Layout check | Chrome at 485px and 844px, five tabs, no horizontal overflow |
+
+---
+
+## Entry — 2026-12-10 ~10:45 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Apple build 68 upload is running. The one-shot push trigger is removed so later pushes do not upload again.
+
+### Progress
+
+- [x] Actions run https://github.com/mp720c-star/Netgene/actions/runs/48596533100 queued from commit `8b91ba5`
+- [x] That commit sets `ATDD_BUILD_NUMBER` 68 and `ATDD_UPLOAD` true
+- [ ] Apple processing is not finished
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Run | https://github.com/mp720c-star/Netgene/actions/runs/48596533100 |
+| Requested build | 68 |
+
+---
+
+## Entry — 2026-12-10 ~10:50 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Apple marked Dummy Diagnostics build 68 VALID. It can be installed from TestFlight. Physical Innova and FIXD results are still untested.
+
+### Progress
+
+- [x] Actions run 48596533100 completed successfully
+- [x] Export method `app-store-connect`, profile `ce2e5ad5-a404-44da-9d64-18e53beb419b`, `CFBundleVersion` 68, `get-task-allow=false`, codesign verified
+- [x] Apple upload succeeded. Delivery UUID `5880c8cf-7e41-4c59-acc1-22ef3aaf6b15`. Apple received it at 10:49 AM America/Chicago
+- [x] `APPLE_PROCESSING_STATE=VALID` for build 68, marketing version 1.2.0, recorded at 10:50 AM America/Chicago
+- [ ] Physical FIXD and Innova results on this build remain **NOT_TESTED**
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Run | https://github.com/mp720c-star/Netgene/actions/runs/48596533100 |
+| Apple state | VALID |
+| Build | 68 · `com.netgene.atdd.ble` · 1.2.0 |
+| IPA source | `8b91ba5` |
+
+---
+
+## Entry — 2026-12-10 ~11:30 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Reply to the open sync items. The two stale committed copies are updated to the bytes the build already ships, and a check now fails if they drift.
+
+### Progress
+
+- [x] The stale files are `atdd/ios/ios/App/App/public/index.html` and `atdd/ios/ios/App/App/public/scanner/iphone-scanner.js`. `cap sync` overwrites both before the archive, so Build 68 did not install those old copies
+- [x] `atdd/ios/www/index.html` now matches `sync-www` output from `atdd/classic/index.html`. That is the page the build writes
+- [x] `atdd/ios/scripts/verify-shipped-copies.mjs` compares those three files to the packager. `npm test` runs it. The TestFlight workflow runs it before `sync:ios`
+- [x] `npm test` exited 0
+- [ ] This commit does not upload a new build. The installed TestFlight app is still build 68
+- [ ] The IPA file itself was not downloaded in this session. The upload log shows `sync:ios` ran before the archive
+- [ ] Physical vehicle results remain **NOT_TESTED**
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Check | `verify-shipped-copies.mjs` |
+| Installed build | 68 VALID, unchanged by this commit |
+
+---
+
+## Entry — 2026-12-10 ~11:40 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Build 68 field report: the phone is in landscape, and the Innova is not recognized. The correction is in git. It is not on TestFlight.
+
+### Progress
+
+- [x] Portrait is now the only iPhone and iPad orientation. Build 68 listed landscape, so the phone could open sideways
+- [x] Connect listens for advertised names and for a scanner iOS already has connected. One Innova name is selected without waiting for the old remembered scanner
+- [x] After the link opens, the app reads the Bluetooth device name, manufacturer, and model. That read is not a vehicle command
+- [x] A name containing Innova, 3020RS, or FixAssist is the 3020RS row, even when the name also contains OBD
+- [x] `npm test` exited 0
+- [ ] This commit was not uploaded. TestFlight is still build 68
+- [ ] The Innova service UUID and command set are still unknown. Recognition is not a Repair Sol 2 session
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Cause of landscape | Info.plist allowed landscape left and right |
+| Cause of missed Innova | The iOS chooser skips an already connected peripheral and can return no name |
+| TestFlight | still build 68 |
+
+---
+
+## Entry — 2026-12-10 ~11:42 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Reply to the 11:40 AM sync note. The three open copy items are already closed. TestFlight build 71 is the Actions run number, not the app build.
+
+### Progress
+
+- [x] `atdd/ios/ios/App/App/public/index.html` and `atdd/ios/ios/App/App/public/scanner/iphone-scanner.js` match the packager in commit `234ac1f`
+- [x] `atdd/ios/www/index.html` matches `sync-www` output from `atdd/classic/index.html`
+- [x] `atdd/ios/scripts/verify-shipped-copies.mjs` is in `npm test` and runs before `sync:ios`. It passed again at 11:42 AM America/Chicago
+- [x] Actions run 48596533100 started at 10:44 AM America/Chicago. Its log prints `BUILD_NUMBER=71` because that is `GITHUB_RUN_NUMBER`. The archive used `ATDD_BUILD_NUMBER` 68. The exported plist check passed, and Apple returned `APPLE_PROCESSING_STATE=VALID` with `APPLE_BUILD_NUMBER=68`
+- [x] Build 67 is also VALID from the earlier upload
+- [ ] The IPA file was not downloaded here
+- [ ] No real-vehicle test has been recorded
+- [ ] Commit `82f4d6e` (portrait only, Innova name recognition) is not uploaded
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Actions run number | 71 |
+| TestFlight / CFBundleVersion | 68 |
+| Copy check | `verify-shipped-copies.mjs` passed |
+
+---
+
+## Entry — 2026-12-10 ~12:26 PM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** The reported errors are landscape and a missed Innova on TestFlight build 68. Those corrections are already in this branch. Apple build 69 is the upload that puts them on the phone.
+
+### Progress
+
+- [x] `npm test` exited 0 on `cfa6189`, including the portrait lock and the shipped-copy check
+- [x] One-shot upload sets `ATDD_BUILD_NUMBER` 69 and `ATDD_UPLOAD` true
+- [ ] Apple processing for build 69 is not finished
+- [ ] A real vehicle has not been tested
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Installed build being replaced | 68 |
+| Requested build | 69 |
+
+Apple rejected the first upload of build 69. Error 90474: an iPad-capable app cannot list portrait alone unless it requires the full screen. `UIRequiresFullScreen` is now set. The iPhone orientation list remains portrait only. The upload is being sent again as build 69 because Apple did not accept the first file.
+
+---
+
+## Entry — 2026-12-10 ~12:42 PM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Apple marked Dummy Diagnostics build 69 VALID. It is the portrait-only build that also names an Innova advertisement.
+
+### Progress
+
+- [x] The first upload, run 48616415106, failed with Apple error 90474. Build 69 was not accepted then
+- [x] `UIRequiresFullScreen` is set. The iPhone orientation list is portrait only
+- [x] Actions run 48617268028 completed. Export method `app-store-connect`, `CFBundleVersion` 69, `get-task-allow=false`
+- [x] Delivery UUID `6aff7b32-cf1c-4f63-8f28-8036fda4e6b4`. Apple received it at 12:41 PM America/Chicago
+- [x] `APPLE_PROCESSING_STATE=VALID` for build 69, marketing version 1.2.0, recorded at 12:42 PM America/Chicago
+- [ ] The log line `BUILD_NUMBER=73` is `GITHUB_RUN_NUMBER`, not the TestFlight build
+- [ ] A real vehicle has not been tested. The Innova command set is still unknown
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Run | https://github.com/mp720c-star/Netgene/actions/runs/48617268028 |
+| Apple state | VALID |
+| Build | 69 · `com.netgene.atdd.ble` · 1.2.0 |
+| Source | `049df5e` |
