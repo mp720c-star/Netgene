@@ -164,3 +164,33 @@ Safest path: keep `main` frozen · build on `cursor/unified-ai-platform-b8a1` ·
 | Detail | `atdd/docs/ATDD-RUN62-RUN63-EVIDENCE.md` |
 | PR #72 | OPEN, not merged |
 | TestFlight | not uploaded |
+
+---
+
+## Entry — 2026-12-10 ~1:20 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Review PR #74 and run one build-only iOS archive. No merge, no TestFlight, no second macOS run.
+
+### Progress
+
+- [x] PR #74 at `fb1a841c` reviewed. It does not change the iOS app sources. Diagnostic gates stay as on `4eb75c1`
+- [x] Local checks passed: release gates (CASE off, field clears on), cancel-after-accept, VIN, universal architecture, packaged iOS content
+- [x] One macOS archive completed: [run 48494428937](https://github.com/mp720c-star/Netgene/actions/runs/48494428937) · build **64** · success · about 1:17–1:19 AM America/Chicago
+- [x] Archive, export, and `codesign --verify --deep --strict` passed. Xcode 27.1. Identity: Apple Distribution for Michael Paine
+- [x] Profile **ATDD Private iPhone Test** `d715b6f1-b3e3-42f8-b2d7-4cbe5060959c`, method `release-testing`, 1 provisioned device, `get-task-allow=false`, expires 2027-11-20 18:23:03 UTC
+- [x] IPA SHA-256 `1ca9ad22fc9a0c239d198d7ddf3c39dfa518b465001251f06dcaa9b917698cf6`. File not retained. Summary artifact `atdd-build-summary-64` only
+- [x] Push trigger removed in `6f24d32` after the run was queued. No second archive started
+- [ ] Phone install still needs the IPA bytes and a UDID match. Hardware checks remain NOT_TESTED
+- [ ] Google Doc Status Board still needs this entry pasted
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Reviewed commit | `fb1a841c83cf83a1ff5f9f21b66c0122b7ae8728` |
+| Built commit | `1a276e03ce29033777fe12f0d9e9abf30f2b0c31` |
+| Trigger removed | `6f24d327ba79f16ace2ea5b3b8f02f66a87461ea` |
+| Run | https://github.com/mp720c-star/Netgene/actions/runs/48494428937 |
+| Eligibility | Ad hoc, one registered device only. IPA not downloadable |
+| PR #74 | OPEN, not merged |

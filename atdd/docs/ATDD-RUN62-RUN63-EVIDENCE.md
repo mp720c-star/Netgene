@@ -100,3 +100,27 @@ These cannot be closed from Cloud or from Actions:
 10. Do not declare universal scanner or production readiness from this evidence.
 
 App Store submit, public release, merging PR #72, and another paid macOS archive stay unauthorized.
+
+---
+
+## Build-only run after PR #74 — VERIFIED
+
+Reviewed `fb1a841c`. The iOS app tree (`atdd/classic`, `atdd/ios/www`, `atdd/ios/ios`, `atdd/ios/scanner`, `atdd/web`) is identical to `4eb75c1`. Local gates, cancel-after-accept, VIN, and packaged content checks passed before the archive.
+
+| Item | Value |
+| --- | --- |
+| Run | [48494428937](https://github.com/mp720c-star/Netgene/actions/runs/48494428937) · success · 1:17–1:19 AM America/Chicago, Dec 10, 2026 |
+| Built commit | `1a276e03ce29033777fe12f0d9e9abf30f2b0c31` |
+| Build number | **64** |
+| Export | `release-testing` |
+| Profile | ATDD Private iPhone Test · `d715b6f1-b3e3-42f8-b2d7-4cbe5060959c` |
+| Devices | **1** (UDIDs not printed) |
+| get-task-allow | false |
+| Profile expiration | 2027-11-20 18:23:03 UTC |
+| codesign | verified deep strict · Apple Distribution for Michael Paine |
+| IPA SHA-256 | `1ca9ad22fc9a0c239d198d7ddf3c39dfa518b465001251f06dcaa9b917698cf6` |
+| Artifact | `atdd-build-summary-64` text only. **IPA not retained** |
+| TestFlight | skipped |
+| Extra macOS run | none. Push trigger removed in `6f24d327` |
+
+Installation eligibility: this ad hoc signature can be installed on the one device in that profile, with Finder or Apple Configurator. It cannot be installed on any other iPhone, and it is not a TestFlight build. The IPA file was not saved, so this specific build cannot be installed until a later authorized export keeps the file. The log does not print the UDID, so equality with the phone currently in hand is not proven here.
