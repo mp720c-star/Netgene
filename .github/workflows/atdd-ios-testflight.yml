@@ -269,6 +269,14 @@ jobs:
           devices = profile.get("ProvisionedDevices") or []
           task_allow = bool(profile.get("Entitlements", {}).get("get-task-allow"))
           sha = subprocess.check_output(["shasum", "-a", "256", ipa], text=True).split()[0]
+          registry = temp / "atdd-registered-iphones.json"
+          matched = []
+          if registry.exists():
+              import json
+              known = json.loads(registry.read_text())
+              by_udid = {row.get("udid"): row for row in known}
+              matched = [by_udid[udid] for udid in devices if udid in by_udid]
+          eligible = len(devices) == 1 and len(matched) == 1
           lines = [
               f"SOURCE_COMMIT={os.environ['GITHUB_SHA']}",
               f"BUILD_NUMBER={os.environ['GITHUB_RUN_NUMBER']}",
@@ -279,11 +287,16 @@ jobs:
               f"PROFILE_EXPIRES={profile.get('ExpirationDate', '')}",
               f"PROVISIONED_DEVICE_COUNT={len(devices)}",
               f"GET_TASK_ALLOW={str(task_allow).lower()}",
+              f"PROFILE_DEVICES_MATCHED_TO_REGISTERED_IPHONES={len(matched)}",
+              f"INSTALL_ELIGIBLE_ON_REGISTERED_IPHONE={str(eligible).lower()}",
               f"IPA_SHA256={sha}",
               "CODESIGN=verified-deep-strict",
-              "IPA_RETAINED=no",
+              "IPA_RETAINED=yes",
               "TESTFLIGHT_UPLOAD=false",
           ]
+          if eligible:
+              lines.insert(-4, f"INSTALL_DEVICE_NAME={matched[0].get('name', '')}")
+              lines.insert(-4, f"INSTALL_DEVICE_MODEL={matched[0].get('model', '')}")
           text = "\n".join(lines) + "\n"
           (temp / "atdd-build-summary.txt").write_text(text)
           print(text, end="")
@@ -295,6 +308,15 @@ jobs:
         with:
           name: atdd-build-summary-${{ github.run_number }}
           path: ${{ runner.temp }}/atdd-build-summary.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Save the signed ad-hoc IPA for download
+        if: ${{ inputs.upload != true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: atdd-ios-${{ github.run_number }}-adhoc
+          path: ${{ steps.export.outputs.path }}
           if-no-files-found: error
           retention-days: 14
 
