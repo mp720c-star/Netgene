@@ -21,36 +21,51 @@
   const WRITE_HINTS = ["fff2", "ffe1", "ffe9", "2af1", "6e400002", "fff2"];
   const NOTIFY_HINTS = ["fff1", "ffe1", "ffe4", "2af0", "6e400003", "fff1"];
   const ELM_PROBE = ["ATZ", "ATI", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0", "ATDP", "0100"];
-  const NAME_FILTERS = [
-    { namePrefix: "FIXD" },
-    { namePrefix: "fixd" },
-    { namePrefix: "OBD" },
-    { namePrefix: "ELM" },
-    { namePrefix: "VEEPEAK" },
-    { namePrefix: "Veepeak" },
-    { namePrefix: "Vgate" },
-    { namePrefix: "VGATE" },
-    { namePrefix: "OBDLink" },
-    { namePrefix: "OBDLINK" },
-    { namePrefix: "OBDII" },
-    { namePrefix: "OBD2" },
-    { namePrefix: "Kiwi" },
-    { namePrefix: "BAFX" },
-    { namePrefix: "Carista" },
-    { namePrefix: "LELink" },
-    { namePrefix: "iCar" },
-    { namePrefix: "ICAR" },
-    { namePrefix: "vLinker" },
-    { namePrefix: "VLinker" },
-    { namePrefix: "Scan" },
-    { namePrefix: "Android-Vlink" },
-    { namePrefix: "IOS-Vlink" },
-    { namePrefix: "V-Link" },
-    { namePrefix: "CN100" },
-    { namePrefix: "DUN" },
-    { namePrefix: "Konnwei" },
-    { namePrefix: "KONNWEI" },
-  ];
+  const NAME_FILTERS =
+    (global.ATDDBleAdapters && typeof global.ATDDBleAdapters.nameFilters === "function"
+      ? global.ATDDBleAdapters.nameFilters()
+      : null) || [
+      { namePrefix: "FIXD" },
+      { namePrefix: "fixd" },
+      { namePrefix: "OBD" },
+      { namePrefix: "ELM" },
+      { namePrefix: "VEEPEAK" },
+      { namePrefix: "Veepeak" },
+      { namePrefix: "Vgate" },
+      { namePrefix: "VGATE" },
+      { namePrefix: "OBDLink" },
+      { namePrefix: "OBDLINK" },
+      { namePrefix: "OBDII" },
+      { namePrefix: "OBD2" },
+      { namePrefix: "Kiwi" },
+      { namePrefix: "BAFX" },
+      { namePrefix: "Carista" },
+      { namePrefix: "LELink" },
+      { namePrefix: "iCar" },
+      { namePrefix: "ICAR" },
+      { namePrefix: "vLinker" },
+      { namePrefix: "VLinker" },
+      { namePrefix: "Scan" },
+      { namePrefix: "Android-Vlink" },
+      { namePrefix: "IOS-Vlink" },
+      { namePrefix: "V-Link" },
+      { namePrefix: "CN100" },
+      { namePrefix: "DUN" },
+      { namePrefix: "Konnwei" },
+      { namePrefix: "KONNWEI" },
+      { namePrefix: "ANCEL" },
+      { namePrefix: "Autophix" },
+      { namePrefix: "NEXAS" },
+      { namePrefix: "MOTOPOWER" },
+      { namePrefix: "Panlong" },
+      { namePrefix: "BlueDriver" },
+      { namePrefix: "Thinkdiag" },
+      { namePrefix: "Autel" },
+      { namePrefix: "LAUNCH" },
+      { namePrefix: "Foxwell" },
+      { namePrefix: "Innova" },
+      { namePrefix: "Biafao" },
+    ];
 
   let device = null;
   let server = null;
@@ -62,6 +77,7 @@
   let answeredNodes = [];
   let adapterProfile = null;
   let adapterIdentity = "";
+  let sessionVehicle = null;
   /** Roles confirmed this session by GMLAN discovery (RESPONDED_ON_EXPECTED_ID). */
   let gmlanConfirmedRoles = Object.create(null);
   let commandChain = Promise.resolve();
@@ -148,49 +164,104 @@
     }
   }
 
+  function currentUiFeatures() {
+    const scan = global.ATDDVehicleScan;
+    const profile = adapterProfile || { id: "generic" };
+    const gates = releaseGates();
+    const caseOk =
+      gates.allow_case_relearn === true && gates.allow_unverified_vehicle_writes === true;
+    const identified =
+      scan && typeof scan.vehicleIsIdentified === "function"
+        ? scan.vehicleIsIdentified(sessionVehicle)
+        : !!(sessionVehicle && sessionVehicle.vin);
+    if (scan && typeof scan.uiFeaturesForScanner === "function") {
+      return scan.uiFeaturesForScanner(profile, {
+        writesAllowed: vehicleWritesAllowed(),
+        caseRelearnAllowed: caseOk,
+        vehicleIdentified: identified,
+      });
+    }
+    return {
+      readCodes: true,
+      probeAbs: identified,
+      clearEcm: vehicleWritesAllowed(),
+      clearBcm: false,
+      clearEbcm: identified && vehicleWritesAllowed(),
+      clearDicDash: false,
+      resetAbs: identified && vehicleWritesAllowed(),
+      resetTraction: identified && vehicleWritesAllowed(),
+      resetStabilitrak: identified && vehicleWritesAllowed(),
+      tpmsGuide: true,
+      caseRelearn: false,
+      elmAt: true,
+      adapterReach: true,
+      stabilitrakPanel: true,
+    };
+  }
+
+  function applyFeatureVisibility() {
+    const feat = currentUiFeatures();
+    const connected = !!writeChar;
+    function show(id, visible, enabledWhenVisible) {
+      const node = byId(id);
+      if (!node) return;
+      node.hidden = !visible;
+      if (!visible) node.disabled = true;
+      else node.disabled = busy || !enabledWhenVisible;
+    }
+    show("btnBtReadCodes", feat.readCodes, connected);
+    show("btnBtProbeAbs", feat.probeAbs, connected);
+    show("btnBtClearEcm", feat.clearEcm, connected);
+    show("btnBtClearBcm", feat.clearBcm, connected);
+    show("btnBtClearVehicle", feat.clearEbcm, connected);
+    show("btnBtClearDicDash", feat.clearDicDash, connected);
+    show("btnBtResetAbs", feat.resetAbs, connected);
+    show("btnBtResetTraction", feat.resetTraction, connected);
+    show("btnBtResetStabilitrak", feat.resetStabilitrak, connected);
+    show("btnBtCamCrankRelearn", feat.caseRelearn, connected);
+    show("btnBtTpmsRelearn", feat.tpmsGuide, true);
+    show("btnBtAdapterReach", feat.adapterReach, true);
+    show("btnBtStabilitrak", feat.stabilitrakPanel, true);
+    const vehicleLine = byId("btVehicleIdentity");
+    if (vehicleLine) {
+      const bits = ["Vehicle: " + primaryVehicleLabel()];
+      if (sessionVehicle && sessionVehicle.vin) bits.push("VIN " + sessionVehicle.vin);
+      if (sessionVehicle && sessionVehicle.year) bits.push("year " + sessionVehicle.year);
+      if (sessionVehicle && sessionVehicle.make) bits.push("make " + sessionVehicle.make);
+      if (sessionVehicle && sessionVehicle.model) bits.push("model " + sessionVehicle.model);
+      if (sessionVehicle && sessionVehicle.category) bits.push(sessionVehicle.category);
+      if (sessionVehicle && sessionVehicle.source) bits.push("source=" + sessionVehicle.source);
+      vehicleLine.textContent = bits.join(" · ");
+    }
+    const scannerLine = byId("btScannerCapability");
+    if (scannerLine && adapterProfile) {
+      const caps =
+        global.ATDDVehicleScan && typeof global.ATDDVehicleScan.scannerCapabilityMatrix === "function"
+          ? global.ATDDVehicleScan.scannerCapabilityMatrix(adapterProfile)
+          : null;
+      scannerLine.textContent =
+        "Scanner: " +
+        (adapterProfile.label || adapterProfile.id) +
+        (caps && caps.ebcmClaim ? " · " + caps.ebcmClaim : "");
+    }
+  }
+
   function setBusy(next) {
     busy = next;
     if (!next) opCancelRequested = false;
     const connect = byId("btnBtConnect");
     const scanAll = byId("btnBtScanAll");
-    const read = byId("btnBtReadCodes");
-    const probeAbs = byId("btnBtProbeAbs");
-    const clear = byId("btnBtClearVehicle");
-    const clearEcm = byId("btnBtClearEcm");
-    const clearBcm = byId("btnBtClearBcm");
-    const clearDic = byId("btnBtClearDicDash");
-    const resetAbs = byId("btnBtResetAbs");
-    const resetTraction = byId("btnBtResetTraction");
-    const resetStabilitrak = byId("btnBtResetStabilitrak");
-    const relearn = byId("btnBtCamCrankRelearn");
     const cancelScan = byId("btnBtCancelScan");
     const disc = byId("btnBtDisconnect");
     const webOk = webBluetoothAvailable();
-    const gates = (global.ATDD_RELEASE_GATES) || {};
-    const caseOk =
-      !!writeChar &&
-      gates.allow_case_relearn === true &&
-      gates.allow_unverified_vehicle_writes === true;
     if (connect) connect.disabled = busy || !webOk;
     if (scanAll) scanAll.disabled = busy || !webOk;
-    if (read) read.disabled = busy || !writeChar;
-    if (probeAbs) probeAbs.disabled = busy || !writeChar;
-    if (clear) clear.disabled = busy || !writeChar;
-    if (clearEcm) clearEcm.disabled = busy || !writeChar;
-    if (clearBcm) clearBcm.disabled = busy || !writeChar;
-    if (clearDic) clearDic.disabled = busy || !writeChar;
-    if (resetAbs) resetAbs.disabled = busy || !writeChar;
-    if (resetTraction) resetTraction.disabled = busy || !writeChar;
-    if (resetStabilitrak) resetStabilitrak.disabled = busy || !writeChar;
-    if (relearn) {
-      relearn.disabled = busy || !caseOk;
-      relearn.hidden = !caseOk;
-    }
     if (cancelScan) {
       cancelScan.disabled = !busy;
       cancelScan.hidden = !busy;
     }
     if (disc) disc.disabled = busy || !device;
+    applyFeatureVisibility();
   }
 
   function webBluetoothAvailable() {
@@ -209,9 +280,70 @@
   }
 
   function primaryVehicleLabel() {
+    if (sessionVehicle && sessionVehicle.label) return sessionVehicle.label;
     const scan = global.ATDDVehicleScan;
-    return (scan && scan.PRIMARY_VEHICLE && scan.PRIMARY_VEHICLE.label) ||
-      "2008 GMC Sierra 1500 SLT flex-fuel (GMT900)";
+    if (scan && scan.UNKNOWN_VEHICLE && scan.UNKNOWN_VEHICLE.label) return scan.UNKNOWN_VEHICLE.label;
+    if (scan && scan.PRIMARY_VEHICLE && scan.PRIMARY_VEHICLE.label) return scan.PRIMARY_VEHICLE.label;
+    return "Unknown vehicle — connect and identify first";
+  }
+
+  function setSessionVehicle(vehicle) {
+    const scan = global.ATDDVehicleScan;
+    sessionVehicle = vehicle || (scan && scan.UNKNOWN_VEHICLE) || {
+      label: "Unknown vehicle — connect and identify first",
+      source: "unidentified",
+      confidence: "none",
+    };
+    const session = diagSession();
+    if (session && typeof session.setVehicle === "function") {
+      session.setVehicle({
+        label: sessionVehicle.label,
+        year: sessionVehicle.year,
+        make: sessionVehicle.make,
+        model: sessionVehicle.model,
+        vin: sessionVehicle.vin || "",
+        notes: sessionVehicle.source || "",
+      });
+    }
+    applyFeatureVisibility();
+    return sessionVehicle;
+  }
+
+  function vinFromElmReply(reply) {
+    const scan = global.ATDDVehicleScan;
+    if (!scan || typeof scan.asVin !== "function") return null;
+    const compact = String(reply || "").toUpperCase().replace(/[^A-HJ-NPR-Z0-9]/g, "");
+    for (let i = 0; i + 17 <= compact.length; i++) {
+      const ok = scan.asVin(compact.slice(i, i + 17));
+      if (ok) return ok;
+    }
+    return null;
+  }
+
+  async function identifyVehicleLive() {
+    const scan = global.ATDDVehicleScan;
+    log("Identifying vehicle first (Mode 09 VIN)…");
+    await sendOptional("ATSP0", 800);
+    await sendOptional("ATSH7DF", 400);
+    const reply = await sendOptional("0902", 12000);
+    log("> 0902\n" + (reply || "(no reply)"));
+    const vin = vinFromElmReply(reply);
+    const catalog = global.VehicleCatalog;
+    const identified =
+      scan && typeof scan.identifyVehicleFromVin === "function"
+        ? scan.identifyVehicleFromVin(vin, catalog)
+        : null;
+    if (identified && scan.vehicleIsIdentified && scan.vehicleIsIdentified(identified)) {
+      setSessionVehicle(identified);
+      log("Vehicle identified: " + identified.label);
+      return identified;
+    }
+    setSessionVehicle((scan && scan.UNKNOWN_VEHICLE) || null);
+    log(
+      "Vehicle not identified from VIN. Chassis clear/reset stay hidden until VIN answers or you pick a vehicle on the Vehicle tab. Reply: " +
+        (reply || "(empty)")
+    );
+    return sessionVehicle;
   }
 
   function releaseGates() {
@@ -527,6 +659,7 @@
 
   async function disconnect() {
     gmlanConfirmedRoles = Object.create(null);
+    sessionVehicle = null;
     if (pendingCommand) {
       clearTimeout(pendingCommand.timer);
       pendingCommand.resolve(replyBuffer || "");
@@ -645,7 +778,6 @@
         : null;
     const session = diagSession();
     if (session) {
-      session.setVehicle({ label: primaryVehicleLabel() });
       session.setScanner({
         name: (device && device.name) || "",
         identity: String(adapterIdentity || "").trim(),
@@ -677,14 +809,23 @@
       }
       session.logEvent("connect", "Connected " + ((device && device.name) || "adapter") + " as " + profile.label);
     }
+    if (profile.id === "proprietary") {
+      log(
+        "This adapter looks proprietary (not ELM AT). DUMMY DIAGNOSTICS cannot send OBD commands through it. Use an ELM327 / OBDLink / Vgate / FIXD-class BLE adapter, or Scan any BLE device only if it speaks ELM."
+      );
+      setSessionVehicle((scan && scan.UNKNOWN_VEHICLE) || null);
+      setBusy(false);
+      return;
+    }
+    await identifyVehicleLive();
     log(
-      "Probe finished. Adapter profile: " +
+      "Probe finished. Adapter: " +
         profile.label +
-        ". FIXD brand claim: " +
-        FIXD_CLAIM +
-        ". EBCM claim: " +
+        ". Vehicle: " +
+        primaryVehicleLabel() +
+        ". Only scanner-supported actions are shown. EBCM claim: " +
         ((caps && caps.ebcmClaim) || "BEST EFFORT") +
-        ". Tap Read codes for emissions; Probe ABS / Clear / Reset use ATDD's ABS path (J1850 + CAN) — beyond the FIXD app on FIXD hardware."
+        "."
     );
     if (caps && caps.unsupported && caps.unsupported.length) {
       log("Unsupported on this scanner class: " + caps.unsupported.join("; "));
@@ -3084,12 +3225,41 @@
     setBusy(false);
   }
 
+  function applyCatalogVehicle(entry) {
+    if (!entry) return null;
+    const cat = global.VehicleCatalog;
+    const label =
+      (cat && typeof cat.entryLabel === "function" && cat.entryLabel(entry)) ||
+      entry.display_name ||
+      [entry.make, entry.model, entry.year_text || entry.year].filter(Boolean).join(" ");
+    return setSessionVehicle({
+      year: entry.year || entry.year_start || null,
+      make: entry.make || null,
+      model: entry.model || null,
+      trim: null,
+      fuel: null,
+      platform: null,
+      vin: (sessionVehicle && sessionVehicle.vin) || null,
+      catalogId: entry.id || null,
+      label: label,
+      source: "catalog",
+      confidence: entry.model && entry.make ? "ymm" : "catalog",
+      addressingPolicy: "identify-before-module-writes",
+      display_name: entry.display_name || label,
+      category: entry.category || "Car/Truck",
+    });
+  }
+
   global.ATDDBluetooth = {
     bind: bindBluetoothUi,
     show: showBluetoothPanel,
     claim: FIXD_CLAIM,
     parseMode03Response,
     decodeDtcPair,
+    applyCatalogVehicle: applyCatalogVehicle,
+    getSessionVehicle: function () {
+      return sessionVehicle;
+    },
     resetSession: disconnect,
     // Production caller hooks for SYNTHETIC integration fixtures (no hardware).
     showLiveScanReadout: showLiveScanReadout,

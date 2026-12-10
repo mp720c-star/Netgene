@@ -1528,6 +1528,9 @@ function selectVehicle(id){
   else if(byId('year') && entry.year_start && entry.year_start === entry.year_end) byId('year').value = String(entry.year_start);
   if(byId('make')) byId('make').value = entry.make || '';
   if(byId('model')) byId('model').value = entry.model || '';
+  if (window.ATDDBluetooth && typeof window.ATDDBluetooth.applyCatalogVehicle === 'function') {
+    window.ATDDBluetooth.applyCatalogVehicle(entry);
+  }
   renderSelectedVehicle();
   renderVehicleSearch();
   if(typeof renderSymptomSearch === 'function') renderSymptomSearch();

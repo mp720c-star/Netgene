@@ -18,10 +18,11 @@
       startedAt: nowIso(),
       updatedAt: nowIso(),
       vehicle: {
-        label: s.vehicleLabel || "2008 GMC Sierra 1500 SLT flex-fuel",
-        year: s.year || 2008,
-        make: s.make || "GMC",
-        model: s.model || "Sierra 1500",
+        label: s.vehicleLabel || "Unknown vehicle — connect and identify first",
+        year: s.year != null ? s.year : null,
+        make: s.make || "",
+        model: s.model || "",
+        vin: s.vin || "",
         notes: s.vehicleNotes || ""
       },
       scanner: {

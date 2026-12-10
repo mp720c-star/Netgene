@@ -35,27 +35,47 @@ function fillYears(){
   }
 }
 
+const SYMPTOM_GROUPS = [
+  { title: 'Starting and running', names: ['No crank','Cranks no start','Hard start','Stalling','Rough idle','Misfire','Low power','Poor fuel economy'] },
+  { title: 'Engine mechanical', names: ['Overheating','Tick','Knock','Rod knock','Low compression','Burns oil','Needs engine rebuild'] },
+  { title: 'Noises', names: ['Squeal','Hiss','Whine','Grind'] },
+  { title: 'Leaks and smells', names: ['Smoke','Fuel smell','Oil leak','Coolant loss'] },
+  { title: 'Electrical and drivetrain', names: ['Electrical weirdness','Transmission slip','ABS / brake issue','Charging problem','Battery light','No heat','Won’t shift','Gauge acting weird'] }
+];
+
 function renderSymptoms(){
   const box = byId('symptoms');
+  if(!box) return;
+  const grouped = new Set(SYMPTOM_GROUPS.flatMap((g) => g.names));
+  const leftover = symptoms.filter((name) => !grouped.has(name));
+  const groups = leftover.length ? SYMPTOM_GROUPS.concat([{ title: 'Other', names: leftover }]) : SYMPTOM_GROUPS;
   box.innerHTML = '';
-  symptoms.forEach((name, i) => {
-    const label = document.createElement('label');
-    label.innerHTML = `<input type="checkbox" id="sym_${i}"> <span>${esc(name)}</span>`;
-    box.appendChild(label);
+  groups.forEach((group) => {
+    const names = group.names.filter((name) => symptoms.indexOf(name) >= 0);
+    if(!names.length) return;
+    const details = document.createElement('details');
+    details.className = 'symptom-group';
+    details.innerHTML = `<summary>${esc(group.title)} <span class="small">(${names.length})</span></summary><div class="symptom-group-body"></div>`;
+    const body = details.querySelector('.symptom-group-body');
+    names.forEach((name) => {
+      const i = symptoms.indexOf(name);
+      const label = document.createElement('label');
+      label.innerHTML = `<input type="checkbox" id="sym_${i}"> <span>${esc(name)}</span>`;
+      body.appendChild(label);
+    });
+    box.appendChild(details);
   });
 }
 
 function loadStats(){
   const stats = DiagEngine.computeStats(state.dtcDb);
-  html('dbStats', `
-    <div class="stat"><strong>${stats.total.toLocaleString()}</strong><div class="small">Codes ready offline${state.dtcBaselineCount && state.dtcDb.length > state.dtcBaselineCount ? " (" + state.dtcBaselineCount.toLocaleString() + " original + " + (state.dtcDb.length - state.dtcBaselineCount).toLocaleString() + " SAE generic additions)" : ""}</div></div>
-    <div class="stat"><strong>Mic + cam</strong><div class="small">Diagnose first</div></div>
-    <div class="stat"><strong>${stats.byFamily.Powertrain || 0}</strong><div class="small">Powertrain</div></div>
-    <div class="stat"><strong>${stats.byFamily.Body || 0}</strong><div class="small">Body</div></div>
-    <div class="stat"><strong>${stats.byFamily.Chassis || 0}</strong><div class="small">Chassis</div></div>
-    <div class="stat"><strong>${stats.byFamily.Network || 0}</strong><div class="small">Network</div></div>
-    ${typeof window.SymptomRepair !== 'undefined' ? `<div class="stat"><strong>${window.SymptomRepair.stats().total.toLocaleString()}</strong><div class="small">Symptom repairs ready offline</div></div>` : ''}
-  `);
+  const extra = state.dtcBaselineCount && state.dtcDb.length > state.dtcBaselineCount
+    ? ' (' + state.dtcBaselineCount.toLocaleString() + ' original + ' + (state.dtcDb.length - state.dtcBaselineCount).toLocaleString() + ' SAE generic additions)'
+    : '';
+  const symptomBit = typeof window.SymptomRepair !== 'undefined'
+    ? ' · ' + window.SymptomRepair.stats().total.toLocaleString() + ' symptom repairs'
+    : '';
+  html('dbStats', `<div class="stat-line">${stats.total.toLocaleString()} codes ready offline${extra} · P ${stats.byFamily.Powertrain || 0} / B ${stats.byFamily.Body || 0} / C ${stats.byFamily.Chassis || 0} / U ${stats.byFamily.Network || 0}${symptomBit}</div>`);
 }
 
 function showStatus(message, kind){
@@ -109,15 +129,11 @@ function catalogWorkflowNotice(analysis){
   const selected = state.selectedVehicle;
   const bits = [];
   if(selected && selected.workflow === 'generic_automotive'){
-    bits.push('<div class="notice mt-8"><span class="badge generic">Generic automotive</span> DTC lookup, how-to jobs, and repair guides are generic. They are not written for this exact year, make, and model.</div>');
-  } else if(selected && selected.has_cdi_pinout){
-    bits.push('<div class="notice mt-8">OBD diagnostic trouble codes are a separate workflow from CDI ignition pinouts. This diagnosis does not include a CDI pinout, and a pinout never emits a P, B, C, or U code.</div>');
-  } else if(selected && selected.workflow === 'index_only'){
-    bits.push('<div class="notice mt-8">This vehicle is in the index, but no CDI pinout is filed for it. DTC lookup and how-to jobs here are generic automotive and may not apply to this machine.</div>');
+    bits.push('<div class="notice mt-8">DTC lookup, how-to jobs, and repair guides are generic automotive. They are not written for this exact year, make, and model.</div>');
   } else {
-    bits.push('<div class="notice mt-8"><span class="badge generic">Generic automotive</span> DTC lookup, how-to jobs, and repair guides are generic. They are not written for one exact vehicle.</div>');
+    bits.push('<div class="notice mt-8">DTC lookup, how-to jobs, and repair guides are generic automotive. They are not written for one exact vehicle.</div>');
   }
-  // Never attach pinout HTML to an OBD diagnosis result.
+  // CDI Genius pinouts are archived outside the active Dummy Diagnostics app.
   return bits.join('');
 }
 
@@ -166,19 +182,79 @@ function requireLegalAcceptance(){
   return false;
 }
 
+const ATDD_TABS = ['scan','vehicle','symptoms','results','more'];
+const ATDD_TAB_FOR = {
+  lookupCard:'scan', listenPanel:'scan', lookPanel:'scan', bluetoothCard:'scan', scanIntro:'scan',
+  vehicleSearchCard:'vehicle', selectedVehiclePanel:'vehicle',
+  symptomRepairCard:'symptoms', symptomEntryView:'symptoms', symptomSearchResults:'symptoms',
+  resultsCard:'results', results:'results',
+  jobsCard:'more', howtoHubCard:'more', bonusAppsCard:'more', rebuildCard:'more', solutionsCardWrap:'more', computerCard:'more',
+  vehicleFieldsCard:'more', fluidCard:'more', privacyCard:'more', moreIntro:'more'
+};
+
+function showTab(name, options){
+  const opts = options || {};
+  const tab = ATDD_TABS.indexOf(name) >= 0 ? name : 'scan';
+  document.body.setAttribute('data-active-tab', tab);
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    const on = panel.getAttribute('data-tab') === tab;
+    panel.hidden = !on;
+    panel.classList.toggle('is-active', on);
+  });
+  document.querySelectorAll('.tabbar [data-tab]').forEach((btn) => {
+    const on = btn.getAttribute('data-tab') === tab;
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    btn.classList.toggle('is-active', on);
+  });
+  if(opts.scroll !== false){
+    window.scrollTo(0, 0);
+  }
+  try{
+    if(location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
+  }catch(_){ /* ignore */ }
+  window.showAtddTab = showTab;
+}
+
+function initTabs(){
+  document.querySelectorAll('.tabbar [data-tab]').forEach((btn) => {
+    btn.onclick = () => showTab(btn.getAttribute('data-tab'));
+  });
+  window.addEventListener('hashchange', () => {
+    const name = (location.hash || '').replace(/^#/, '');
+    if(ATDD_TABS.indexOf(name) >= 0) showTab(name);
+  });
+  const initial = (location.hash || '').replace(/^#/, '');
+  showTab(ATDD_TABS.indexOf(initial) >= 0 ? initial : 'scan', { scroll:false });
+}
+
+function tabForNode(id, node){
+  if(id && ATDD_TAB_FOR[id]) return ATDD_TAB_FOR[id];
+  const panel = node && node.closest && node.closest('.tab-panel');
+  return panel ? panel.getAttribute('data-tab') : null;
+}
+
 function showEl(id){
   const node = byId(id);
+  const tab = tabForNode(id, node);
+  const sectionIds = ['resultsCard','results','lookupCard','vehicleSearchCard','symptomRepairCard','scanIntro','moreIntro'];
+  if(tab) showTab(tab, { scroll: sectionIds.indexOf(id) >= 0 });
   if(!node) return;
   if(node.tagName === 'DETAILS') node.open = true;
   const wrap = node.closest && node.closest('details');
   if(wrap) wrap.open = true;
-  node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if(sectionIds.indexOf(id) === -1){
+    node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 
 function renderStructuredGuidance(code, record){
   if(typeof window.DtcGuidance === 'undefined' || !window.DtcGuidance.guidanceFor) return '';
+  if(record && (record.inDatabase === false || (record.detailed && record.detailed.unknown))) return '';
   const g = window.DtcGuidance.guidanceFor(code, record || { code: code, description: '', family: '', subsystem: '' });
+  if(g.unknown || g.tier === 'unknown'){
+    return `<div class="guidance-tier mt-10"><span class="badge generic">Unknown</span><div class="small mt-6"><strong>Unknown code – not in database</strong></div><div class="small mt-6">No cause, test, or fix was invented for this identifier.</div></div>`;
+  }
   const sources = (g.sources || []).map((s) => {
     const bit = s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>` : esc(s.name);
     return `<li>${bit}${s.license ? ' <span class="small">(' + esc(s.license) + ')</span>' : ''}</li>`;
@@ -256,7 +332,6 @@ function renderSymptomEntryHtml(entry){
     return `<div class="cause-block"><h4>Cause ${i + 1}: ${esc(cause.title)}${like}</h4>${tests}${fix ? `<div class="small mt-8"><strong>Fix</strong></div><ol class="checks diy-list">${fix}</ol>` : ''}</div>`;
   }).join('');
   const dtcs = (entry.related_dtcs || []).map((c) => `<button type="button" class="chip" data-use-dtc="${esc(c)}">${esc(c)}</button>`).join('');
-  const cdi = entry.cdi_workflow ? '<div class="notice mt-8">This entry can use the CDI pinout workflow. Select the machine in Vehicle search to open a pinout if one is filed. A pinout is not an OBD code.</div>' : '';
   return `
     <div class="code-card" id="symptom-entry-${esc(entry.id)}">
       <div><span class="badge ${entry.tier === 'generated-general' ? 'generic' : 'cited'}">${esc(entry.tier)}</span><span class="badge">${esc(entry.systemLabel || entry.system)}</span><span class="badge">${esc(entry.difficulty || '')}</span></div>
@@ -271,7 +346,6 @@ function renderSymptomEntryHtml(entry){
       <div class="mt-10"><strong>How to test each listed cause</strong></div>
       ${causes}
       ${dtcs ? `<div class="mt-8"><strong>Related codes</strong><div class="chip-row mt-6">${dtcs}</div></div>` : ''}
-      ${cdi}
       <div class="small mt-8"><strong>Sources and licenses</strong></div>
       <ul class="source-list">${sources}</ul>
     </div>
@@ -296,8 +370,14 @@ function renderSymptomSearch(){
   if(!box) return;
   const q = value('symptomQuery');
   const filters = currentSymptomFilters();
-  const hits = window.SymptomRepair.search(q, filters);
   const all = window.SymptomRepair.stats();
+  const hasIntent = !!(q || filters.system);
+  if(!hasIntent){
+    if(stats) stats.textContent = all.total + ' symptom entries offline · ' + all.byTier.cited + ' cited / ' + all.byTier['generated-general'] + ' general. Search or pick a system to see entries.';
+    box.innerHTML = '<div class="small">No list yet. Type a symptom or pick a system above.</div>';
+    return;
+  }
+  const hits = window.SymptomRepair.search(q, filters);
   if(stats){
     stats.textContent = hits.length + ' shown · ' + all.total + ' symptom entries offline · ' + all.byTier.cited + ' cited / ' + all.byTier['generated-general'] + ' general';
   }
@@ -375,20 +455,37 @@ function initSymptomRepair(){
 function renderLookupCards(items){
   if(!items.length){ html('codeResults','<div class="code-card">No matching codes.</div>'); showEl('codeResults'); return; }
   html('codeResults', items.map(item => {
-    const diy = (item.detailed && item.detailed.diySteps && item.detailed.diySteps.length)
-      ? `<div class="diy mt-10"><strong>DIY repair steps</strong><ol class="checks">${item.detailed.diySteps.map(step => `<li>${esc(step)}</li>`).join('')}</ol></div>`
+    const detailed = item.detailed || {};
+    if(item.inDatabase === false || detailed.unknown){
+      return `
+        <div class="code-card">
+          <div><span class="badge">${esc(item.code)}</span><span class="badge generic">Unknown</span></div>
+          <div><strong>${esc(item.description || 'Unknown code – not in database')}</strong></div>
+          <div class="small mt-8">This identifier is not in the bundled database. No cause, reading, or fix was invented for it.</div>
+        </div>
+      `;
+    }
+    const genericLabel = detailed.generic
+      ? `<div class="small mt-8"><span class="badge generic">General guidance</span> ${esc(detailed.guidanceLabel || 'General guidance – not a diagnosis for this exact vehicle')}</div>`
       : '';
-    const guidance = item.detailed ? `
-      <div class="small mt-8"><strong>${esc(item.detailed.title || 'Guidance')}</strong></div>
-      <div class="small mt-8"><strong>What to check first:</strong> ${esc((item.detailed.firstChecks || []).join(' | '))}</div>
-      <div class="small mt-6"><strong>Parts people actually replace:</strong> ${esc((item.detailed.likelyParts || []).join(' | '))}</div>
-      ${diy}
-    ` : diy;
+    const diy = (detailed.diySteps && detailed.diySteps.length)
+      ? `<div class="diy mt-10"><strong>${detailed.generic ? 'General repair steps' : 'DIY repair steps'}</strong><ol class="checks">${detailed.diySteps.map(step => `<li>${esc(step)}</li>`).join('')}</ol></div>`
+      : '';
+    const checks = (detailed.firstChecks || []).length
+      ? `<div class="small mt-8"><strong>${detailed.generic ? 'General checks:' : 'What to check first:'}</strong> ${esc(detailed.firstChecks.join(' | '))}</div>`
+      : '';
+    const parts = (detailed.likelyParts || []).length
+      ? `<div class="small mt-6"><strong>${detailed.generic ? 'Common parts in this system (general guidance):' : 'Parts listed for this code:'}</strong> ${esc(detailed.likelyParts.join(' | '))}</div>`
+      : '';
     return `
       <div class="code-card">
         <div><span class="badge">${esc(item.code)}</span><span class="badge">${esc(item.family)}</span><span class="badge">${esc(item.subsystem)}</span></div>
         <div><strong>${esc(item.description)}</strong></div>
-        ${guidance}
+        ${genericLabel}
+        <div class="small mt-8"><strong>${esc(detailed.title || 'Guidance')}</strong></div>
+        ${checks}
+        ${parts}
+        ${diy}
         ${renderStructuredGuidance(item.code, item)}
         ${typeof window.SymptomRepair !== 'undefined' ? relatedSymptomLinks(window.SymptomRepair.byDtc(item.code)) : ''}
       </div>
@@ -410,7 +507,11 @@ function quickLookup(){
   const results = DiagEngine.lookupCodes(state.dtcDb, codes);
   renderLookupCards(results || []);
   if(results && results.length){
-    showStatus('Found ' + results.length + ' code' + (results.length === 1 ? '' : 's') + '. Scroll for DIY steps.', 'ok');
+    const known = results.filter((row) => row.inDatabase !== false && !(row.detailed && row.detailed.unknown)).length;
+    const unknown = results.length - known;
+    if(known && !unknown) showStatus('Found ' + known + ' code' + (known === 1 ? '' : 's') + ' in the database.', 'ok');
+    else if(!known && unknown) showStatus('Unknown code – not in database. No diagnosis was invented.', 'warn');
+    else showStatus(known + ' in the database, ' + unknown + ' unknown. Unknown identifiers have no invented diagnosis.', 'warn');
   }else{
     showStatus('No match for those codes in the offline library.', 'warn');
   }
@@ -482,6 +583,7 @@ function loadCase(){
     state.lastAnalysis = saved.lastAnalysis;
     state.lastAnalysisText = saved.lastAnalysisText || '';
     renderAnalysis(saved.lastAnalysis);
+    if(typeof showTab === 'function') showTab('results', { scroll:false });
   }
   showStatus('Saved case loaded.', 'ok');
 }
@@ -525,7 +627,7 @@ function currentCase(){
 
 function analysisToText(analysis){
   const lines = [];
-  lines.push(`Auto/Truck Diagnostics for Dummies v${APP_VERSION}`);
+  lines.push(`DUMMY DIAGNOSTICS v${APP_VERSION}`);
   lines.push(`Generated: ${analysis.generatedAt || new Date().toISOString()}`);
   const v = analysis.vehicle || vehicleData();
   lines.push(`Vehicle: ${[v.year, v.make, v.model, v.engine, v.nickname].filter(Boolean).join(' ') || '(not entered)'}`);
@@ -614,24 +716,18 @@ async function analyzeAudioBuffer(buffer){
     }
     const rms = Math.sqrt(sum / channel.length);
     const zeroCrossRate = zc / (channel.length / sampleRate);
-    let cue = 'undetermined';
-    if(rms < 0.01) cue = 'very quiet / weak signal';
-    else if(zeroCrossRate > 6500) cue = 'possible squeal / high-frequency noise';
-    else if(zeroCrossRate < 1100 && rms > 0.03) cue = 'possible knock / thump';
-    else if(zeroCrossRate >= 1100 && zeroCrossRate <= 2600) cue = 'possible tick / rhythmic mechanical noise';
-    else cue = 'broad mechanical noise';
     const summary = {
       durationSec: Number(audioBuffer.duration.toFixed(2)),
       rms: Number(rms.toFixed(4)),
       zeroCrossRate: Number(zeroCrossRate.toFixed(1)),
-      cue
+      cue: 'undetermined — raw level and crossing rate only, not a diagnosis'
     };
     state.audioSummary = summary;
-    text('audioSummary', `Audio summary: ${summary.durationSec}s | RMS ${summary.rms} | ZCR ${summary.zeroCrossRate} | cue: ${summary.cue}`);
+    text('audioSummary', `Audio measurements (not a diagnosis): ${summary.durationSec}s | RMS ${summary.rms} | ZCR ${summary.zeroCrossRate}. ${summary.cue}`);
     maybeAutoDiagnose('microphone');
   }catch(err){
     text('audioSummary', 'Audio loaded, but browser decoding failed for deeper analysis.');
-    state.audioSummary = { cue:'audio loaded but deeper decode unavailable' };
+    state.audioSummary = { cue:'' };
     maybeAutoDiagnose('microphone');
   }
 }
@@ -657,13 +753,15 @@ function imageMetricsFromCanvas(canvas){
     if(r > 180 && g > 90 && b < 120) hot++;
   }
   const ratio = x => Number((x / total).toFixed(4));
-  let smokeHint = 'no strong smoke color cue';
-  if(ratio(white) > 0.18) smokeHint = 'possible white smoke / steam cue';
-  if(ratio(blue) > 0.16) smokeHint = 'possible blue smoke / oil-burning cue';
-  if(ratio(dark) > 0.34) smokeHint = 'possible black smoke / dark exhaust cue';
-  const summary = { whiteRatio: ratio(white), blueRatio: ratio(blue), darkRatio: ratio(dark), hotRatio: ratio(hot), smokeHint };
+  const summary = {
+    whiteRatio: ratio(white),
+    blueRatio: ratio(blue),
+    darkRatio: ratio(dark),
+    hotRatio: ratio(hot),
+    smokeHint: ''
+  };
   state.imageSummary = summary;
-  text('imageSummary', `Image summary: white ${summary.whiteRatio} | blue ${summary.blueRatio} | dark ${summary.darkRatio} | cue: ${summary.smokeHint}`);
+  text('imageSummary', `Image measurements (not a smoke diagnosis): white ${summary.whiteRatio} | blue ${summary.blueRatio} | dark ${summary.darkRatio} | warm ${summary.hotRatio}. No color classification was turned into a finding.`);
   maybeAutoDiagnose('camera');
   return summary;
 }
@@ -762,20 +860,15 @@ function markSymptom(name, on){
 
 function startRebuildDiagnosis(){
   if(!byId('flagRodKnock').checked && !byId('flagLowCompression').checked && !byId('flagBurnsOil').checked && !byId('flagMetalInOil').checked && !byId('flagNeedRebuild').checked){
-    byId('flagNeedRebuild').checked = true;
+    showStatus('No data – not enough information. Select a rebuild clue you actually observed first.', 'warn');
+    return;
   }
   markSymptom('Rod knock', byId('flagRodKnock').checked);
   markSymptom('Low compression', byId('flagLowCompression').checked);
   markSymptom('Burns oil', byId('flagBurnsOil').checked);
-  markSymptom('Needs engine rebuild', byId('flagNeedRebuild').checked || byId('flagMetalInOil').checked);
+  markSymptom('Needs engine rebuild', byId('flagNeedRebuild').checked);
   if(byId('flagMetalInOil').checked){
-    if(byId('fluidType')) byId('fluidType').value = 'Engine oil';
-    if(byId('fluidColor')) byId('fluidColor').value = 'Metallic glitter';
-    fluidData();
-  }
-  const notes = byId('notes');
-  if(notes && byId('flagMetalInOil').checked && !/metal in oil/i.test(notes.value)){
-    notes.value = (notes.value ? notes.value + ' ' : '') + 'metal in oil';
+    markSymptom('Needs engine rebuild', byId('flagNeedRebuild').checked || true);
   }
   runDiagnosis();
 }
@@ -802,34 +895,73 @@ async function runDiagnosis(){
   renderAnalysis(analysis);
 }
 
+function evidenceKey(s){
+  return String(s || '').replace(/[—–-]/g, ' ').replace(/^code:\s*/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function dedupeEvidence(items){
+  const seen = new Set();
+  const out = [];
+  (items || []).forEach((item) => {
+    const key = evidenceKey(item);
+    if(!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(item);
+  });
+  return out;
+}
+
+function topCauseLines(analysis, outcome){
+  const lines = [];
+  (analysis.rankedHypotheses || []).forEach((h) => { if(h && h.title) lines.push(h.title); });
+  ((outcome && outcome.likelyParts) || []).forEach((part) => lines.push(part));
+  const seen = new Set();
+  return lines.filter((line) => {
+    const key = String(line).replace(/\s+/g, ' ').trim().toLowerCase();
+    if(!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 3);
+}
+
+function resultDetails(title, inner, open){
+  if(!inner) return '';
+  return `<details class="result-details"${open ? ' open' : ''}><summary>${title}</summary>${inner}</details>`;
+}
+
 function renderAnalysis(analysis){
   state.lastAnalysisText = analysisToText(analysis);
   const v = analysis.vehicle || {};
   const vehicleLine = [v.year, v.make, v.model, v.engine, v.nickname].filter(Boolean).join(' ') || '';
   const outcome = analysis.outcome || (typeof DiagEngine !== 'undefined' && DiagEngine.resolveOutcome ? DiagEngine.resolveOutcome(analysis) : null);
-  const evidence = [];
-  if(state.audioSummary && state.audioSummary.cue) evidence.push('Mic: ' + state.audioSummary.cue);
-  if(state.imageSummary && state.imageSummary.smokeHint) evidence.push('Camera: ' + state.imageSummary.smokeHint);
-  (analysis.codeCards || []).slice(0, 3).forEach((card) => evidence.push('Code: ' + card.code + ' — ' + card.description));
-  (analysis.rankedHypotheses || []).slice(0, 2).forEach((h) => {
-    if(h.reasons && h.reasons[0]) evidence.push(h.reasons[0]);
-  });
+  const evidence = dedupeEvidence((() => {
+    const items = [];
+    if(state.audioSummary && state.audioSummary.durationSec != null) items.push('Mic measurements: ' + state.audioSummary.durationSec + 's, RMS ' + state.audioSummary.rms + ', ZCR ' + state.audioSummary.zeroCrossRate + ' (not a diagnosis)');
+    if(state.imageSummary && (state.imageSummary.whiteRatio != null)) items.push('Camera measurements: white ' + state.imageSummary.whiteRatio + ', blue ' + state.imageSummary.blueRatio + ', dark ' + state.imageSummary.darkRatio + ' (not a diagnosis)');
+    (analysis.codeCards || []).slice(0, 3).forEach((card) => items.push('Code: ' + card.code + ' — ' + card.description));
+    (analysis.rankedHypotheses || []).slice(0, 2).forEach((h) => {
+      if(h.reasons && h.reasons[0]) items.push(h.reasons[0]);
+    });
+    return items;
+  })());
   const list = (items) => (items || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li>None listed for this finding.</li>';
 
-  if(!outcome || outcome.kind === 'needs_more_evidence'){
+  if(!outcome || outcome.kind === 'needs_more_evidence' || outcome.kind === 'unknown_code'){
+    const unknown = outcome && outcome.kind === 'unknown_code';
     html('results', `
       <div class="outcome-banner">
-        <div class="kind">Need more evidence</div>
-        <h3>${esc((outcome && outcome.title) || 'Need more evidence')}</h3>
-        <div class="small">${esc((outcome && outcome.reason) || (analysis.summary && analysis.summary.shortReason) || '')}</div>
+        <div class="kind">${unknown ? 'Unknown code' : 'No data'}</div>
+        <h3>${esc((outcome && outcome.title) || 'No data – not enough information')}</h3>
+        <div class="small">${esc((outcome && outcome.reason) || (analysis.summary && analysis.summary.shortReason) || 'No data – not enough information')}</div>
         ${vehicleLine ? `<div class="small mt-6">${esc(vehicleLine)}</div>` : ''}
       ${catalogWorkflowNotice(analysis)}
       </div>
-      <div class="result-block"><h3>What to capture next</h3><ol class="checks diy-list">${list((outcome && outcome.instructions) || [])}</ol></div>
-      ${evidence.length ? `<div class="result-block"><h3>Evidence so far</h3><ul class="evidence-list">${evidence.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+      <div class="result-block"><h3>${unknown ? 'Unknown code – not in database' : 'What to capture next'}</h3><ol class="checks diy-list">${list((outcome && outcome.instructions) || [])}</ol></div>
+      ${evidence.length ? resultDetails('Evidence so far', `<ul class="evidence-list">${evidence.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
     `);
     showEl('resultsCard');
-    showStatus('Not enough to pick a repair plan yet — add mic, camera, or a code.', 'warn');
+    if(typeof showTab === 'function') showTab('results', { scroll:false });
+    showStatus(unknown ? 'Unknown code – not in database. No diagnosis was invented.' : 'No data – not enough information.', 'warn');
     return;
   }
 
@@ -861,53 +993,169 @@ function renderAnalysis(analysis){
     </div>
   `).join('');
 
+  const primaryCard = (analysis.codeCards || [])[0];
+  const causes = topCauseLines(analysis, outcome);
+  const general = (outcome.likelyParts && outcome.kind !== 'code') || (analysis.rankedHypotheses && analysis.rankedHypotheses[0] && analysis.rankedHypotheses[0].generic);
+  const relatedSymptoms = typeof window.SymptomRepair !== 'undefined'
+    ? relatedSymptomLinks((() => { const fromCodes = (analysis.codeCards || []).flatMap((c) => window.SymptomRepair.byDtc(c.code)); const fromSym = window.SymptomRepair.byKeywords((analysis.symptoms || []).concat(checkedSymptoms())); const seen = new Set(); return fromCodes.concat(fromSym).filter((e) => { if(seen.has(e.id)) return false; seen.add(e.id); return true; }).slice(0, 8); })())
+    : '';
   html('results', `
     <div class="outcome-banner">
       <div class="kind">${esc(outcome.kind)}</div>
       <h3>${esc(outcome.title)}</h3>
-      <div><span class="badge">${esc(outcome.confidence)}%</span> <span class="small">${esc(outcome.reason || '')}</span></div>
+      ${primaryCard && !(outcome.title || '').includes(primaryCard.code) ? `<div class="small mt-6"><strong>${esc(primaryCard.code)}</strong> — ${esc(primaryCard.description)}</div>` : ''}
+      <div class="small mt-6">${esc(outcome.reason || '')}${outcome.confidence ? ' (score ' + esc(outcome.confidence) + ')' : ''}</div>
+      ${general ? `<div class="small mt-6">General guidance – not a diagnosis for this exact vehicle.</div>` : ''}
       ${vehicleLine ? `<div class="small mt-6">${esc(vehicleLine)}</div>` : ''}
       ${catalogWorkflowNotice(analysis)}
+      ${(outcome.warnings || []).length ? `<div class="notice mt-8">${(outcome.warnings || []).map((w) => esc(w)).join(' ')}</div>` : ''}
+      ${causes.length ? `<div class="mt-8"><strong>Top causes</strong><ul class="top-causes">${causes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
     </div>
-    ${evidence.length ? `<div class="result-block"><h3>Evidence used</h3><ul class="evidence-list">${evidence.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-    <div class="result-block"><h3>Repair instructions — ${esc(outcome.instructionTitle || outcome.title)}</h3><ol class="checks diy-list">${list(outcome.instructions)}</ol></div>
+    ${evidence.length ? resultDetails('Evidence used', `<ul class="evidence-list">${evidence.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
+    ${resultDetails('Repair instructions — ' + esc(outcome.instructionTitle || outcome.title), `<ol class="checks diy-list">${list(outcome.instructions)}</ol>`)}
     ${rebuildHtml}
-    ${(outcome.firstChecks || []).length ? `<div class="result-block"><h3>First checks</h3><ol class="checks">${list(outcome.firstChecks)}</ol></div>` : ''}
-    ${(outcome.likelyParts || []).length ? `<div class="result-block"><h3>Likely parts / paths</h3><ol class="checks">${list(outcome.likelyParts)}</ol></div>` : ''}
-    ${(outcome.warnings || []).length ? `<div class="result-block"><h3>Warnings</h3><ol class="checks warn-list">${list(outcome.warnings)}</ol></div>` : ''}
-    ${relatedJobs ? `<div class="result-block"><h3>Related jobs for this diagnosis only</h3>${relatedJobs}</div>` : ''}
-    ${otherCodes ? `<div class="result-block"><h3>Other codes in this case</h3><div class="cards">${otherCodes}</div></div>` : ''}
-    ${((analysis.codeCards || [])[0] ? `<div class="result-block"><h3>Tests for each listed cause</h3>${renderStructuredGuidance(analysis.codeCards[0].code, analysis.codeCards[0])}</div>` : '')}
-    ${typeof window.SymptomRepair !== 'undefined' ? `<div class="result-block"><h3>Related symptom repairs</h3>${relatedSymptomLinks((() => { const fromCodes = (analysis.codeCards || []).flatMap((c) => window.SymptomRepair.byDtc(c.code)); const fromSym = window.SymptomRepair.byKeywords((analysis.symptoms || []).concat(checkedSymptoms())); const seen = new Set(); return fromCodes.concat(fromSym).filter((e) => { if(seen.has(e.id)) return false; seen.add(e.id); return true; }).slice(0, 8); })())}</div>` : ''}
-    <div class="result-block"><h3>Disclaimers</h3><ol class="checks">${list(analysis.disclaimers)}</ol></div>
+    ${(outcome.firstChecks || []).length ? resultDetails('First checks', `<ol class="checks">${list(outcome.firstChecks)}</ol>`) : ''}
+    ${(outcome.likelyParts || []).length ? resultDetails('Likely parts / paths', `<ol class="checks">${list(outcome.likelyParts)}</ol>`) : ''}
+    ${relatedJobs ? resultDetails('Related jobs for this diagnosis only', relatedJobs) : ''}
+    ${otherCodes ? resultDetails('Other codes in this case', `<div class="cards">${otherCodes}</div>`) : ''}
+    ${primaryCard ? resultDetails('Tests and fixes', renderStructuredGuidance(primaryCard.code, primaryCard)) : ''}
+    ${relatedSymptoms ? resultDetails('Related symptom repairs', relatedSymptoms) : ''}
+    ${resultDetails('Disclaimers', `<ol class="checks">${list(analysis.disclaimers)}</ol>`)}
   `);
   showEl('resultsCard');
+  if(typeof showTab === 'function') showTab('results', { scroll:false });
   bindSymptomButtons('results');
   showStatus('Diagnosis ready: ' + outcome.title, 'ok');
 }
 
+
+function stopCaptureMedia(){
+  if(mediaRecorder){
+    try{
+      mediaRecorder.ondataavailable = null;
+      mediaRecorder.onstop = null;
+      if(mediaRecorder.state === 'recording') mediaRecorder.stop();
+    }catch(_){ /* ignore */ }
+    mediaRecorder = null;
+    mediaChunks = [];
+  }
+  if(typeof stopCamera === 'function'){
+    try{ stopCamera(); }catch(_){ /* preview nodes may be absent in tests */ }
+  }
+  state.audioBlob = null;
+}
+
+async function resetScannerSession(){
+  if(window.ATDDBluetooth && typeof window.ATDDBluetooth.resetSession === 'function'){
+    await window.ATDDBluetooth.resetSession();
+  }
+  if(window.ATDDIphoneScanner && typeof window.ATDDIphoneScanner.resetSession === 'function'){
+    await window.ATDDIphoneScanner.resetSession();
+  }
+}
+
+function openNewScanDialog(){
+  const dialog = byId('newScanDialog');
+  const box = byId('chkDeleteSavedHistory');
+  if(box) box.checked = false;
+  if(!dialog){
+    const ok = confirm('Start a new scan / new vehicle? This clears the current codes, readings, diagnosis, symptoms, notes, and selected vehicle. Saved vehicles and history are kept.');
+    if(ok) confirmNewScan({ deleteSaved: false });
+    return;
+  }
+  if(typeof dialog.showModal === 'function'){
+    if(!dialog.open) dialog.showModal();
+  } else {
+    dialog.hidden = false;
+  }
+}
+
+function closeNewScanDialog(){
+  const dialog = byId('newScanDialog');
+  if(!dialog) return;
+  if(typeof dialog.close === 'function' && dialog.open) dialog.close();
+  else dialog.hidden = true;
+}
+
+async function confirmNewScan(options){
+  const checked = !!(byId('chkDeleteSavedHistory') && byId('chkDeleteSavedHistory').checked);
+  const deleteSaved = options && Object.prototype.hasOwnProperty.call(options, 'deleteSaved')
+    ? !!options.deleteSaved
+    : checked;
+  closeNewScanDialog();
+  stopCaptureMedia();
+  const Reset = window.ATDDSessionReset;
+  if(!Reset || typeof Reset.clearCurrentSession !== 'function'){
+    showStatus('Could not reset the current scan.', 'warn');
+    return;
+  }
+  Reset.clearCurrentSession({
+    storage: window.localStorage,
+    deleteSaved,
+    byId,
+    state,
+    symptomCount: symptoms.length
+  });
+  await resetScannerSession();
+  if(typeof refreshVehicleFilters === 'function') refreshVehicleFilters(true);
+  if(typeof renderVehicleSearch === 'function') renderVehicleSearch();
+  if(typeof fillSymptomFilters === 'function') fillSymptomFilters();
+  if(typeof renderSymptomSearch === 'function') renderSymptomSearch();
+  const vehicleCard = byId('vehicleSearchCard');
+  if(vehicleCard && typeof vehicleCard.scrollIntoView === 'function'){
+    vehicleCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  if(typeof showTab === 'function') showTab('scan');
+  showStatus(deleteSaved
+    ? 'Started a new scan. Current data and saved vehicles/history were deleted.'
+    : 'Started a new scan. Current data was cleared. Saved vehicles and history were kept.',
+    'ok');
+}
+
+function bindNewScanButtons(){
+  ['btnNewScanTop','btnNewScanVehicle','btnNewScanResults'].forEach((id) => {
+    const btn = byId(id);
+    if(btn) btn.onclick = openNewScanDialog;
+  });
+  const cancel = byId('btnNewScanCancel');
+  if(cancel) cancel.onclick = (e) => { e.preventDefault(); closeNewScanDialog(); };
+  const form = byId('newScanForm');
+  if(form) form.addEventListener('submit', (e) => { e.preventDefault(); confirmNewScan(); });
+  const dialog = byId('newScanDialog');
+  if(dialog){
+    dialog.addEventListener('cancel', (e) => { e.preventDefault(); closeNewScanDialog(); });
+  }
+}
+
 function bindEvents(){
-  byId('btnLookup').onclick = quickLookup;
-  byId('btnLookupTop').onclick = () => { showEl('listenPanel'); const btn = byId('btnAudioRecord'); if(btn) btn.focus(); };
-  byId('btnSearchDtc').onclick = searchLocalDb;
-  byId('btnClearCodes').onclick = () => { byId('codes').value = ''; html('codeResults',''); showStatus(''); };
-  byId('btnRunDiagnosis').onclick = runDiagnosis;
-  byId('btnRunDiagnosisTop').onclick = runDiagnosis;
+  initTabs();
+  if(byId('btnLookup')) byId('btnLookup').onclick = quickLookup;
+  if(byId('btnLookupTop')) byId('btnLookupTop').onclick = () => openEvidencePanel('listen');
+  if(byId('btnSearchDtc')) byId('btnSearchDtc').onclick = searchLocalDb;
+  if(byId('btnClearCodes')) byId('btnClearCodes').onclick = () => { byId('codes').value = ''; html('codeResults',''); showStatus(''); };
+  if(byId('btnRunDiagnosis')) byId('btnRunDiagnosis').onclick = runDiagnosis;
+  if(byId('btnRunDiagnosisTop')) byId('btnRunDiagnosisTop').onclick = runDiagnosis;
   const rebuildBtn = byId('btnRebuildTop');
-  if(rebuildBtn) rebuildBtn.onclick = () => { showEl('lookupCard'); const field = byId('codes'); if(field){ field.focus(); field.scrollIntoView({ behavior:'smooth', block:'center' }); } };
+  if(rebuildBtn) rebuildBtn.onclick = () => {
+    showEl('lookupCard');
+    showEl('codeStep');
+    const field = byId('codes');
+    if(field){ field.focus(); field.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  };
   if(window.ATDDBluetooth && typeof window.ATDDBluetooth.bind === 'function') window.ATDDBluetooth.bind();
+  bindNewScanButtons();
   const jobsBtn = byId('btnJobsTop');
-  if(jobsBtn) jobsBtn.onclick = () => { showEl('lookPanel'); const btn = byId('btnStartCamera'); if(btn) btn.focus(); };
+  if(jobsBtn) jobsBtn.onclick = () => openEvidencePanel('look');
   const computerBtn = byId('btnComputerTop');
   if(computerBtn) computerBtn.onclick = () => showEl('computerCard');
   const rebuildDiag = byId('btnRebuildDiagnosis');
   if(rebuildDiag) rebuildDiag.onclick = startRebuildDiagnosis;
-  byId('btnSaveCase').onclick = saveCase;
-  byId('btnSaveCaseTop').onclick = saveCase;
-  byId('btnLoadCase').onclick = loadCase;
-  byId('btnClearCase').onclick = clearCase;
-  byId('btnExport').onclick = exportReport;
-  byId('btnExportTop').onclick = exportReport;
+  if(byId('btnSaveCase')) byId('btnSaveCase').onclick = saveCase;
+  if(byId('btnSaveCaseTop')) byId('btnSaveCaseTop').onclick = saveCase;
+  if(byId('btnLoadCase')) byId('btnLoadCase').onclick = loadCase;
+  if(byId('btnClearCase')) byId('btnClearCase').onclick = clearCase;
+  if(byId('btnExport')) byId('btnExport').onclick = exportReport;
+  if(byId('btnExportTop')) byId('btnExportTop').onclick = exportReport;
   document.querySelectorAll('[data-code]').forEach((chip) => {
     chip.addEventListener('click', () => useExampleCode(chip.getAttribute('data-code')));
   });
@@ -974,6 +1222,166 @@ function openJob(id){
     node.open = true;
     node.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+}
+
+function howtoHubPack(){
+  return (typeof window !== 'undefined' && window.HOWTO_HUB_DATA) || (typeof globalThis !== 'undefined' && globalThis.HOWTO_HUB_DATA) || null;
+}
+
+function renderHowtoHub(categoryId){
+  const pack = howtoHubPack();
+  const catBox = byId('howtoHubCats');
+  const artBox = byId('howtoHubArticles');
+  if(!pack || !catBox || !artBox) return;
+  const cats = pack.categories || [];
+  if(!cats.length){
+    artBox.innerHTML = '<div class="small">How-to hub content is not loaded.</div>';
+    return;
+  }
+  const selected = cats.find((c) => c.id === categoryId) || cats.find((c) => c.id === 'scanners') || cats[0];
+  catBox.innerHTML = cats.map((cat) => (
+    `<button type="button" class="hub-topic${cat.id === selected.id ? ' is-active' : ''}" data-howto-cat="${esc(cat.id)}">
+      <span class="hub-topic-title">${esc(cat.title)}</span>
+      <span class="hub-topic-blurb">${esc(cat.blurb || '')}</span>
+    </button>`
+  )).join('');
+  const articles = (selected.articles || []).map((article, index) => `
+    <details class="playbook" id="howto-${esc(article.id)}"${index === 0 ? ' open' : ''}>
+      <summary>${esc(article.title)}</summary>
+      <p class="small mt-8">${esc(article.summary || '')}</p>
+      ${article.steps && article.steps.length ? `<ol class="checks diy-list mt-8">${article.steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>` : ''}
+      ${article.links && article.links.length ? `<div class="chip-row mt-8">${article.links.map((link) => {
+        const kind = link.kind || 'tab';
+        const target = link.target || '';
+        const label = link.label || target;
+        if(kind === 'code') return `<button type="button" class="chip" data-howto-code="${esc(target)}">${esc(label)}</button>`;
+        if(kind === 'job') return `<button type="button" class="chip" data-howto-job="${esc(target)}">${esc(label)}</button>`;
+        if(kind === 'scroll') return `<button type="button" class="chip" data-howto-scroll="${esc(target)}">${esc(label)}</button>`;
+        return `<button type="button" class="chip" data-howto-tab="${esc(target)}">${esc(label)}</button>`;
+      }).join('')}</div>` : ''}
+    </details>
+  `).join('');
+  artBox.innerHTML = `
+    <section class="howto-hub-section is-active" id="howto-cat-${esc(selected.id)}" data-hub-section="${esc(selected.id)}">
+      <h3>${esc(selected.title)}</h3>
+      <p class="small">${esc(selected.blurb || '')}</p>
+      ${articles}
+    </section>
+  `;
+}
+
+function openHowtoHub(categoryId){
+  showTab('more', { scroll:false });
+  showEl('howtoHubCard');
+  renderHowtoHub(categoryId || 'scanners');
+  const card = byId('howtoHubCard');
+  if(card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function openEvidencePanel(which){
+  const details = byId('evidenceDetails');
+  if(details) details.open = true;
+  showEl('lookupCard');
+  if(which === 'look'){
+    showEl('lookPanel');
+    const btn = byId('btnStartCamera');
+    if(btn) btn.focus();
+  }else{
+    showEl('listenPanel');
+    const btn = byId('btnAudioRecord');
+    if(btn) btn.focus();
+  }
+}
+
+function wireHowtoHub(){
+  const card = byId('howtoHubCard');
+  if(card && card.getAttribute('data-wired') !== '1'){
+    card.setAttribute('data-wired', '1');
+    card.addEventListener('click', (e) => {
+      const catBtn = e.target.closest && e.target.closest('[data-howto-cat]');
+      if(catBtn){
+        e.preventDefault();
+        renderHowtoHub(catBtn.getAttribute('data-howto-cat'));
+        return;
+      }
+      const codeBtn = e.target.closest && e.target.closest('[data-howto-code]');
+      if(codeBtn){
+        e.preventDefault();
+        const code = codeBtn.getAttribute('data-howto-code');
+        if(typeof useExampleCode === 'function') useExampleCode(code);
+        else if(byId('codes')){
+          byId('codes').value = code;
+          showTab('scan');
+          showEl('lookupCard');
+        }
+        return;
+      }
+      const jobBtn = e.target.closest && e.target.closest('[data-howto-job]');
+      if(jobBtn){
+        e.preventDefault();
+        openJob(jobBtn.getAttribute('data-howto-job'));
+        return;
+      }
+      const tabBtn = e.target.closest && e.target.closest('[data-howto-tab]');
+      if(tabBtn){
+        e.preventDefault();
+        showTab(tabBtn.getAttribute('data-howto-tab'));
+        return;
+      }
+      const scrollBtn = e.target.closest && e.target.closest('[data-howto-scroll]');
+      if(scrollBtn){
+        e.preventDefault();
+        const id = scrollBtn.getAttribute('data-howto-scroll');
+        if(id === 'jobsCard' || id === 'howtoHubCard') showTab('more');
+        else if(id === 'bluetoothCard' || id === 'scanReadoutCard') showTab('scan');
+        showEl(id);
+        const node = byId(id);
+        if(node) node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  }
+  if(document.documentElement.getAttribute('data-hub-open-wired') !== '1'){
+    document.documentElement.setAttribute('data-hub-open-wired', '1');
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest && e.target.closest('[data-open-hub]');
+      if(!btn) return;
+      e.preventDefault();
+      openHowtoHub(btn.getAttribute('data-open-hub'));
+    });
+  }
+  renderHowtoHub('scanners');
+}
+
+const BONUS_DUMMY_DIAGNOSTICS_URL = 'https://www.dummydiagnostics.com/';
+
+async function openExternalUrl(url){
+  const target = String(url || '').trim();
+  if(!/^https:\/\//i.test(target)) return;
+  try{
+    const Cap = typeof window !== 'undefined' ? window.Capacitor : null;
+    if(Cap && typeof Cap.isNativePlatform === 'function' && Cap.isNativePlatform()){
+      const App = Cap.Plugins && Cap.Plugins.App;
+      if(App && typeof App.openUrl === 'function'){
+        await App.openUrl({ url: target });
+        return;
+      }
+    }
+  }catch(_err){ /* fall through to browser open */ }
+  if(typeof window !== 'undefined' && typeof window.open === 'function'){
+    window.open(target, '_blank', 'noopener,noreferrer');
+  }
+}
+
+function wireBonusApps(){
+  const card = byId('bonusAppsCard');
+  if(!card || card.getAttribute('data-wired') === '1') return;
+  card.setAttribute('data-wired', '1');
+  card.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-external-url]');
+    if(!btn) return;
+    e.preventDefault();
+    openExternalUrl(btn.getAttribute('data-external-url') || BONUS_DUMMY_DIAGNOSTICS_URL);
+  });
 }
 
 function renderCommonJobs(filter){
@@ -1084,7 +1492,7 @@ function renderVehicleSearch(){
   const matches = cat.search(filters);
   const counts = cat.data().counts || {};
   if(stats){
-    stats.textContent = matches.length + ' shown · ' + (counts.entries || matches.length) + ' index entries · ' + (counts.cdi_profiles_represented || 0) + ' CDI pinout profiles · near-matches flagged, not merged';
+    stats.textContent = matches.length + ' shown · ' + (counts.entries || matches.length) + ' car/truck index entries';
   }
   const limit = 40;
   const shown = matches.slice(0, limit);
@@ -1095,22 +1503,13 @@ function renderVehicleSearch(){
   box.innerHTML = shown.map((entry) => {
     const selected = state.selectedVehicle && state.selectedVehicle.id === entry.id;
     const badges = [];
-    if(entry.workflow === 'generic_automotive') badges.push('<span class="badge generic">Generic automotive</span>');
-    if(entry.has_cdi_pinout){
-      const pinouts = cat.pinoutsFor(entry);
-      pinouts.forEach((profile) => {
-        const b = cat.badge(profile);
-        if(b) badges.push(`<span class="badge ${esc(b.tone)}">${esc(b.label)}</span>`);
-      });
-    } else if(entry.workflow === 'index_only'){
-      badges.push('<span class="badge reference">In index · no CDI pinout filed</span>');
-    }
+    badges.push('<span class="badge generic">Car / truck</span>');
     if(entry.near_matches && entry.near_matches.length){
       badges.push('<span class="badge">Near-match flagged</span>');
     }
     return `<button type="button" class="vehicle-result${selected ? ' is-selected' : ''}" data-vehicle-id="${esc(entry.id)}" role="option" aria-selected="${selected ? 'true' : 'false'}">
       ${esc(cat.entryLabel(entry) || entry.display_name)}
-      <span class="meta">${esc(cat.typeLabel(entry.type))}${entry.cdi_system ? ' · ' + esc(entry.cdi_system) : ''}</span>
+      <span class="meta">${esc(cat.typeLabel(entry.type))}</span>
       <span class="meta">${badges.join(' ')}</span>
     </button>`;
   }).join('') + (matches.length > limit ? `<div class="small">Showing ${limit} of ${matches.length}. Narrow the search to see the rest.</div>` : '');
@@ -1129,8 +1528,10 @@ function selectVehicle(id){
   else if(byId('year') && entry.year_start && entry.year_start === entry.year_end) byId('year').value = String(entry.year_start);
   if(byId('make')) byId('make').value = entry.make || '';
   if(byId('model')) byId('model').value = entry.model || '';
+  if (window.ATDDBluetooth && typeof window.ATDDBluetooth.applyCatalogVehicle === 'function') {
+    window.ATDDBluetooth.applyCatalogVehicle(entry);
+  }
   renderSelectedVehicle();
-  renderCdiPinout();
   renderVehicleSearch();
   if(typeof renderSymptomSearch === 'function') renderSymptomSearch();
 }
@@ -1138,9 +1539,7 @@ function selectVehicle(id){
 function clearSelectedVehicle(){
   state.selectedVehicle = null;
   const panel = byId('selectedVehiclePanel');
-  const pin = byId('cdiPinoutView');
   if(panel){ panel.hidden = true; panel.innerHTML = ''; }
-  if(pin){ pin.hidden = true; pin.innerHTML = ''; }
   if(byId('vehicleSearchResults')) renderVehicleSearch();
   if(typeof renderSymptomSearch === 'function') renderSymptomSearch();
 }
@@ -1155,18 +1554,11 @@ function renderSelectedVehicle(){
   }
   panel.hidden = false;
   const near = (entry.near_matches || []).map((n) => `<div class="near-match">Not merged: ${esc(n.label)} — ${esc(n.reason)}</div>`).join('');
-  let workflow = '';
-  if(entry.workflow === 'generic_automotive'){
-    workflow = '<p class="small">Use Diagnose, Listen, Look, and Code as usual. Guides and jobs stay generic automotive. <button type="button" class="chip" id="btnBrowseAutoSymptoms">Browse automotive symptoms</button></p>';
-  } else if(entry.has_cdi_pinout){
-    workflow = '<p class="small">CDI ignition pinout is shown below. It is not an OBD code and is not mixed into a DTC diagnosis. <button type="button" class="chip" id="btnBrowsePowerSymptoms">Browse powersports symptoms (including CDI / stator)</button></p>';
-  } else {
-    workflow = '<p class="small">No CDI pinout is filed for this vehicle. Generic automotive DTC and job content may not apply. <button type="button" class="chip" id="btnBrowsePowerSymptoms">Browse powersports symptoms</button></p>';
-  }
+  const workflow = '<p class="small">Use Diagnose, Listen, Look, and Code as usual. Guides and jobs stay generic automotive. <button type="button" class="chip" id="btnBrowseAutoSymptoms">Browse automotive symptoms</button></p>';
   panel.innerHTML = `
     <div class="notice">
       <strong>Selected:</strong> ${esc(cat.entryLabel(entry) || entry.display_name)}
-      <div class="small mt-6">${esc(cat.typeLabel(entry.type))}${entry.cdi_system ? ' · ' + esc(entry.cdi_system) : ''}</div>
+      <div class="small mt-6">${esc(cat.typeLabel(entry.type))}</div>
       ${workflow}
       <div class="row mt-8"><button type="button" class="secondary" id="btnClearSelectedVehicle">Clear selected vehicle</button></div>
       ${near}
@@ -1175,7 +1567,6 @@ function renderSelectedVehicle(){
   const clearBtn = byId('btnClearSelectedVehicle');
   if(clearBtn) clearBtn.onclick = clearSelectedVehicle;
   const browseAuto = byId('btnBrowseAutoSymptoms');
-  const browsePower = byId('btnBrowsePowerSymptoms');
   const openBrowse = () => {
     renderSymptomSearch();
     const card = byId('symptomRepairCard');
@@ -1183,55 +1574,6 @@ function renderSelectedVehicle(){
     if(card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   if(browseAuto) browseAuto.onclick = openBrowse;
-  if(browsePower) browsePower.onclick = openBrowse;
-}
-
-function renderCdiPinout(){
-  const box = byId('cdiPinoutView');
-  const cat = catalog();
-  const entry = state.selectedVehicle;
-  if(!box || !cat) return;
-  // Only show pinouts from a selected CDI-backed vehicle. Never from an OBD code.
-  const pinouts = entry && entry.has_cdi_pinout ? cat.pinoutsFor(entry) : [];
-  if(!pinouts.length){
-    box.hidden = true;
-    box.innerHTML = '';
-    return;
-  }
-  box.hidden = false;
-  box.innerHTML = pinouts.map((profile) => {
-    const badge = cat.badge(profile);
-    const unverified = badge && (badge.tone === 'unverified' || badge.tone === 'simulated' || badge.tone === 'reference');
-    const slots = (profile.slots || []).map((slot) => `
-      <tr>
-        <td>${esc(slot.pin)}</td>
-        <td>${esc(slot.label)}</td>
-        <td>${esc(slot.role)}</td>
-        <td>${esc((slot.colors || []).join(', '))}</td>
-        <td>${esc(slot.volt)}</td>
-        <td>${esc(slot.desc)}</td>
-      </tr>
-    `).join('');
-    const caution = unverified
-      ? '<div class="notice mt-8">These electrical values are <strong>not verified / not available for action</strong>. Do not copy them as an approved repair specification.</div>'
-      : '<div class="small mt-8">Possible checks from a cited source, not a definite repair. Confirm against a primary service manual before you work on the machine.</div>';
-    return `
-      <div class="code-card">
-        <h3>CDI ignition pinout — ${esc(profile.name)}</h3>
-        ${badge ? `<span class="badge ${esc(badge.tone)}">${esc(badge.label)}</span>` : ''}
-        <span class="badge">${esc(profile.system || '')}</span>
-        <span class="badge">${esc(profile.category || '')}</span>
-        <div class="pinout-source mt-8"><strong>Source:</strong> ${esc(profile.source || 'not available')}</div>
-        ${caution}
-        <div class="mt-10" style="overflow:auto">
-          <table class="pinout-table">
-            <thead><tr><th>Pin</th><th>Label</th><th>Role</th><th>Colors</th><th>Volt</th><th>Description</th></tr></thead>
-            <tbody>${slots}</tbody>
-          </table>
-        </div>
-      </div>
-    `;
-  }).join('');
 }
 
 function initVehicleSearch(){
@@ -1276,6 +1618,8 @@ async function init(){
   }
   // Browse libraries stay collapsed — diagnosis pulls only what is needed.
   document.querySelectorAll('details.extra, details.collapsible').forEach((el) => { el.open = false; });
+  wireHowtoHub();
+  wireBonusApps();
   const jobsCard = byId('jobsCard');
   if(jobsCard){
     jobsCard.addEventListener('toggle', () => { if(jobsCard.open) renderCommonJobs(); });

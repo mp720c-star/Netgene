@@ -51,26 +51,28 @@
 
         <section class="card" id="bluetoothCard">
           <h2>Bluetooth · OBD-II Scanner</h2>
-          <p class="lead">Pair an ELM327-style BLE reader. On FIXD, Probe/Clear use DUMMY DIAGNOSTICS J1850 + CAN ABS path (beyond the FIXD app). Only codes the vehicle returns are listed.</p>
+          <p class="lead">Pair any ELM327-style BLE OBD-II adapter. After Connect, the app identifies the vehicle from VIN and shows only actions that scanner class supports. Proprietary non-ELM tools are refused honestly.</p>
           <p class="small" id="btSupport">Checking Bluetooth…</p>
+          <p class="small" id="btVehicleIdentity">Vehicle: Unknown vehicle — connect and identify first</p>
+          <p class="small" id="btScannerCapability">Scanner: not connected</p>
           <div class="status-banner warn" id="btIphoneGate" hidden></div>
           <div class="row secondary-actions">
             <button class="warn" id="btnBtConnect">Connect</button>
             <button class="secondary" id="btnBtScanAll">Scan any BLE device</button>
             <button class="secondary" id="btnBtReadCodes" disabled>Read codes</button>
             <button class="warn" id="btnBtCancelScan" hidden disabled>Stop scan</button>
-            <button class="secondary" id="btnBtProbeAbs" disabled>Probe ABS / EBCM</button>
-            <button class="warn" id="btnBtClearEcm" disabled>Clear ECM</button>
-            <button class="warn" id="btnBtClearBcm" disabled>Clear BCM</button>
-            <button class="warn" id="btnBtClearVehicle" disabled>Clear ABS / EBCM</button>
-            <button class="warn" id="btnBtClearDicDash" disabled>Clear DIC / dash + ABS</button>
-            <button class="warn" id="btnBtResetAbs" disabled>Reset ABS</button>
-            <button class="warn" id="btnBtResetTraction" disabled>Reset Traction</button>
-            <button class="warn" id="btnBtResetStabilitrak" disabled>Reset StabiliTrak</button>
-            <button class="warn" id="btnBtTpmsRelearn">TPMS — Tire Pressure Sensor Relearn</button>
+            <button class="secondary" id="btnBtProbeAbs" hidden disabled>Probe ABS / EBCM</button>
+            <button class="warn" id="btnBtClearEcm" hidden disabled>Clear ECM</button>
+            <button class="warn" id="btnBtClearBcm" hidden disabled>Clear BCM</button>
+            <button class="warn" id="btnBtClearVehicle" hidden disabled>Clear ABS / EBCM</button>
+            <button class="warn" id="btnBtClearDicDash" hidden disabled>Clear DIC / dash + ABS</button>
+            <button class="warn" id="btnBtResetAbs" hidden disabled>Reset ABS</button>
+            <button class="warn" id="btnBtResetTraction" hidden disabled>Reset Traction</button>
+            <button class="warn" id="btnBtResetStabilitrak" hidden disabled>Reset StabiliTrak</button>
+            <button class="warn" id="btnBtTpmsRelearn" hidden>TPMS — Tire Pressure Sensor Relearn</button>
             <button class="secondary" id="btnBtAdapterReach">Adapter reach (FIXD / chassis)</button>
-            <button class="secondary" id="btnBtStabilitrak">StabiliTrak / Traction</button>
-            <button class="secondary" id="btnBtCamCrankRelearn" disabled>Cam / crank relearn</button>
+            <button class="secondary" id="btnBtStabilitrak" hidden>StabiliTrak / Traction</button>
+            <button class="secondary" id="btnBtCamCrankRelearn" hidden disabled>Cam / crank relearn</button>
             <button class="secondary" id="btnBtDiagReport">Copy diagnostic report</button>
             <button class="secondary" id="btnBtExportDiagReport">Export diagnostic report</button>
             <button class="secondary" id="btnBtProbeReport">Copy probe-only report</button>
@@ -78,7 +80,7 @@
             <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
           </div>
           <div class="status-banner warn" id="stabilitrakPanel" hidden>
-            <p id="stabilitrakPanelTitle"><strong>StabiliTrak / Traction Control</strong> — 2008 Sierra SLT</p>
+            <p id="stabilitrakPanelTitle"><strong>StabiliTrak / Traction Control</strong> — identified vehicle</p>
             <p class="small" id="stabilitrakPanelBody">ABS and BRAKE can stay lit after Clear until the EBCM finishes its power-down self-test. Use the buttons below.</p>
             <ol class="small" id="stabilitrakSteps" hidden></ol>
             <p class="small" id="stabilitrakTimer" hidden></p>
@@ -90,7 +92,7 @@
             </div>
           </div>
           <div class="status-banner warn" id="tpmsPanel" hidden>
-            <p id="tpmsPanelTitle"><strong>TPMS — Tire Pressure Sensor Relearn</strong> — 2008 Sierra</p>
+            <p id="tpmsPanelTitle"><strong>TPMS — Tire Pressure Sensor Relearn</strong></p>
             <p class="small" id="tpmsPanelBody">Relearn matches existing sensors. Programming brand-new sensors needs a TPMS tool — not FIXD / ELM327.</p>
             <div id="tpmsTireMap" class="tpms-map" aria-hidden="false"></div>
             <p class="small"><strong>Relearn (existing sensors)</strong> vs <strong>Program (new sensors)</strong></p>
@@ -118,7 +120,7 @@
             <pre id="diagReportPreview" class="bt-log diag-report-preview" hidden></pre>
           </div>
           <pre id="btLog" class="bt-log" aria-live="polite">Idle. Tap Connect, with the adapter powered in the OBD port.</pre>
-          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase (capped so silent nodes cannot scan forever). <strong>Reset ABS / Traction / StabiliTrak</strong> probe chassis codes, require EBCM clear-accept (54), re-check codes, then auto-open lamp-reset troubleshooting — they never claim success from Mode 04 alone. <strong>Clear DIC / dash + ABS</strong> clears body/DIC messages and ABS/brake codes even if the DIY repair is not finished. <strong>TPMS</strong> uses the built-in key-fob / DIC relearn (not ELM sensor programming). <strong>Cam / crank relearn</strong> runs CASE / CKP after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
+          <p class="small mt-8">Connect identifies the vehicle from VIN against the cars/trucks index, then shows only actions that scanner class supports (OBDLink/Vgate/STN chassis, FIXD partial, generic ELM, or proprietary refused). <strong>Read codes</strong> is emissions (Mode 03/07/0A). Chassis clears/resets require an identified vehicle and a scanner that claims that feature. No option is shown for unsupported functions. Protocol claim <code>UNVERIFIED</code> until the module answers.</p>
         </section>
 
         <section class="card primary-card" id="lookupCard">
@@ -440,6 +442,7 @@
   <script src="./diagnosticsEngine.js"></script>
   <script src="./sessionReset.js"></script>
   <script src="./scanReadout.js"></script>
+  <script src="./ble-obd-adapters.js"></script>
   <script src="./obdVehicleScan.js"></script>
   <script src="./verifiedClear.js"></script>
   <script src="./data/release-gates.js"></script>

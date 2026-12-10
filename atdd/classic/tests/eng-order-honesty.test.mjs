@@ -102,5 +102,15 @@ assert.equal(
   fs.readFileSync(path.join(classic, "diagnostic-session.js"), "utf8"),
   fs.readFileSync(path.join(atdd, "ios/www/diagnostic-session.js"), "utf8")
 );
+assert.equal(
+  fs.readFileSync(path.join(classic, "ble-obd-adapters.js"), "utf8"),
+  fs.readFileSync(path.join(atdd, "ios/www/ble-obd-adapters.js"), "utf8")
+);
+assert.match(iosScanner, /identifyVehicleLive|currentUiFeatures/);
+assert.match(classicBt, /identifyVehicleLive|applyFeatureVisibility/);
+assert.doesNotMatch(
+  fs.readFileSync(path.join(classic, "obdVehicleScan.js"), "utf8"),
+  /PRIMARY_VEHICLE = GMT900|PRIMARY_VEHICLE = \{[\s\S]*Sierra/
+);
 
 console.log("eng-order-honesty.test.mjs passed");

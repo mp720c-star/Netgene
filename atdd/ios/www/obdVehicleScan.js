@@ -55,12 +55,24 @@
     { request: "7B0", response: "7B8", label: "Chassis/ABS candidate 7B0" }
   ]);
 
-  // GMT900 / GM light-truck ABS/BCM candidates. Silent candidates stay out of
-  // the report. FIXD is not assumed to reach EBCM/BCM on every truck.
-  // Primary reference vehicle: 2008 GMC Sierra 1500 SLT flex-fuel (GMT900).
-  // Addresses are GMT900 *candidates* for capability detection — never treat a
-  // 2010 Silverado (or any other year) map as confirmed for this 2008 Sierra.
-  var PRIMARY_VEHICLE = Object.freeze({
+  // Default session vehicle until VIN / catalog identify the truck or car.
+  // Do not default the UI to GMC Sierra — identify first after Connect.
+  var UNKNOWN_VEHICLE = Object.freeze({
+    year: null,
+    make: null,
+    model: null,
+    trim: null,
+    fuel: null,
+    platform: null,
+    vin: null,
+    label: "Unknown vehicle — connect and identify first",
+    source: "unidentified",
+    confidence: "none",
+    addressingPolicy: "identify-before-module-writes"
+  });
+  // Historical GMT900 reference for documented GM candidate addresses only —
+  // not the selected/default vehicle.
+  var GMT900_REFERENCE_VEHICLE = Object.freeze({
     year: 2008,
     make: "GMC",
     model: "Sierra 1500",
@@ -68,8 +80,11 @@
     fuel: "flex-fuel",
     platform: "GMT900",
     label: "2008 GMC Sierra 1500 SLT flex-fuel (GMT900)",
+    source: "reference",
+    confidence: "reference",
     addressingPolicy: "candidate-unverified-until-module-reply"
   });
+  var PRIMARY_VEHICLE = UNKNOWN_VEHICLE;
 
   var GM_CANDIDATE_NODES = Object.freeze([
     // EBCM 243/643 and BCM 241/641 were observed on a 2010 Silverado HS-CAN capture;
@@ -175,16 +190,20 @@
   var FIXD_EBCM_SETUP = Object.freeze(["ATD", "ATAL", "ATS1", "ATH1", "ATSTFF", "ATCAF1"]);
 
   /**
-   * Classify the connected dongle for ABS/EBCM reachability.
-   * FIXD/generic are PARTIAL: ATDD still attempts J1850 + CAN beyond the FIXD
-   * app, but must not export absCapable=true (that oversold reach on Sierra).
-   * Chassis-class adapters keep absCapable=true; CRA/flow-control preferred.
+   * Classify the connected dongle for ABS/EBCM reachability using the BLE
+   * adapter catalog when loaded. FIXD/generic are PARTIAL; chassis STN-class
+   * is best-effort; proprietary non-ELM tools are unsupported for ATDD AT cmds.
    */
   function classifyAdapter(deviceName, identityText) {
+    var catalog = root.ATDDBleAdapters;
+    if (catalog && typeof catalog.classify === "function") {
+      return catalog.classify(deviceName, identityText);
+    }
     var blob = (String(deviceName || "") + " " + String(identityText || "")).toUpperCase();
     if (/OBDLINK|STN[0-9]|VGATE|ICAR\b|VLINKER|LELINK|KIWI|CARISTA|BIAFAO|KONNWEI/.test(blob)) {
       return Object.freeze({
         id: "chassis",
+        classId: "chassis",
         label: "chassis-capable (OBDLink / Vgate / STN)",
         absCapable: true,
         ebcmReach: "best-effort"
@@ -193,13 +212,24 @@
     if (/\bFIXD\b/.test(blob)) {
       return Object.freeze({
         id: "fixd",
+        classId: "fixd",
         label: "FIXD-class (DUMMY DIAGNOSTICS ABS beyond FIXD app)",
         absCapable: "partial",
         ebcmReach: "partial"
       });
     }
+    if (/BLUEDRIVER|THINKDIAG|THINKCAR|\bAUTEL\b|\bLAUNCH\b|FOXWELL|\bINNOVA\b/.test(blob)) {
+      return Object.freeze({
+        id: "proprietary",
+        classId: "proprietary",
+        label: "Proprietary BLE tool — not ELM AT; ATDD cannot drive this adapter",
+        absCapable: false,
+        ebcmReach: "unsupported"
+      });
+    }
     return Object.freeze({
       id: "generic",
+      classId: "generic",
       label: "generic ELM-class",
       absCapable: "partial",
       ebcmReach: "partial"
@@ -891,17 +921,23 @@
   }
 
   function scannerCapabilityMatrix(profile) {
+    var catalog = root.ATDDBleAdapters;
+    if (catalog && typeof catalog.capabilityMatrix === "function") {
+      return catalog.capabilityMatrix(profile || classifyAdapter("", ""));
+    }
     var id = (profile && profile.id) || "generic";
     return Object.freeze({
       profileId: id,
-      emissionsReadClear: true,
-      ebcmProbeClear: true,
+      emissionsReadClear: id !== "proprietary",
+      ebcmProbeClear: id === "chassis" || id === "fixd" || id === "generic",
       ebcmClaim:
         id === "fixd"
           ? "PARTIAL — ATDD J1850+CAN beyond FIXD app; field accept not guaranteed on every truck"
           : id === "chassis"
             ? "BEST EFFORT — STN/OBDLink-class preferred for chassis"
-            : "BEST EFFORT — generic ELM; verify 54 accept before trusting a reset",
+            : id === "proprietary"
+              ? "UNSUPPORTED — proprietary BLE app protocol (not ELM AT)"
+              : "BEST EFFORT — generic ELM; verify 54 accept before trusting a reset",
       tpmsRelearnGuide: true,
       tpmsSensorProgramming: false,
       steeringAngleCalibration: false,
@@ -914,6 +950,175 @@
         "Unverified Mode AE Stabilitrak force-enable"
       ])
     });
+  }
+
+  function uiFeaturesForScanner(profile, options) {
+    var catalog = root.ATDDBleAdapters;
+    if (catalog && typeof catalog.uiFeatures === "function") {
+      return catalog.uiFeatures(profile || classifyAdapter("", ""), options || {});
+    }
+    var matrix = scannerCapabilityMatrix(profile);
+    var writes = !!(options && options.writesAllowed);
+    var ready = !!(options && options.vehicleIdentified);
+    return Object.freeze({
+      readCodes: matrix.emissionsReadClear !== false,
+      probeAbs: !!matrix.ebcmProbeClear && ready,
+      clearEcm: writes && matrix.emissionsReadClear !== false,
+      clearBcm: writes && ready && (profile && profile.id === "chassis" || profile && profile.id === "fixd"),
+      clearEbcm: writes && ready && !!matrix.ebcmProbeClear,
+      clearDicDash: writes && ready && (profile && (profile.id === "chassis" || profile.id === "fixd")),
+      resetAbs: writes && ready && !!matrix.ebcmProbeClear,
+      resetTraction: writes && ready && !!matrix.ebcmProbeClear,
+      resetStabilitrak: writes && ready && !!matrix.ebcmProbeClear,
+      tpmsGuide: matrix.tpmsRelearnGuide !== false,
+      caseRelearn: !!(options && options.caseRelearnAllowed),
+      elmAt: !(profile && profile.id === "proprietary"),
+      adapterReach: true,
+      stabilitrakPanel: !!matrix.ebcmProbeClear
+    });
+  }
+
+  // VIN year digit (position 10) — SAE J273 codes used on North American VINs.
+  var VIN_YEAR_CODES = Object.freeze({
+    A: 2010, B: 2011, C: 2012, D: 2013, E: 2014, F: 2015, G: 2016, H: 2017,
+    J: 2018, K: 2019, L: 2020, M: 2021, N: 2022, P: 2023, R: 2024, S: 2025,
+    T: 2026, V: 2027, W: 2028, X: 1999, Y: 2000,
+    "1": 2001, "2": 2002, "3": 2003, "4": 2004, "5": 2005, "6": 2006, "7": 2007,
+    "8": 2008, "9": 2009
+  });
+
+  // Common WMI → make (US/CA/MX + major imports). Incomplete by design — unknown
+  // WMI returns make=null rather than inventing a brand.
+  var VIN_WMI_MAKE = Object.freeze({
+    "1G1": "Chevrolet", "1G2": "Pontiac", "1G3": "Oldsmobile", "1G4": "Buick",
+    "1G6": "Cadillac", "1G8": "Saturn", "1GC": "Chevrolet", "1GT": "GMC",
+    "1GK": "GMC", "1GN": "Chevrolet", "1GB": "Chevrolet", "1GD": "GMC",
+    "1C3": "Chrysler", "1C4": "Chrysler", "1C6": "Ram", "1D3": "Dodge",
+    "1D4": "Dodge", "1D7": "Dodge", "1D8": "Dodge", "1FA": "Ford", "1FB": "Ford",
+    "1FC": "Ford", "1FD": "Ford", "1FM": "Ford", "1FT": "Ford", "1FU": "Freightliner",
+    "1FV": "Freightliner", "1HG": "Honda", "1J4": "Jeep", "1J8": "Jeep",
+    "1L1": "Lincoln", "1LN": "Lincoln", "1M1": "Mack", "1M2": "Mack",
+    "1N4": "Nissan", "1N6": "Nissan", "1VW": "Volkswagen", "1YV": "Mazda",
+    "2C3": "Chrysler", "2C4": "Chrysler", "2D4": "Dodge", "2G1": "Chevrolet",
+    "2G2": "Pontiac", "2G4": "Buick", "2GC": "Chevrolet", "2GT": "GMC",
+    "2HG": "Honda", "2HK": "Honda", "2HM": "Hyundai", "2T1": "Toyota",
+    "2T2": "Lexus", "2T3": "Toyota", "3C4": "Chrysler", "3C6": "Ram",
+    "3D4": "Dodge", "3D7": "Dodge", "3FA": "Ford", "3FE": "Ford", "3FR": "Ford",
+    "3GT": "GMC", "3GC": "Chevrolet", "3GN": "Chevrolet", "3N1": "Nissan",
+    "3VW": "Volkswagen", "4T1": "Toyota", "4T3": "Toyota", "4T4": "Toyota",
+    "5J6": "Honda", "5J8": "Acura", "5L1": "Lincoln", "5LD": "Lincoln",
+    "5N1": "Nissan", "5NP": "Hyundai", "5TB": "Toyota", "5TD": "Toyota",
+    "5TF": "Toyota", "5UX": "BMW", "5YJ": "Tesla", "5YM": "BMW",
+    "JHM": "Honda", "JH4": "Acura", "JF1": "Subaru", "JF2": "Subaru",
+    "JM1": "Mazda", "JM3": "Mazda", "JN1": "Nissan", "JN8": "Nissan",
+    "JT2": "Toyota", "JT3": "Toyota", "JT6": "Lexus", "JT8": "Lexus",
+    "JTD": "Toyota", "JTE": "Toyota", "JTH": "Lexus", "JTJ": "Lexus",
+    "JTK": "Scion", "JTL": "Scion", "JTM": "Toyota", "JTN": "Toyota",
+    "KL1": "Chevrolet", "KL4": "Buick", "KL7": "Saturn", "KL8": "Chevrolet",
+    "KMH": "Hyundai", "KM8": "Hyundai", "KNA": "Kia", "KND": "Kia",
+    "KNM": "Nissan", "SAL": "Land Rover", "SAJ": "Jaguar", "SAR": "Rover",
+    "TRU": "Audi", "WAU": "Audi", "WA1": "Audi", "WBA": "BMW", "WBS": "BMW",
+    "WBY": "BMW", "WDA": "Mercedes-Benz", "WDB": "Mercedes-Benz", "WDC": "Mercedes-Benz",
+    "WDD": "Mercedes-Benz", "WDF": "Mercedes-Benz", "WMW": "Mini", "WVW": "Volkswagen",
+    "WV1": "Volkswagen", "WV2": "Volkswagen", "WVG": "Volkswagen", "YV1": "Volvo",
+    "YV4": "Volvo", "ZAM": "Maserati", "ZFA": "Fiat", "ZFF": "Ferrari"
+  });
+
+  function decodeVinBasics(vinRaw) {
+    var vin = asVin(vinRaw);
+    if (!vin) {
+      return Object.freeze({
+        ok: false,
+        vin: null,
+        year: null,
+        make: null,
+        wmi: null,
+        summary: "No valid 17-character VIN decoded."
+      });
+    }
+    var wmi = vin.slice(0, 3);
+    var year = VIN_YEAR_CODES[vin.charAt(9)] || null;
+    var make = VIN_WMI_MAKE[wmi] || null;
+    return Object.freeze({
+      ok: true,
+      vin: vin,
+      year: year,
+      make: make,
+      wmi: wmi,
+      summary:
+        (year ? String(year) + " " : "") +
+        (make || "Unknown make") +
+        " (VIN " + vin + ")"
+    });
+  }
+
+  /**
+   * Build a session vehicle from VIN + optional VehicleCatalog match.
+   * Never invents a VIN. Catalog miss still returns VIN basics with ymm confidence.
+   */
+  function identifyVehicleFromVin(vinRaw, catalogApi) {
+    var decoded = decodeVinBasics(vinRaw);
+    if (!decoded.ok) {
+      return Object.freeze(Object.assign({}, UNKNOWN_VEHICLE, {
+        source: "vin-failed",
+        confidence: "none"
+      }));
+    }
+    var match = null;
+    if (catalogApi && typeof catalogApi.matchFromVinBasics === "function") {
+      match = catalogApi.matchFromVinBasics(decoded);
+    } else if (catalogApi && typeof catalogApi.search === "function" && decoded.make && decoded.year) {
+      var hits = catalogApi.search({
+        type: "car_truck",
+        make: decoded.make,
+        year: decoded.year
+      });
+      match = hits && hits.length ? hits[0] : null;
+    }
+    if (match) {
+      var label =
+        (typeof catalogApi.entryLabel === "function" && catalogApi.entryLabel(match)) ||
+        [match.make, match.model, match.year_text || match.year].filter(Boolean).join(" ");
+      return Object.freeze({
+        year: match.year || decoded.year,
+        make: match.make || decoded.make,
+        model: match.model || null,
+        trim: null,
+        fuel: null,
+        platform: null,
+        vin: decoded.vin,
+        catalogId: match.id || null,
+        label: label || decoded.summary,
+        source: "vin+catalog",
+        confidence: match.model ? "ymm" : "make-year",
+        addressingPolicy: "identify-before-module-writes",
+        display_name: match.display_name || label,
+        category: match.category || "Car/Truck"
+      });
+    }
+    return Object.freeze({
+      year: decoded.year,
+      make: decoded.make,
+      model: null,
+      trim: null,
+      fuel: null,
+      platform: null,
+      vin: decoded.vin,
+      catalogId: null,
+      label: decoded.summary,
+      source: "vin",
+      confidence: decoded.make && decoded.year ? "make-year" : "vin-only",
+      addressingPolicy: "identify-before-module-writes"
+    });
+  }
+
+  function vehicleIsIdentified(vehicle) {
+    if (!vehicle) return false;
+    if (vehicle.confidence === "none" || vehicle.source === "unidentified") return false;
+    if (vehicle.vin && String(vehicle.vin).length === 17) return true;
+    if (vehicle.catalogId) return true;
+    if (vehicle.make && vehicle.year && vehicle.model) return true;
+    return false;
   }
 
   /**
@@ -1811,6 +2016,8 @@
     PHYSICAL_NODES: PHYSICAL_NODES,
     EXTRA_NODES: EXTRA_NODES,
     PRIMARY_VEHICLE: PRIMARY_VEHICLE,
+    UNKNOWN_VEHICLE: UNKNOWN_VEHICLE,
+    GMT900_REFERENCE_VEHICLE: GMT900_REFERENCE_VEHICLE,
     GM_CANDIDATE_NODES: GM_CANDIDATE_NODES,
     SIERRA_ABS_PROBE_NODES: SIERRA_ABS_PROBE_NODES,
     GM_J1850_NODES: GM_J1850_NODES,
@@ -1870,6 +2077,11 @@
     chassisResetFailureActions: chassisResetFailureActions,
     chassisSensorCapability: chassisSensorCapability,
     scannerCapabilityMatrix: scannerCapabilityMatrix,
+    uiFeaturesForScanner: uiFeaturesForScanner,
+    decodeVinBasics: decodeVinBasics,
+    identifyVehicleFromVin: identifyVehicleFromVin,
+    vehicleIsIdentified: vehicleIsIdentified,
+    asVin: asVin,
     adapterReachPaths: adapterReachPaths,
     blockingChassisCodes: blockingChassisCodes,
     MODULE_READS: MODULE_READS,
