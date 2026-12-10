@@ -19,11 +19,23 @@ fi
 app="$derived/Build/Products/Debug-iphonesimulator/App.app"
 node atdd/ios/scripts/verify-ios-content.mjs "$app/public"
 xcrun simctl install "$device" "$app"
+# simctl launch prints "bundleId: pid". Run 62 reached this line, then died.
 xcrun simctl launch "$device" "$BUNDLE_ID"
 xcrun swiftc atdd/ios/tests/read-simulator-screen.swift -o "$RUNNER_TEMP/read-atdd-screen"
+# Run 62 (job 148923489335) exited 22 here. `set -e` treated the first
+# `simctl io screenshot` failure as fatal, so the retry loop never ran.
+# Screenshot exit 22 is the simulator framebuffer not ready after launch.
 for attempt in {1..12}; do
-  xcrun simctl io "$device" screenshot "$RUNNER_TEMP/ATDD-iPhone.png" > /dev/null 2>&1
+  shot=0
+  xcrun simctl io "$device" screenshot "$RUNNER_TEMP/ATDD-iPhone.png" >"$RUNNER_TEMP/atdd-simulator-shot.log" 2>&1 || shot=$?
+  if [[ "$shot" -ne 0 ]]; then
+    echo "screenshot attempt ${attempt} failed (simctl exit ${shot}) — retrying"
+    sleep 3
+    continue
+  fi
   if "$RUNNER_TEMP/read-atdd-screen" "$RUNNER_TEMP/ATDD-iPhone.png"; then exit 0; fi
+  echo "screen not ready on attempt ${attempt}"
   sleep 3
 done
+echo "simulator UI did not become ready"
 exit 1
