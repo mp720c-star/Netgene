@@ -164,6 +164,32 @@ function vehicleWritesAllowed() {
   return false;
 }
 
+async function assertWritePrerequisites(scanner, api, label) {
+  const session = diagSession();
+  if (!api || typeof api.evaluateWritePrerequisites !== "function") {
+    const summary = label + " blocked — write prerequisite checker is missing. No command was sent.";
+    log(summary);
+    if (session && typeof session.recordOutcome === "function") session.recordOutcome(label, false, summary);
+    return { allowWrite: false, state: "PREREQUISITE_UNVERIFIED", summary };
+  }
+  await restoreFunctional(scanner);
+  const speedReply = await sendOptional(scanner, "010D", 4000);
+  const rpmReply = await sendOptional(scanner, "010C", 4000);
+  const gate = api.evaluateWritePrerequisites({ speedReply, rpmReply, operation: label });
+  log(label + " prerequisite " + gate.state + ": " + gate.summary);
+  if (!gate.allowWrite && session && typeof session.recordOutcome === "function") {
+    session.recordOutcome(label, false, gate.summary);
+  }
+  return gate;
+}
+
+function logOperationOutcome(api, label, fields) {
+  if (!api || typeof api.classifyOperationOutcome !== "function") return null;
+  const outcome = api.classifyOperationOutcome(fields || {});
+  log(label + " outcome: " + outcome.state + " — " + outcome.summary);
+  return outcome;
+}
+
 function caseRelearnAllowed() {
   const gates = releaseGates();
   if (!vehicleWritesAllowed()) return false;
@@ -1638,6 +1664,8 @@ async function clearEcm() {
   await perform(async () => {
     const scanner = active;
     const api = scanApi();
+    const gate = await assertWritePrerequisites(scanner, api, "Clear ECM");
+    if (!gate.allowWrite) return;
     log("Clear ECM for " + primaryVehicleLabel() + " — Mode 04 only.");
     await prepareAdapter(scanner);
     await restoreFunctional(scanner);
@@ -1689,6 +1717,15 @@ async function clearEcm() {
       negativeResponse,
     });
     log(verdict.message);
+    logOperationOutcome(api, "Clear ECM", {
+      commandSent: true,
+      accepted: !!ecmAccept,
+      rejected: !!negativeResponse,
+      verified: verdict.ok === true,
+      faultsRemain: verdict.ok !== true && !!reReadOk && afterCodes.length > 0,
+      remainingCodes: afterCodes,
+      reply: emissions,
+    });
     recordEngineCodesIntoSession(mergeUnique(beforeStored.codes.slice(), beforePending.codes), "before");
     recordEngineCodesIntoSession(afterCodes, "after");
     showCodes(
@@ -1718,6 +1755,8 @@ async function clearBcm() {
     const scanner = active;
     const api = scanApi();
     const profile = adapterProfile || refreshAdapterProfile();
+    const gate = await assertWritePrerequisites(scanner, api, "Clear BCM");
+    if (!gate.allowWrite) return;
     log("Clear BCM for " + primaryVehicleLabel() + " via " + profile.label + ".");
     await prepareAdapter(scanner);
     const targets =
@@ -1735,6 +1774,7 @@ async function clearBcm() {
     });
     if (!cleared.clearedCount) {
       log("Clear BCM: no BCM accept on this adapter pass.");
+      logOperationOutcome(api, "Clear BCM", { commandSent: true, accepted: false, unsupported: true });
       return;
     }
     log("Clear BCM accept(s) seen — verifying with BCM re-read (not Mode 03/07 alone).");
@@ -1743,6 +1783,12 @@ async function clearBcm() {
     if (verified.anyCleared) log("Clear BCM verified clear.");
     else if (verified.anyReturned) log("Clear BCM: codes returned — repair active faults first.");
     else log("Clear BCM: accept not verified on module re-read.");
+    logOperationOutcome(api, "Clear BCM", {
+      commandSent: true,
+      accepted: true,
+      verified: !!verified.anyCleared,
+      faultsRemain: !!verified.anyReturned,
+    });
   });
 }
 
@@ -1765,6 +1811,8 @@ async function clearVehicle() {
     const scanner = active;
     const api = scanApi();
     const profile = adapterProfile || refreshAdapterProfile();
+    const gate = await assertWritePrerequisites(scanner, api, "Clear ABS / EBCM");
+    if (!gate.allowWrite) return;
     log("Clear ABS / EBCM for " + primaryVehicleLabel() + " via " + profile.label + ".");
 
     await prepareAdapter(scanner);
@@ -1799,6 +1847,12 @@ async function clearVehicle() {
 
     if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
+      logOperationOutcome(api, "Clear ABS / EBCM", {
+        commandSent: true,
+        accepted: false,
+        unsupported: true,
+        timedOut: !!absCleared.timedOut,
+      });
       showStabilitrakPanel({
         reason: "clear-miss",
         body:
@@ -1848,6 +1902,13 @@ async function clearVehicle() {
         autoStartReset: false,
       });
     }
+    logOperationOutcome(api, "Clear ABS / EBCM", {
+      commandSent: true,
+      accepted: true,
+      verified: !!verified.anyCleared,
+      faultsRemain: !!verified.anyReturned,
+      remainingCodes: returnedCodes,
+    });
   });
 }
 
@@ -1870,6 +1931,8 @@ async function clearDicDash() {
     const scanner = active;
     const api = scanApi();
     const profile = adapterProfile || refreshAdapterProfile();
+    const gate = await assertWritePrerequisites(scanner, api, "Clear DIC / dash + ABS");
+    if (!gate.allowWrite) return;
     if (typeof api.dicDashClearHint === "function") log(api.dicDashClearHint());
     log(
       "Clear DIC / dash + ABS for " +
@@ -1967,6 +2030,13 @@ async function clearDicDash() {
       (combined && combined.summary) ||
       ("BCM: " + (bcmOk ? "cleared" : "failed") + "; ABS/EBCM: " + (absOk ? "cleared" : "failed"));
     log("DIC individual module results — " + moduleLine);
+    logOperationOutcome(api, "Clear DIC / dash + ABS", {
+      commandSent: true,
+      accepted: !!((bcmCleared && bcmCleared.clearedCount) || (absCleared && absCleared.clearedCount)),
+      verified: bcmOk && absOk,
+      faultsRemain: !!((absVerified && absVerified.anyReturned) || (bcmVerified && bcmVerified.anyReturned)),
+      unsupported: !(bcmCleared && bcmCleared.clearedCount) && !(absCleared && absCleared.clearedCount),
+    });
     if (bcmOk && absOk) {
       if (typeof api.postClearBrakeLampHint === "function") log(api.postClearBrakeLampHint());
       showStabilitrakPanel({
@@ -2182,9 +2252,8 @@ async function resetChassisAid(kind) {
       });
     }
 
-    await restoreFunctional(scanner);
-    const speedReply = await sendOptional(scanner, "010D", 4000);
-    log("Vehicle speed PID 010D (not per-wheel): " + (speedReply || "(no reply)"));
+    const gate = await assertWritePrerequisites(scanner, api, label);
+    if (!gate.allowWrite) return;
     log(
       "Steering angle calibration write: unsupported on this scanner class (OEM/Tech2). No unverified SAS command sent."
     );
@@ -2285,6 +2354,12 @@ async function resetChassisAid(kind) {
         label +
         " did not receive an attributed clear-accept (44/54). Reporting FAILURE — not a successful reset.";
       log(explanation);
+      logOperationOutcome(api, label, {
+        commandSent: true,
+        accepted: false,
+        unsupported: true,
+        timedOut: !!absCleared.timedOut,
+      });
       failureActions.forEach(function (step, i) {
         log("Troubleshoot " + (i + 1) + ": " + step);
       });
@@ -2309,6 +2384,7 @@ async function resetChassisAid(kind) {
         label +
         " got a clear-accept, but the EBCM post-clear re-read did not answer on the expected ID. Silence is not success — reporting FAILURE.";
       log(explanation);
+      logOperationOutcome(api, label, { commandSent: true, accepted: true, verified: false });
       failureActions.forEach(function (step, i) {
         log("Troubleshoot " + (i + 1) + ": " + step);
       });
@@ -2333,6 +2409,12 @@ async function resetChassisAid(kind) {
         returned.join(", ") +
         ". Lamps will return until those faults are repaired. Not reporting a clean success.";
       log(explanation);
+      logOperationOutcome(api, label, {
+        commandSent: true,
+        accepted: true,
+        faultsRemain: true,
+        remainingCodes: returned,
+      });
       failureActions.forEach(function (step, i) {
         log("Troubleshoot " + (i + 1) + ": " + step);
       });
@@ -2355,6 +2437,7 @@ async function resetChassisAid(kind) {
       const explanation =
         label + " clear-accept was not verified by a zero-code EBCM re-read. Not reporting success.";
       log(explanation);
+      logOperationOutcome(api, label, { commandSent: true, accepted: true, verified: false });
       if (session) {
         session.recordOutcome(label, false, explanation);
         session.setCodesAfter([], afterChassis);
@@ -2372,6 +2455,7 @@ async function resetChassisAid(kind) {
       " clear verified (attributed accept + zero codes on EBCM re-read). Lamps may still stay lit until key-off → door → 60s → drive >10 mph. " +
       "Reporting clear success only — not inventing a lamp-off result.";
     log("Step 4/4 — " + successExplain);
+    logOperationOutcome(api, label, { commandSent: true, accepted: true, verified: true, faultsRemain: false });
     if (typeof api.postClearBrakeLampHint === "function") {
       log(api.postClearBrakeLampHint());
     }

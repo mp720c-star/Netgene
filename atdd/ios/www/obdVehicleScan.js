@@ -485,8 +485,10 @@
     if (ctx.expectClear && /54|44/.test(compact)) {
       return Object.freeze({
         phase: "TARGET_MODULE_RESPONDED_CLEAR_ACCEPT",
-        success: true,
-        summary: "Target module clear-accept observed."
+        success: false,
+        accepted: true,
+        operationState: "OPERATION_ACCEPTED",
+        summary: "Target module clear-accept observed — not independently verified."
       });
     }
     if (ctx.codes && ctx.codes.length) {
@@ -911,6 +913,7 @@
       steeringAngleCalibrationWrite: false,
       notes: Object.freeze([
         "Mode 01 PID 0D reports vehicle speed when the PCM answers — not per-corner wheel speed.",
+        "Safety-critical writes require a verified 0 km/h (PID 0D) and 0 rpm (PID 0C). A missing reply blocks the write; it is not treated as parked.",
         "Per-corner wheel-speed and steering-angle live data need OEM EBCM/SAS PIDs. Not verified on FIXD / generic ELM for this truck — marked unsupported, not fabricated.",
         "Steering angle sensor centering on GMT900 is a Tech2/OEM procedure after alignment or SAS replacement. DUMMY DIAGNOSTICS will not send unverified SAS calibrate writes.",
         profile && profile.id === "fixd"
@@ -2021,6 +2024,226 @@
     });
   }
 
+  /**
+   * SAE J1979 Mode 01 payload bytes that follow 41 <pid>.
+   * Public PIDs only: 0C engine rpm, 0D vehicle speed. Not OEM wheel-speed PIDs.
+   */
+  function mode01Values(reply, pid) {
+    var wanted = Number(pid) & 0xff;
+    var samples = [];
+    function take(bytes) {
+      if (!bytes || bytes.length < 3) return;
+      for (var i = 0; i + 2 < bytes.length; i++) {
+        if (bytes[i] === 0x41 && bytes[i + 1] === wanted) {
+          samples.push(bytes.slice(i + 2));
+          return;
+        }
+      }
+    }
+    parseElmReply(reply).forEach(function (message) {
+      if (message.kind === "data") take(message.bytes);
+    });
+    if (samples.length) return samples;
+    var compact = String(reply || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+    var needle = "41" + (wanted < 16 ? "0" : "") + wanted.toString(16).toUpperCase();
+    var idx = 0;
+    while ((idx = compact.indexOf(needle, idx)) !== -1) {
+      var dataHex = compact.slice(idx + needle.length, idx + needle.length + 4);
+      if (dataHex.length >= 2) {
+        var arr = [];
+        for (var j = 0; j + 1 < dataHex.length; j += 2) {
+          arr.push(parseInt(dataHex.slice(j, j + 2), 16));
+        }
+        if (arr.length) samples.push(arr);
+      }
+      idx += 2;
+    }
+    return samples;
+  }
+
+  /**
+   * Key-on, engine-off, speed 0 — required before a clear or chassis write.
+   * Unknown speed or RPM fails closed. Adapter OK is not a stationary vehicle.
+   */
+  function evaluateWritePrerequisites(context) {
+    var ctx = context || {};
+    var speeds = mode01Values(ctx.speedReply, 0x0d)
+      .map(function (bytes) {
+        return bytes.length ? bytes[0] : null;
+      })
+      .filter(function (n) {
+        return typeof n === "number" && n === n;
+      });
+    var rpms = mode01Values(ctx.rpmReply, 0x0c)
+      .map(function (bytes) {
+        if (!bytes || bytes.length < 2) return null;
+        return (bytes[0] * 256 + bytes[1]) / 4;
+      })
+      .filter(function (n) {
+        return typeof n === "number" && n === n;
+      });
+    var speed = speeds.length ? Math.max.apply(null, speeds) : null;
+    var rpm = rpms.length ? Math.max.apply(null, rpms) : null;
+    var base = { speedKmh: speed, rpm: rpm, commandSent: false };
+    if (speed != null && speed > 0) {
+      return Object.freeze(
+        Object.assign(base, {
+          state: "VEHICLE_MOVING",
+          allowWrite: false,
+          summary:
+            "Vehicle speed is " +
+            speed +
+            " km/h (Mode 01 PID 0D). Safety-critical writes are blocked while the vehicle is moving. No command was sent."
+        })
+      );
+    }
+    if (speed == null) {
+      return Object.freeze(
+        Object.assign(base, {
+          state: "PREREQUISITE_UNVERIFIED",
+          allowWrite: false,
+          summary:
+            "Mode 01 PID 0D did not return a vehicle-speed byte. Stationary state is not verified, so the write was not sent."
+        })
+      );
+    }
+    if (rpm == null) {
+      return Object.freeze(
+        Object.assign(base, {
+          state: "PREREQUISITE_UNVERIFIED",
+          allowWrite: false,
+          summary:
+            "Speed is 0 km/h, but Mode 01 PID 0C did not return engine RPM. Engine-off is not verified, so the write was not sent. Key ON, engine off, then retry."
+        })
+      );
+    }
+    if (rpm > 0) {
+      return Object.freeze(
+        Object.assign(base, {
+          state: "ENGINE_RUNNING",
+          allowWrite: false,
+          summary:
+            "Engine RPM is " +
+            rpm +
+            " (Mode 01 PID 0C) while speed is 0. Turn the engine off with the key ON before a clear or chassis reset. No command was sent."
+        })
+      );
+    }
+    return Object.freeze(
+      Object.assign(base, {
+        state: "STATIONARY_VERIFIED",
+        allowWrite: true,
+        summary:
+          "Key-on response with speed 0 km/h and engine RPM 0. Stationary, engine-off prerequisite met. This does not mean a later clear succeeded."
+      })
+    );
+  }
+
+  /**
+   * One outcome for every diagnostic operation. ok=true only when a follow-up
+   * read independently verified the claimed result. Accept, OK, and transmission
+   * are never a cleared fault.
+   */
+  function classifyOperationOutcome(context) {
+    var ctx = context || {};
+    var reply = String(ctx.reply == null ? "" : ctx.reply);
+    var upper = reply.toUpperCase();
+    var compact = upper.replace(/[^0-9A-F]/g, "");
+    function pack(state, ok, summary, extra) {
+      return Object.freeze(
+        Object.assign(
+          {
+            state: state,
+            ok: ok === true,
+            summary: summary
+          },
+          extra || {}
+        )
+      );
+    }
+    var remain = Array.isArray(ctx.remainingCodes) ? ctx.remainingCodes.filter(Boolean) : [];
+    var remainText = remain.length ? " (" + remain.join(", ") + ")" : "";
+    if (ctx.verified === true && ctx.faultsRemain !== true) {
+      return pack(
+        "OPERATION_INDEPENDENTLY_VERIFIED",
+        true,
+        "Follow-up read verified the operation. A transmitted command or a module accept alone is not this result.",
+        { verifiedResult: "CLEARED" }
+      );
+    }
+    if (ctx.faultsRemain === true && (ctx.verified === true || ctx.accepted === true || ctx.moduleResponded === true)) {
+      return pack(
+        "OPERATION_INDEPENDENTLY_VERIFIED",
+        false,
+        "Follow-up scan verified remaining or returning faults" +
+          remainText +
+          ". The clear was not successful.",
+        { verifiedResult: "FAULTS_REMAIN" }
+      );
+    }
+    if (ctx.rejected === true) {
+      return pack("OPERATION_REJECTED", false, "The vehicle module rejected the request. Not success.");
+    }
+    if (ctx.timedOut === true || ctx.commFailure === true) {
+      return pack(
+        "COMMUNICATION_TIMEOUT",
+        false,
+        "The command did not finish (timeout or bus failure). Not success."
+      );
+    }
+    if (ctx.unsupported === true) {
+      return pack(
+        "OPERATION_UNSUPPORTED",
+        false,
+        "The module or adapter did not support this operation (no data). Not success."
+      );
+    }
+    if (ctx.accepted === true) {
+      return pack(
+        "OPERATION_ACCEPTED",
+        false,
+        "The module accepted the command. That is not an independently verified clear."
+      );
+    }
+    if (ctx.moduleResponded === true) {
+      return pack(
+        "MODULE_RESPONDED",
+        false,
+        "A vehicle module responded. The payload still has to be read before claiming codes or a clear."
+      );
+    }
+    if (ctx.commandSent === true) {
+      if (!reply.trim()) {
+        return pack("COMMUNICATION_TIMEOUT", false, "Command transmitted; no reply before timeout. Not success.");
+      }
+      if (/\bNO DATA\b/.test(upper) || upper.trim() === "?") {
+        return pack("OPERATION_UNSUPPORTED", false, "No data from the target. Not success.");
+      }
+      if (/7F/.test(compact)) {
+        return pack("OPERATION_REJECTED", false, "Negative response (7F). Not success.");
+      }
+      if (/\bUNABLE TO CONNECT\b|\bCAN ERROR\b|\bBUS INIT\b|\bSTOPPED\b/.test(upper)) {
+        return pack("COMMUNICATION_TIMEOUT", false, "Bus or adapter stopped before a module result. Not success.");
+      }
+      if (ctx.expectClear === true && /54|44/.test(compact)) {
+        return pack(
+          "OPERATION_ACCEPTED",
+          false,
+          "Clear-accept bytes were seen. Not independently verified."
+        );
+      }
+      if (/\bOK\b/.test(upper)) {
+        return pack(
+          "COMMAND_TRANSMITTED",
+          false,
+          "Adapter OK only. The command was transmitted. No module result and no cleared fault."
+        );
+      }
+      return pack("COMMAND_TRANSMITTED", false, "Command transmitted. No verified module result.");
+    }
+    return pack("COMMAND_TRANSMITTED", false, "No command was transmitted.", { commandSent: false });
+  }
+
   root.ATDDVehicleScan = {
     FUNCTIONAL_READS: FUNCTIONAL_READS,
     PHYSICAL_NODES: PHYSICAL_NODES,
@@ -2080,6 +2303,9 @@
     assertNoFalseSuccess: assertNoFalseSuccess,
     classifyCommPhase: classifyCommPhase,
     classifyReadOutcome: classifyReadOutcome,
+    classifyOperationOutcome: classifyOperationOutcome,
+    evaluateWritePrerequisites: evaluateWritePrerequisites,
+    mode01Values: mode01Values,
     featureAvailability: featureAvailability,
     CHASSIS_RESET_KINDS: CHASSIS_RESET_KINDS,
     chassisResetLabel: chassisResetLabel,

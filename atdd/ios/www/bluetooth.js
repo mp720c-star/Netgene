@@ -514,6 +514,34 @@
     return false;
   }
 
+  async function assertWritePrerequisites(scan, label) {
+    const session = diagSession();
+    if (!scan || typeof scan.evaluateWritePrerequisites !== "function") {
+      const summary = label + " blocked — write prerequisite checker is missing. No command was sent.";
+      log(summary);
+      if (session) session.recordOutcome(label, false, summary);
+      return { allowWrite: false, state: "PREREQUISITE_UNVERIFIED", summary: summary };
+    }
+    await resetFunctionalAddressing(scan);
+    const speedReply = await sendOptional("010D", 1500);
+    const rpmReply = await sendOptional("010C", 1500);
+    const gate = scan.evaluateWritePrerequisites({
+      speedReply: speedReply,
+      rpmReply: rpmReply,
+      operation: label,
+    });
+    log(label + " prerequisite " + gate.state + ": " + gate.summary);
+    if (!gate.allowWrite && session) session.recordOutcome(label, false, gate.summary);
+    return gate;
+  }
+
+  function logOperationOutcome(scan, label, fields) {
+    if (!scan || typeof scan.classifyOperationOutcome !== "function") return null;
+    const outcome = scan.classifyOperationOutcome(fields || {});
+    log(label + " outcome: " + outcome.state + " — " + outcome.summary);
+    return outcome;
+  }
+
   function confirmScannerAction(options) {
     const opts = options || {};
     const title = opts.title || "Confirm scanner action?";
@@ -2059,6 +2087,8 @@
     const scan = global.ATDDVehicleScan;
     const helper = global.ATDDVerifiedClear;
     const accept = clearAcceptFn(scan);
+    const gate = await assertWritePrerequisites(scan, "Clear ECM");
+    if (!gate.allowWrite) return;
     log("Clear ECM for " + primaryVehicleLabel() + " — Mode 04 only.");
     await resetFunctionalAddressing(scan);
     const beforeReply = await sendCommand("03", 2500);
@@ -2103,6 +2133,15 @@
           })
         : { ok: false, status: "unverifiable", message: "ECM clear unverifiable.", returnedCodes: afterCodes };
     log(verdict.message);
+    logOperationOutcome(scan, "Clear ECM", {
+      commandSent: true,
+      accepted: !!ecmAccept,
+      rejected: !!negativeResponse,
+      verified: verdict.ok === true,
+      faultsRemain: verdict.ok !== true && !!reReadOk && afterCodes.length > 0,
+      remainingCodes: afterCodes,
+      reply: emissions,
+    });
     applyCodesToScanner(afterCodes);
     showLiveScanReadout([afterStored, afterPending].filter(Boolean).join("\n"), afterCodes, {
       moduleResponded: reReadOk,
@@ -2123,6 +2162,8 @@
     }
     const scan = global.ATDDVehicleScan;
     const profile = adapterProfile || refreshAdapterProfile();
+    const gate = await assertWritePrerequisites(scan, "Clear BCM");
+    if (!gate.allowWrite) return;
     log("Clear BCM for " + primaryVehicleLabel() + " via " + profile.label + ".");
     await resetFunctionalAddressing(scan);
     const targets =
@@ -2139,6 +2180,7 @@
     });
     if (!cleared.clearedCount) {
       log("Clear BCM: no BCM accept on this adapter pass.");
+      logOperationOutcome(scan, "Clear BCM", { commandSent: true, accepted: false, unsupported: true });
       return;
     }
     log("Clear BCM accept(s) seen — verifying with BCM re-read (not Mode 03/07 alone).");
@@ -2147,6 +2189,12 @@
     if (verified.anyCleared) log("Clear BCM verified clear.");
     else if (verified.anyReturned) log("Clear BCM: codes returned — repair active faults first.");
     else log("Clear BCM: accept not verified on module re-read.");
+    logOperationOutcome(scan, "Clear BCM", {
+      commandSent: true,
+      accepted: true,
+      verified: !!verified.anyCleared,
+      faultsRemain: !!verified.anyReturned,
+    });
   }
 
   async function clearVehicleLive() {
@@ -2162,6 +2210,8 @@
     }
     const scan = global.ATDDVehicleScan;
     const profile = adapterProfile || refreshAdapterProfile();
+    const gate = await assertWritePrerequisites(scan, "Clear ABS / EBCM");
+    if (!gate.allowWrite) return;
     log("Clear ABS / EBCM for " + primaryVehicleLabel() + " via " + profile.label + ".");
     await resetFunctionalAddressing(scan);
     const nodes = [];
@@ -2195,6 +2245,12 @@
     });
     if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
+      logOperationOutcome(scan, "Clear ABS / EBCM", {
+        commandSent: true,
+        accepted: false,
+        unsupported: true,
+        timedOut: !!absCleared.timedOut,
+      });
       showStabilitrakPanel({
         reason: "clear-miss",
         body:
@@ -2231,6 +2287,12 @@
         autoStartReset: false,
       });
     }
+    logOperationOutcome(scan, "Clear ABS / EBCM", {
+      commandSent: true,
+      accepted: true,
+      verified: !!verified.anyCleared,
+      faultsRemain: !!verified.anyReturned,
+    });
   }
 
   async function runBcmClearCore(scan, profile) {
@@ -2293,6 +2355,8 @@
     }
     const scan = global.ATDDVehicleScan;
     const profile = adapterProfile || refreshAdapterProfile();
+    const gate = await assertWritePrerequisites(scan, "Clear DIC / dash + ABS");
+    if (!gate.allowWrite) return;
     if (scan && typeof scan.dicDashClearHint === "function") log(scan.dicDashClearHint());
     log(
       "Clear DIC / dash + ABS for " +
@@ -2358,6 +2422,13 @@
         "; ABS/EBCM: " +
         (absOk ? "cleared" : (absVerified && absVerified.verdicts && absVerified.verdicts[0] && absVerified.verdicts[0].verdict.status) || "failed"));
     log("DIC individual module results — " + moduleLine);
+    logOperationOutcome(scan, "Clear DIC / dash + ABS", {
+      commandSent: true,
+      accepted: !!(bcmCleared.clearedCount || absCleared.clearedCount),
+      verified: bcmOk && absOk,
+      faultsRemain: !!((absVerified && absVerified.anyReturned) || (bcmVerified && bcmVerified.anyReturned)),
+      unsupported: !bcmCleared.clearedCount && !absCleared.clearedCount,
+    });
     if (bcmOk && absOk) {
       log("Clear DIC / dash + ABS verified on BCM and ABS / EBCM.");
       if (scan && typeof scan.postClearBrakeLampHint === "function") log(scan.postClearBrakeLampHint());
@@ -2685,10 +2756,8 @@
         log("Sensor honesty: " + note);
       });
     }
-    // Vehicle speed PID only — never invent per-wheel PIDs.
-    await resetFunctionalAddressing(scan);
-    const speedReply = await sendOptional("010D", 1200);
-    log("Vehicle speed PID 010D (not per-wheel): " + (speedReply || "(no reply)"));
+    const gate = await assertWritePrerequisites(scan, label);
+    if (!gate.allowWrite) return;
     log(
       "Steering angle calibration write: unsupported on this scanner class (OEM/Tech2). No unverified SAS command sent."
     );
@@ -2789,6 +2858,16 @@
     if (classified) {
       log("Classification: " + classified.classId + " — " + classified.summary);
     }
+    logOperationOutcome(scan, label, {
+      commandSent: true,
+      accepted: !!absCleared.clearedCount,
+      verified: !!(classified && classified.success === true),
+      faultsRemain: !!(blockers.length || verified.anyReturned),
+      remainingCodes: blockers.length ? blockers : afterChassis,
+      timedOut: !!(absCleared && absCleared.timedOut),
+      commFailure: !!(classified && classified.classId === "VEHICLE_COMM_FAILURE"),
+      unsupported: !!(classified && classified.classId === "ADAPTER_LIMITATION"),
+    });
 
     if (!absCleared.clearedCount) {
       const explanation =

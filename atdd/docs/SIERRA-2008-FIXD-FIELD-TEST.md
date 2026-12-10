@@ -23,6 +23,7 @@ Gates on this build: channel `testflight-field`. Mode 04 and module clears are e
 4. Record the advertised Bluetooth name, ATI/ATDP, and the VIN the app shows.
 5. If NHTSA does not answer, engine and transmission stay empty. Do not type in a guess and treat it as a scan result. Manual identify is allowed when the VIN read is incomplete.
 6. A Bluetooth connection alone is not a successful module read.
+7. Clears and chassis resets read Mode 01 PID 0D (speed) and PID 0C (rpm) first. The write is sent only when both answers are 0. A missing answer, any speed above 0, or a running engine blocks the write. The log names that block. It is not a cleared fault.
 
 ## 2. Module scan, read only
 

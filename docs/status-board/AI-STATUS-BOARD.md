@@ -222,3 +222,29 @@ Safest path: keep `main` frozen · build on `cursor/unified-ai-platform-b8a1` ·
 | Download | https://github.com/mp720c-star/Netgene/actions/runs/48495299921/artifacts/16376557187 |
 | Install | Eligible on Mike ATDD iPhone only |
 | PR #74 | OPEN, not merged |
+
+---
+
+## Entry — 2026-12-10 ~7:10 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Resume from PR #72 / `4eb75c1` / run 62 and the later verified tip. Add operation outcomes and a stationary write gate. Do not upload TestFlight. Do not declare enhanced diagnostics operational.
+
+### Progress
+
+- [x] Latest verified app tree before this change is `4eb75c1` (PR #72). Tip that records it is PR #74 `391277d1`. Run 62 failed. Runs 63–65 archived without upload. Last retained IPA is build **65**
+- [x] Last TestFlight upload found in Actions is build **61** (run 47637196202). Builds 62–65 were not uploaded
+- [x] Clear-accept no longer sets phase success. Clear paths log one of: command transmitted, module responded, accepted, rejected, unsupported, communication timeout, independently verified
+- [x] Safety-critical writes require Mode 01 PID 0D = 0 and PID 0C = 0. Moving, engine running, or no answer blocks the write. No new GM command was added
+- [ ] Physical Sierra / FIXD test still **NOT_TESTED**
+- [ ] Google Doc Status Board still needs this entry pasted
+- [ ] TestFlight upload still needs Michael Paine’s explicit OK
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Resume point | PR #72 `4eb75c1` · run 62 https://github.com/mp720c-star/Netgene/actions/runs/48479567134 |
+| Prior archive | Build 65 · https://github.com/mp720c-star/Netgene/actions/runs/48495299921 |
+| This change | operation outcomes + stationary gate. CASE stays off. Field clears stay on |
+| Hardware | NOT_TESTED |
