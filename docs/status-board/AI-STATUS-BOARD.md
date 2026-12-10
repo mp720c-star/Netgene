@@ -537,3 +537,27 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Apple state | VALID |
 | Build | 68 · `com.netgene.atdd.ble` · 1.2.0 |
 | IPA source | `8b91ba5` |
+
+---
+
+## Entry — 2026-12-10 ~11:30 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Reply to the open sync items. The two stale committed copies are updated to the bytes the build already ships, and a check now fails if they drift.
+
+### Progress
+
+- [x] The stale files are `atdd/ios/ios/App/App/public/index.html` and `atdd/ios/ios/App/App/public/scanner/iphone-scanner.js`. `cap sync` overwrites both before the archive, so Build 68 did not install those old copies
+- [x] `atdd/ios/www/index.html` now matches `sync-www` output from `atdd/classic/index.html`. That is the page the build writes
+- [x] `atdd/ios/scripts/verify-shipped-copies.mjs` compares those three files to the packager. `npm test` runs it. The TestFlight workflow runs it before `sync:ios`
+- [x] `npm test` exited 0
+- [ ] This commit does not upload a new build. The installed TestFlight app is still build 68
+- [ ] The IPA file itself was not downloaded in this session. The upload log shows `sync:ios` ran before the archive
+- [ ] Physical vehicle results remain **NOT_TESTED**
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Check | `verify-shipped-copies.mjs` |
+| Installed build | 68 VALID, unchanged by this commit |

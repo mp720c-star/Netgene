@@ -126,7 +126,7 @@
             <pre id="diagReportPreview" class="bt-log diag-report-preview" hidden></pre>
           </div>
           <pre id="btLog" class="bt-log" aria-live="polite">Idle. DUMMY DIAGNOSTICS. Tap Connect with the scanner powered. Press the scanner pair button, then pick it in the iPhone list.</pre>
-          <p class="small mt-8">Primary truck: 2008 GMC Sierra 1500 SLT flex-fuel. <strong>Read codes</strong> is emissions (Mode 03/07/0A). <strong>Clear ECM</strong> is Mode 04. <strong>Clear BCM</strong> and <strong>Clear ABS / EBCM</strong> use J1850 + CAN module erase (capped so silent nodes cannot scan forever). <strong>Reset ABS / Traction / StabiliTrak</strong> probe chassis codes, require EBCM clear-accept (54), re-check codes, then auto-open lamp-reset troubleshooting — they never claim success from Mode 04 alone. <strong>Clear DIC / dash + ABS</strong> clears body/DIC messages and ABS/brake codes even if the DIY repair is not finished. <strong>TPMS</strong> uses the built-in key-fob / DIC relearn (not ELM sensor programming). <strong>Cam / crank relearn</strong> runs CASE / CKP after a cam or crank sensor swap. Protocol claim <code>UNVERIFIED</code>.</p>
+          <p class="small mt-8">Connect identifies the vehicle from VIN against the cars/trucks index, then shows only actions that scanner class supports (OBDLink/Vgate/STN chassis, FIXD partial, generic ELM, or proprietary refused). <strong>Read codes</strong> is emissions (Mode 03/07/0A). Chassis clears/resets require an identified vehicle and a scanner that claims that feature. No option is shown for unsupported functions. Protocol claim <code>UNVERIFIED</code> until the module answers.</p>
         </section>
 
         <section class="card primary-card" id="lookupCard">
@@ -352,7 +352,7 @@
 
         <details class="extra card" id="vehicleFieldsCard">
           <summary>Vehicle (manual identify)</summary>
-          <div class="small">Freeform fields for a vehicle that is not in the index, or to add engine, mileage, and a nickname. Picking a catalog vehicle on the Vehicle tab fills year, make, and model.</div>
+          <div class="small">Use when VIN auto-identify is unavailable or incomplete. Never invents specs — enter only what you know. Catalog pick on the Vehicle tab also sets the session vehicle. Fluid/torque/wiring stay NOT_IN_BUNDLE unless from an authoritative source.</div>
           <div class="grid g3">
             <div><label for="year">Year</label><select id="year"></select></div>
             <div><label for="make">Make</label><input id="make" placeholder="Chevy, Ford, Toyota, Harley"></div>
