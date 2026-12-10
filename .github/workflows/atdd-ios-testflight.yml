@@ -1,8 +1,11 @@
 name: atdd-ios-testflight
 
 on:
-  # Push one-shot removed after dim-light scan hang fix upload run 47637196202 started.
-  # Further pushes must not re-upload. Re-enable only for an intentional owner-authorized upload.
+  # One build-only run for cursor/atdd-run62-evidence-6734. Remove immediately after it is queued.
+  # upload stays false: this push must not send a build to TestFlight.
+  push:
+    branches:
+      - cursor/atdd-run62-evidence-6734
   workflow_dispatch:
     inputs:
       upload:
@@ -299,7 +302,7 @@ jobs:
           retention-days: 14
 
       - name: Encrypt the build for the requesting computer
-        if: ${{ !inputs.upload && inputs.artifact_recipient != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload != true && inputs.artifact_recipient != '' }}
         env:
           RECIPIENT: ${{ inputs.artifact_recipient }}
           IPA_PATH: ${{ steps.export.outputs.path }}
@@ -313,7 +316,7 @@ jobs:
           fi
 
       - name: Save encrypted build for download
-        if: ${{ !inputs.upload && inputs.artifact_recipient != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload != true && inputs.artifact_recipient != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: atdd-ios-${{ github.run_number }}-encrypted
