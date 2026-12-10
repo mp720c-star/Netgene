@@ -298,3 +298,28 @@ Safest path: keep `main` frozen · build on `cursor/unified-ai-platform-b8a1` ·
 verify-import checksum match · ddt-engine archive-only · obd-protocol-v3 · scanner-session · capacitor-ble-available · capacitor-ble-payload · stored-codes · verify-simulator-script · scan-readout · bluetooth-parse · vehicle-index 12097 · vehicle-scan · gmlan-discovery · gmlan-read-clear · abs-repair-guidance · chassis-tpms-session · release-gates · verified-clear · read-outcome-capability · post-clear-verification · e2e-mocked-scan-clear-caller · production-caller-integration · full-clear-operation · cancel-after-acceptance · dic-cancel-stage-boundary · stop-clear-phases · eng-order-honesty · operation-outcome · ble-capability-vin · universal-architecture (stubbed VIN) · no-fabricated-outputs · obd-command-guard · dtc-guidance · howto-hub · symptom-repair · session-reset · classic-ui · acceptance-matrix A1–A11 · fixd-capture · verify-ios-content.
 
 Previously working read, clear, gate, and GMLAN fixtures in that list still passed. That is not a vehicle pass.
+
+---
+
+## Entry — 2026-12-10 ~8:55 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine authorized the TestFlight upload of Build 67. Re-check the release gates, then upload. Do not ship Build 66. Do not claim FIXD or the Sierra.
+
+### Progress
+
+- [x] Owner authorization received for this TestFlight upload. No second approval is required
+- [x] Pre-upload `npm test` exit 0. Stop, scan, timeout, ABS, traction, and clear fixtures passed. CASE relearn remains false
+- [x] The retained Build 67 IPA is ad-hoc (`release-testing`). TestFlight requires the App Store profile, so this upload re-exports the same app with `CFBundleVersion` 67
+- [ ] Apple processing result is not in yet
+- [ ] Physical FIXD / Sierra testing remains **NOT_TESTED**
+- [ ] Private Google Doc Status Board still cannot be written from this VM
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| CASE relearn | `allow_case_relearn: false` in `atdd/classic/data/release-gates.js`. Release-gate test passed |
+| Pre-upload regression | exit 0. Transcript saved with this commit |
+| Upload target | Apple build 67 · `com.netgene.atdd.ble` · marketing 1.2.0 |
+| Not uploaded | Build 66 |
