@@ -74,3 +74,22 @@ Compiled from `247864b0f34f23a14be70c02e1ab379016774840`. Workflow run 66 succee
 | TestFlight | not uploaded |
 
 The App Store profile `ce2e5ad5-a404-44da-9d64-18e53beb419b` matched team, bundle, and expiry before export switched to the registered-device profile. That switch happens only when upload is off. An upload still needs Michael Paine’s explicit OK. This machine did not read the live App Store Connect build list. The last Actions upload found is build 61, so 66 is above that number.
+
+## Build 67 archive
+
+Compiled from `8d619ca2592103e5515293fc649f3f990d156439`. Workflow run 67 succeeded. Queue 7:37 AM America/Chicago, signature check 7:45 AM: https://github.com/mp720c-star/Netgene/actions/runs/48558426411
+
+| Check | Result |
+| --- | --- |
+| Bundle | `com.netgene.atdd.ble` |
+| Marketing / build | 1.2.0 / 67 |
+| Xcode / SDK | 27.1 / iOS 27.1 |
+| Archive / export | succeeded |
+| codesign | `--verify --deep --strict` passed |
+| Export | `release-testing` · ATDD Private iPhone Test · `d715b6f1-b3e3-42f8-b2d7-4cbe5060959c` · expires 2027-11-20 12:23 PM America/Chicago · `get-task-allow=false` |
+| Install | Mike ATDD iPhone only |
+| IPA SHA-256 | `d2a171b5cd45d0824da29b912c56f82861e7427acefde5460cb1e0e7e0c6b4d9` |
+| IPA | https://github.com/mp720c-star/Netgene/actions/runs/48558426411/artifacts/16413081293 · expires 2026-12-24 7:45 AM America/Chicago |
+| TestFlight | not uploaded |
+
+Same App Store profile pre-check as build 66, then the device profile because upload was off. Build 67 is the candidate. It is not a Sierra or FIXD result.

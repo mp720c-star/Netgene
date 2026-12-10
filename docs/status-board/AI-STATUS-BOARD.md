@@ -254,3 +254,47 @@ Safest path: keep `main` frozen · build on `cursor/unified-ai-platform-b8a1` ·
 | IPA | SHA-256 `ecfb4431c905ab8c9de47d88ac49e48914069372d6389602b44afe4d5539effc` · https://github.com/mp720c-star/Netgene/actions/runs/48552776061/artifacts/16408448087 · expires 2026-12-24 7:09 AM America/Chicago |
 | TestFlight | not uploaded. App Store profile `ce2e5ad5-a404-44da-9d64-18e53beb419b` passed the pre-check, then the workflow exported the device profile because upload was off |
 | Hardware | NOT_TESTED |
+
+---
+
+## Entry — 2026-12-10 ~7:45 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Suspend Build 66. Integrate Stop correction `cbc9c4f`. Prepare Build 67. Do not upload. Do not claim the Sierra or FIXD.
+
+### Progress
+
+- [x] Build 66 is suspended. It was not uploaded. Do not ship IPA `ecfb4431…`
+- [x] `cbc9c4f` is in the Build 66 source branch. Stop stays latched from BCM into ABS. A later clear stage does not reset it
+- [x] Synthetic Stop checks: before transmission, during communication, between DIC and ABS, after timeout, during Bluetooth disconnect. A clear byte already sent is logged `COMMAND_TRANSMITTED` and cannot be recalled
+- [x] PR #75 is the release candidate. PRs #59 and #65 were not changed
+- [x] Default VIN test uses a stub. Live vPIC passed separately (`npm run test:nhtsa-live`)
+- [x] Full `npm test` exit 0. Transcript: `atdd/docs/ATDD-BUILD67-REGRESSION.txt`
+- [x] Build 67 signed ad-hoc. Upload step skipped
+- [ ] Physical Sierra / FIXD checklist is written and still **NOT_TESTED**
+- [ ] Private Google Doc Status Board was not written from this VM. This entry is the repo mirror
+- [ ] TestFlight upload still needs Michael Paine’s explicit OK
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Safety commit integrated | `cbc9c4f4a811fcd273e58f98fa71cfe4b6b3660a` |
+| Compiled source | `8d619ca2592103e5515293fc649f3f990d156439` |
+| Trigger removed | `cde8eb690fa238611f2de6204e306f9b44b2d40f` |
+| Release candidate | PR #75 · https://github.com/mp720c-star/Netgene/pull/75 |
+| Left for separate review | PR #59 · PR #65 |
+| Build 66 | Suspended · https://github.com/mp720c-star/Netgene/actions/runs/48552776061 · not uploaded |
+| Build 67 | https://github.com/mp720c-star/Netgene/actions/runs/48558426411 · success · 7:37–7:45 AM America/Chicago |
+| Signing | `codesign --verify --deep --strict` passed. Profile ATDD Private iPhone Test `d715b6f1-b3e3-42f8-b2d7-4cbe5060959c`. `release-testing`. `get-task-allow=false`. Mike ATDD iPhone |
+| IPA | SHA-256 `d2a171b5cd45d0824da29b912c56f82861e7427acefde5460cb1e0e7e0c6b4d9` · https://github.com/mp720c-star/Netgene/actions/runs/48558426411/artifacts/16413081293 |
+| TestFlight | not uploaded |
+| Regression | `cd atdd && npm test` exit 0. Every suite line is in `atdd/docs/ATDD-BUILD67-REGRESSION.txt` |
+| Live VIN | `npm run test:nhtsa-live` passed against vPIC. Not part of `npm test` |
+| Hardware | NOT_TESTED |
+
+### Regression lines (all passed, synthetic unless noted)
+
+verify-import checksum match · ddt-engine archive-only · obd-protocol-v3 · scanner-session · capacitor-ble-available · capacitor-ble-payload · stored-codes · verify-simulator-script · scan-readout · bluetooth-parse · vehicle-index 12097 · vehicle-scan · gmlan-discovery · gmlan-read-clear · abs-repair-guidance · chassis-tpms-session · release-gates · verified-clear · read-outcome-capability · post-clear-verification · e2e-mocked-scan-clear-caller · production-caller-integration · full-clear-operation · cancel-after-acceptance · dic-cancel-stage-boundary · stop-clear-phases · eng-order-honesty · operation-outcome · ble-capability-vin · universal-architecture (stubbed VIN) · no-fabricated-outputs · obd-command-guard · dtc-guidance · howto-hub · symptom-repair · session-reset · classic-ui · acceptance-matrix A1–A11 · fixd-capture · verify-ios-content.
+
+Previously working read, clear, gate, and GMLAN fixtures in that list still passed. That is not a vehicle pass.
