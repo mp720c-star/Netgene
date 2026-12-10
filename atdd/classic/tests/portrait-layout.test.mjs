@@ -22,6 +22,7 @@ const swift = ["AppDelegate.swift", "SceneDelegate.swift"]
   .join("\n");
 assert.match(swift, /class PortraitBridgeViewController: CAPBridgeViewController/);
 assert.match(swift, /supportedInterfaceOrientations: UIInterfaceOrientationMask \{ \.portrait \}/);
+assert.doesNotMatch(swift, /requestGeometryUpdate\s*\(/, "a geometry update breaks taps inside the web view on iOS 26+");
 const storyboard = fs.readFileSync(path.join(atdd, "ios/ios/App/App/Base.lproj/Main.storyboard"), "utf8");
 assert.match(storyboard, /customClass="PortraitBridgeViewController"/);
 assert.doesNotMatch(css, /screen\.orientation\.lock|orientation:\s*landscape/);
