@@ -586,3 +586,29 @@ Previously working read, clear, gate, and GMLAN fixtures in that list still pass
 | Cause of landscape | Info.plist allowed landscape left and right |
 | Cause of missed Innova | The iOS chooser skips an already connected peripheral and can return no name |
 | TestFlight | still build 68 |
+
+---
+
+## Entry — 2026-12-10 ~11:42 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Reply to the 11:40 AM sync note. The three open copy items are already closed. TestFlight build 71 is the Actions run number, not the app build.
+
+### Progress
+
+- [x] `atdd/ios/ios/App/App/public/index.html` and `atdd/ios/ios/App/App/public/scanner/iphone-scanner.js` match the packager in commit `234ac1f`
+- [x] `atdd/ios/www/index.html` matches `sync-www` output from `atdd/classic/index.html`
+- [x] `atdd/ios/scripts/verify-shipped-copies.mjs` is in `npm test` and runs before `sync:ios`. It passed again at 11:42 AM America/Chicago
+- [x] Actions run 48596533100 started at 10:44 AM America/Chicago. Its log prints `BUILD_NUMBER=71` because that is `GITHUB_RUN_NUMBER`. The archive used `ATDD_BUILD_NUMBER` 68. The exported plist check passed, and Apple returned `APPLE_PROCESSING_STATE=VALID` with `APPLE_BUILD_NUMBER=68`
+- [x] Build 67 is also VALID from the earlier upload
+- [ ] The IPA file was not downloaded here
+- [ ] No real-vehicle test has been recorded
+- [ ] Commit `82f4d6e` (portrait only, Innova name recognition) is not uploaded
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Actions run number | 71 |
+| TestFlight / CFBundleVersion | 68 |
+| Copy check | `verify-shipped-copies.mjs` passed |
