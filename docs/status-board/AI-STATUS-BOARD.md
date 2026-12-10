@@ -247,5 +247,10 @@ Safest path: keep `main` frozen · build on `cursor/unified-ai-platform-b8a1` ·
 | Resume point | PR #72 `4eb75c1` · run 62 https://github.com/mp720c-star/Netgene/actions/runs/48479567134 |
 | Prior archive | Build 65 · https://github.com/mp720c-star/Netgene/actions/runs/48495299921 |
 | This change | operation outcomes + stationary gate. CASE stays off. Field clears stay on |
-| Archive | Run 66 in progress · https://github.com/mp720c-star/Netgene/actions/runs/48552776061 · build number 66 · upload not armed |
+| Archive | Run 66 success · https://github.com/mp720c-star/Netgene/actions/runs/48552776061 · 7:07–7:09 AM America/Chicago |
+| Signed source | `247864b0f34f23a14be70c02e1ab379016774840` |
+| Build | 66 · 1.2.0 · `com.netgene.atdd.ble` · Xcode 27.1 · iOS SDK 27.1 |
+| Signing | `codesign --verify --deep --strict` passed. Profile ATDD Private iPhone Test `d715b6f1-b3e3-42f8-b2d7-4cbe5060959c`. `release-testing`. `get-task-allow=false`. One device: Mike ATDD iPhone |
+| IPA | SHA-256 `ecfb4431c905ab8c9de47d88ac49e48914069372d6389602b44afe4d5539effc` · https://github.com/mp720c-star/Netgene/actions/runs/48552776061/artifacts/16408448087 · expires 2026-12-24 7:09 AM America/Chicago |
+| TestFlight | not uploaded. App Store profile `ce2e5ad5-a404-44da-9d64-18e53beb419b` passed the pre-check, then the workflow exported the device profile because upload was off |
 | Hardware | NOT_TESTED |

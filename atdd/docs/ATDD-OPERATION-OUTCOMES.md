@@ -44,3 +44,21 @@ Reads, live data, and the TPMS key-fob guide are not blocked by this gate.
 | Report export | Session export includes the outcome text | NOT_TESTED on a phone |
 
 FIXD limits that stay in force: no FIXD reflash, no TPMS sensor ID programming, no steering-angle calibration write, no invented Mode AE Stabilitrak force-enable. An adapter `OK` or `NO DATA` is not an EBCM result.
+
+## Build 66 archive
+
+Compiled from `247864b0f34f23a14be70c02e1ab379016774840`. Workflow run 66 succeeded at 7:07–7:09 AM America/Chicago: https://github.com/mp720c-star/Netgene/actions/runs/48552776061
+
+| Check | Result |
+| --- | --- |
+| Bundle | `com.netgene.atdd.ble` |
+| Marketing / build | 1.2.0 / 66 |
+| Xcode / SDK | 27.1 / iOS 27.1 |
+| Archive / export | succeeded |
+| codesign | `--verify --deep --strict` passed |
+| Export | `release-testing` · ATDD Private iPhone Test · `d715b6f1-b3e3-42f8-b2d7-4cbe5060959c` · `get-task-allow=false` |
+| Install | Mike ATDD iPhone only |
+| IPA SHA-256 | `ecfb4431c905ab8c9de47d88ac49e48914069372d6389602b44afe4d5539effc` |
+| TestFlight | not uploaded |
+
+The App Store profile `ce2e5ad5-a404-44da-9d64-18e53beb419b` matched team, bundle, and expiry before export switched to the registered-device profile. That switch happens only when upload is off. An upload still needs Michael Paine’s explicit OK. This machine did not read the live App Store Connect build list. The last Actions upload found is build 61, so 66 is above that number.
