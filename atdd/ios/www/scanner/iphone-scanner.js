@@ -343,6 +343,7 @@ function log(message) {
 }
 
 async function release(scanner) {
+  if (scanner && (active === scanner || busy)) latchDisconnectCancel();
   if (active === scanner) {
     active = undefined;
     ready = false;
@@ -357,11 +358,35 @@ async function release(scanner) {
 }
 
 let opCancelRequested = false;
+let irretractableCommands = [];
 
 function requestScanCancel() {
   if (!busy) return;
   opCancelRequested = true;
   log("Cancel requested — stopping after the current adapter command and restoring protocol.");
+}
+
+function latchDisconnectCancel() {
+  const already = opCancelRequested;
+  opCancelRequested = true;
+  if (already) return;
+  log(
+    "Bluetooth disconnected — Stop latched. Any clear command already transmitted cannot be recalled. No further clear commands will be sent."
+  );
+}
+
+function isDiagnosticClearCommand(cmd) {
+  const c = String(cmd || "").replace(/\s+/g, "").toUpperCase();
+  return c === "04" || c.startsWith("14") || c.startsWith("0104") || c.startsWith("AE");
+}
+
+function noteIrretractable(cmd) {
+  const note =
+    "COMMAND_TRANSMITTED " +
+    cmd +
+    " cannot be recalled — it already left the adapter. No further clear commands will be sent.";
+  irretractableCommands.push({ command: String(cmd), note: note });
+  log(note);
 }
 
 function scanCancelled() {
@@ -432,15 +457,32 @@ async function sendLogged(scanner, command, timeoutMs) {
 }
 
 async function sendOptional(scanner, command, timeoutMs) {
+  const clearing = isDiagnosticClearCommand(command);
+  if (clearing && opCancelRequested) {
+    log("Stop is active — clear command " + command + " was not transmitted.");
+    throwIfScanCancelled();
+  }
+  const armedBefore = opCancelRequested;
   try {
-    return await sendLogged(scanner, command, timeoutMs);
+    const reply = await sendLogged(scanner, command, timeoutMs);
+    if (clearing && !armedBefore && opCancelRequested) noteIrretractable(command);
+    return reply;
   } catch (error) {
+    if (error && error.code === "ATDD_SCAN_CANCELLED") throw error;
+    const disconnected = active !== scanner || /disconnected/i.test(String(error && error.message ? error.message : error));
+    if (disconnected) {
+      if (!opCancelRequested) latchDisconnectCancel();
+      else opCancelRequested = true;
+      if (clearing && !armedBefore) noteIrretractable(command);
+      const err = new Error("Scan cancelled — adapter protocol will be restored.");
+      err.code = "ATDD_SCAN_CANCELLED";
+      throw err;
+    }
     log(command + " failed: " + (error?.message || error) + ". Continuing.");
     const session = diagSession();
     if (session && typeof session.logCommand === "function") {
       session.logCommand(command, "(error: " + (error?.message || error) + ")");
     }
-    if (active !== scanner) throw new Error("Scanner disconnected.");
     return "";
   }
 }
@@ -1315,8 +1357,9 @@ async function clearModuleTargets(scanner, api, profile, options) {
     targetStatuses: null,
   };
   if (!clearTargets.length) return emptyResult;
-  // Fresh cancel latch for this clear operation (Stop may arm mid-flight).
-  opCancelRequested = false;
+  // Do NOT clear opCancelRequested here — Clear DIC → ABS must preserve Stop
+  // across stage boundaries. perform() / a fresh user action resets the latch.
+  irretractableCommands = [];
   const protocols =
     opts.protocols ||
     (typeof api.ebcmProtocolsFor === "function" && api.ebcmProtocolsFor(profile)) ||
@@ -1353,7 +1396,23 @@ async function clearModuleTargets(scanner, api, profile, options) {
   let timedOut = false;
   let stoppedEarly = false;
   let cancelled = false;
+  let cancelReportLogged = false;
+  function reportCancelRecall() {
+    if (cancelReportLogged) return;
+    cancelReportLogged = true;
+    if (irretractableCommands.length) {
+      log(
+        "Already transmitted and cannot be recalled: " +
+          irretractableCommands.map((row) => row.command).join(", ") +
+          ". Stop does not undo a command the adapter already sent. No further clear commands will be sent."
+      );
+    } else {
+      log("Stop caught this clear before a clear command was transmitted. Nothing from this stage needs recall.");
+    }
+  }
   function finishClearResult() {
+    if (opCancelRequested) cancelled = true;
+    if (cancelled) reportCancelRecall();
     const helper = verifiedClearApi();
     const targetStatuses =
       helper && typeof helper.classifyClearTargetStatuses === "function"
@@ -1377,10 +1436,12 @@ async function clearModuleTargets(scanner, api, profile, options) {
       stoppedEarly: stoppedEarly || cancelled,
       timedOut,
       cancelled,
+      irretractable: irretractableCommands.slice(),
       targetStatuses,
     };
   }
   try {
+  throwIfScanCancelled();
   // GMLAN BCM/EBCM (241/243): GMW3110 $04 with explicit PCI, accept = $44 on the
   // node's own USDT ID, then $A9 re-read. The generic loop below would send
   // UDS $14 to a GMLAN module, which GMLAN does not define.
@@ -1441,6 +1502,7 @@ async function clearModuleTargets(scanner, api, profile, options) {
       return finishClearResult();
     }
   }
+  throwIfScanCancelled();
   for (const command of setup) await sendOptional(scanner, command, 2000);
   outer: for (const protocol of protocols) {
     throwIfScanCancelled();
@@ -1955,6 +2017,24 @@ async function clearDicDash() {
       alsoPhysical04: false,
       useProtocolFilter: false,
     });
+    function recallLine(stage) {
+      const rows = stage && stage.irretractable;
+      if (!rows || !rows.length) return "";
+      return " Already transmitted and cannot be recalled: " + rows.map((row) => row.command).join(", ") + ".";
+    }
+    if (opCancelRequested || (bcmCleared && bcmCleared.cancelled)) {
+      log(
+        "Clear DIC / dash + ABS cancelled after BCM stage — ABS / EBCM clear not started. No further vehicle writes or reset/success prompts." +
+          recallLine(bcmCleared)
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during Clear DIC / dash + ABS. The BCM stage stopped; ABS / EBCM clear was not started. Tap Clear DIC / dash + ABS again only for a fresh user-initiated clear of both modules.",
+        autoStartReset: false,
+      });
+      return;
+    }
     let bcmVerified = null;
     if (!bcmCleared.clearedCount) {
       log("Clear BCM (DIC): no BCM accept on this adapter pass. Reporting BCM failure separately.");
@@ -1969,6 +2049,19 @@ async function clearDicDash() {
       log("Clear BCM (DIC) accept(s) — verifying BCM re-read.");
       bcmVerified = await verifyAcceptedClears(scanner, api, bcmCleared.accepts, "BCM");
       reclassifyClearTargetsWithVerdicts(bcmCleared, bcmVerified);
+    }
+    if (opCancelRequested) {
+      log(
+        "Clear DIC / dash + ABS cancelled after BCM verify — ABS / EBCM clear not started. No further vehicle writes or reset/success prompts." +
+          recallLine(bcmCleared)
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during Clear DIC / dash + ABS. ABS / EBCM clear was not started. Tap Clear DIC / dash + ABS again only for a fresh user-initiated clear of both modules.",
+        autoStartReset: false,
+      });
+      return;
     }
 
     const clearTargets = [];
@@ -1996,6 +2089,20 @@ async function clearDicDash() {
       successLabel: "Clear ABS / EBCM",
       alsoPhysical04: false,
     });
+    if (opCancelRequested || (absCleared && absCleared.cancelled)) {
+      log(
+        "Clear DIC / dash + ABS cancelled during ABS / EBCM stage — not reporting overall success; no reset/success prompts." +
+          recallLine(bcmCleared) +
+          recallLine(absCleared)
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during the ABS / EBCM stage of Clear DIC / dash + ABS. Not claiming overall success. Tap Clear DIC / dash + ABS again for a fresh operation.",
+        autoStartReset: false,
+      });
+      return;
+    }
     let absVerified = null;
     if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
@@ -3151,7 +3258,10 @@ async function choose() {
       },
       onDisconnect() {
         if (active !== scanner) return;
-        log("Scanner disconnected.");
+        opCancelRequested = true;
+        log(
+          "Bluetooth disconnected — Stop latched. Any clear command already transmitted cannot be recalled. No further clear commands will be sent."
+        );
         void release(scanner).finally(buttons);
       },
     });
@@ -3288,9 +3398,99 @@ window.ATDDIphoneScanner = {
       active = prev;
     }
   },
+  /**
+   * SYNTHETIC production Clear DIC caller: BCM stage then ABS stage with cancel
+   * preserved across the boundary (same perform()/clearDicDash layout).
+   */
+  async runSyntheticClearDicDash(sendFn) {
+    const mockScanner = {
+      send: (command, opts) =>
+        Promise.resolve(typeof sendFn === "function" ? sendFn(command, (opts && opts.timeoutMs) || 3000) : ""),
+    };
+    const prev = active;
+    const prevAnswered = answeredNodes.slice();
+    active = mockScanner;
+    const api = scanApi();
+    const profile = { id: "chassis", label: "SYNTHETIC ATDD" };
+    try {
+      answeredNodes = [
+        ...(typeof api.allBcmClearTargets === "function" ? api.allBcmClearTargets() : api.GM_BCM_NODES || []),
+        ...(typeof api.allAbsClearTargets === "function"
+          ? api.allAbsClearTargets()
+          : api.SIERRA_ABS_PROBE_NODES || api.GM_CANDIDATE_NODES || []),
+      ];
+      const bcmTargets =
+        (typeof api.allBcmClearTargets === "function" && api.allBcmClearTargets()) || api.GM_BCM_NODES || [];
+      const bcmCleared = await clearModuleTargets(mockScanner, api, profile, {
+        targets: bcmTargets,
+        seedNodes: answeredNodes.filter((node) => api.isBcmNode && api.isBcmNode(node)),
+        banner: "Clearing BCM (DIC) SYNTHETIC",
+        successLabel: "Clear BCM",
+        alsoPhysical04: false,
+        useProtocolFilter: false,
+        stopOnFirstAccept: true,
+        budgetMs: 120000,
+      });
+      if (opCancelRequested || (bcmCleared && bcmCleared.cancelled)) {
+        return { cancelled: true, bcmCleared, absCleared: null, absClearCommands: 0 };
+      }
+      const clearTargets = [];
+      const seen = new Set();
+      function addTarget(node) {
+        const key = String(node.request || "").toUpperCase();
+        if (!key || seen.has(key)) return;
+        if (api.isBcmNode && api.isBcmNode(node)) return;
+        seen.add(key);
+        clearTargets.push(node);
+      }
+      answeredNodes.forEach(addTarget);
+      if (typeof api.allAbsClearTargets === "function") {
+        api.allAbsClearTargets().forEach(addTarget);
+      }
+      const absClearCmdsBefore = { n: 0 };
+      const wrapped = async (command, opts) => {
+        const cmd = String(command || "");
+        if (/^(0104|14FFFFFF|04)$/i.test(cmd) || cmd.startsWith("0104")) absClearCmdsBefore.n += 1;
+        return typeof sendFn === "function" ? sendFn(command, (opts && opts.timeoutMs) || 3000) : "";
+      };
+      mockScanner.send = (command, opts) => Promise.resolve(wrapped(command, opts));
+      const absCleared = await clearModuleTargets(mockScanner, api, profile, {
+        targets: clearTargets,
+        banner: "Clearing ABS / EBCM SYNTHETIC",
+        successLabel: "Clear ABS / EBCM",
+        alsoPhysical04: false,
+        stopOnFirstAccept: true,
+        budgetMs: 120000,
+      });
+      if (opCancelRequested || (absCleared && absCleared.cancelled)) {
+        return {
+          cancelled: true,
+          bcmCleared,
+          absCleared,
+          absClearCommands: absClearCmdsBefore.n,
+        };
+      }
+      return {
+        cancelled: false,
+        bcmCleared,
+        absCleared,
+        absClearCommands: absClearCmdsBefore.n,
+      };
+    } finally {
+      active = prev;
+      answeredNodes = prevAnswered;
+    }
+  },
   // SYNTHETIC / test: arm Stop without requiring busy UI (mirrors requestScanCancel).
   syntheticRequestCancel() {
     opCancelRequested = true;
+  },
+  // SYNTHETIC / test: clear cancel latch (mirrors perform() fresh-op reset).
+  syntheticResetCancel() {
+    opCancelRequested = false;
+  },
+  syntheticNotifyDisconnect() {
+    latchDisconnectCancel();
   },
   async runSyntheticVerifyAcceptedClears(sendFn, accepts, label) {
     const mockScanner = {

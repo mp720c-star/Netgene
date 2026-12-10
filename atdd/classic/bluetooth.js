@@ -129,6 +129,15 @@
     log("Cancel requested — stopping after the current adapter command and restoring protocol.");
   }
 
+  function latchDisconnectCancel() {
+    const already = opCancelRequested;
+    opCancelRequested = true;
+    if (already) return;
+    log(
+      "Bluetooth disconnected — Stop latched. Any clear command already transmitted cannot be recalled. No further clear commands will be sent."
+    );
+  }
+
   function throwIfScanCancelled() {
     if (!opCancelRequested) return;
     const err = new Error("Scan cancelled — adapter protocol will be restored.");
@@ -247,9 +256,9 @@
     }
   }
 
-  function setBusy(next) {
+  function setBusy(next, options) {
     busy = next;
-    if (!next) opCancelRequested = false;
+    if (!next && !(options && options.preserveCancel)) opCancelRequested = false;
     const connect = byId("btnBtConnect");
     const scanAll = byId("btnBtScanAll");
     const cancelScan = byId("btnBtCancelScan");
@@ -834,6 +843,7 @@
   }
 
   async function disconnect() {
+    latchDisconnectCancel();
     gmlanConfirmedRoles = Object.create(null);
     sessionVehicle = null;
     if (pendingCommand) {
@@ -911,10 +921,13 @@
           }
     );
     device.addEventListener("gattserverdisconnected", () => {
-      log("GATT disconnected.");
+      opCancelRequested = true;
+      log(
+        "Bluetooth disconnected — Stop latched. Any clear command already transmitted cannot be recalled. No further clear commands will be sent."
+      );
       writeChar = null;
       notifyChar = null;
-      setBusy(false);
+      setBusy(false, { preserveCancel: true });
     });
     log("Connecting to " + (device.name || "adapter") + "…");
     server = await device.gatt.connect();
@@ -1011,19 +1024,47 @@
 
   /** SYNTHETIC fixtures only — when set, routes clear/read probes without BLE hardware. */
   let syntheticSendOptional = null;
+  /** Clear commands that already left the adapter after Stop. A later stage must not drop this list by resetting the latch. */
+  let irretractableCommands = [];
+
+  function isDiagnosticClearCommand(cmd) {
+    const c = String(cmd || "").replace(/\s+/g, "").toUpperCase();
+    return c === "04" || c.startsWith("14") || c.startsWith("0104") || c.startsWith("AE");
+  }
+
+  function noteIrretractable(cmd) {
+    const note =
+      "COMMAND_TRANSMITTED " +
+      cmd +
+      " cannot be recalled — it already left the adapter. No further clear commands will be sent.";
+    irretractableCommands.push({ command: String(cmd), note: note });
+    log(note);
+  }
 
   async function sendOptional(cmd, waitMs) {
+    const clearing = isDiagnosticClearCommand(cmd);
+    if (clearing && opCancelRequested) {
+      log("Stop is active — clear command " + cmd + " was not transmitted.");
+      throwIfScanCancelled();
+    }
+    const armedBefore = opCancelRequested;
     if (typeof syntheticSendOptional === "function") {
       try {
-        return await syntheticSendOptional(cmd, waitMs);
+        const reply = await syntheticSendOptional(cmd, waitMs);
+        if (clearing && !armedBefore && opCancelRequested) noteIrretractable(cmd);
+        return reply;
       } catch (err) {
+        if (err && err.code === "ATDD_SCAN_CANCELLED") throw err;
         log("Synthetic optional command skipped: " + cmd + " (" + (err && err.message ? err.message : err) + ")");
         return "";
       }
     }
     try {
-      return await sendCommand(cmd, waitMs);
+      const reply = await sendCommand(cmd, waitMs);
+      if (clearing && !armedBefore && opCancelRequested) noteIrretractable(cmd);
+      return reply;
     } catch (err) {
+      if (err && err.code === "ATDD_SCAN_CANCELLED") throw err;
       log("Optional command skipped: " + cmd + " (" + (err && err.message ? err.message : err) + ")");
       return "";
     }
@@ -1772,8 +1813,10 @@
 
   async function clearModuleTargetsLive(options) {
     const opts = options || {};
-    // Fresh cancel latch for this clear operation (Stop may arm mid-flight).
-    opCancelRequested = false;
+    // Do NOT clear opCancelRequested here — multi-stage callers (Clear DIC → ABS)
+    // must preserve Stop across stage boundaries. Top-level UI bindClear/setBusy
+    // resets the latch at the start of a fresh user-initiated operation.
+    irretractableCommands = [];
     const scan = global.ATDDVehicleScan;
     const profile = adapterProfile || refreshAdapterProfile();
     const accept = clearAcceptFn(scan);
@@ -1835,7 +1878,23 @@
     let timedOut = false;
     let stoppedEarly = false;
     let cancelled = false;
+    let cancelReportLogged = false;
+    function reportCancelRecall() {
+      if (cancelReportLogged) return;
+      cancelReportLogged = true;
+      if (irretractableCommands.length) {
+        log(
+          "Already transmitted and cannot be recalled: " +
+            irretractableCommands.map((row) => row.command).join(", ") +
+            ". Stop does not undo a command the adapter already sent. No further clear commands will be sent."
+        );
+      } else {
+        log("Stop caught this clear before a clear command was transmitted. Nothing from this stage needs recall.");
+      }
+    }
     function finishClearResult() {
+      if (opCancelRequested) cancelled = true;
+      if (cancelled) reportCancelRecall();
       const helper = global.ATDDVerifiedClear;
       const targetStatuses =
         helper && typeof helper.classifyClearTargetStatuses === "function"
@@ -1861,10 +1920,12 @@
         stoppedEarly: stoppedEarly || cancelled,
         timedOut,
         cancelled,
+        irretractable: irretractableCommands.slice(),
         targetStatuses,
       };
     }
     try {
+    throwIfScanCancelled();
     // GMLAN BCM/EBCM: GMW3110 $04, accept only $44 on the node's own USDT ID, then $A9 re-read.
     const gmlan = global.ATDDGmlan;
     if (gmlan && typeof gmlan.clearModule === "function") {
@@ -1915,6 +1976,7 @@
         return finishClearResult();
       }
     }
+    throwIfScanCancelled();
     for (const command of setup) await sendOptional(command, command === "ATH1" || command === "ATSTFF" ? 900 : 450);
     outer: for (const protocol of protocols) {
       throwIfScanCancelled();
@@ -2342,21 +2404,27 @@
     });
   }
 
-  async function clearDicDashLive() {
-    if (!writeChar) throw new Error("Connect a scanner first.");
-    if (!moduleConfirmedThisSession("bcm") || !moduleConfirmedThisSession("ebcm")) {
-      refuseUnverifiedModuleAction("Clear DIC / dash + ABS", "bcm+ebcm");
-      return;
-    }
-    const accepted = await confirmClear("dic");
-    if (!accepted) {
-      log("Clear DIC / dash + ABS cancelled. Nothing was sent to the vehicle.");
-      return;
+  async function clearDicDashLive(options) {
+    const opts = options || {};
+    const synthetic = !!syntheticSendOptional || opts.synthetic === true;
+    if (!synthetic && !writeChar) throw new Error("Connect a scanner first.");
+    if (!synthetic) {
+      if (!moduleConfirmedThisSession("bcm") || !moduleConfirmedThisSession("ebcm")) {
+        refuseUnverifiedModuleAction("Clear DIC / dash + ABS", "bcm+ebcm");
+        return;
+      }
+      const accepted = await confirmClear("dic");
+      if (!accepted) {
+        log("Clear DIC / dash + ABS cancelled. Nothing was sent to the vehicle.");
+        return;
+      }
     }
     const scan = global.ATDDVehicleScan;
     const profile = adapterProfile || refreshAdapterProfile();
-    const gate = await assertWritePrerequisites(scan, "Clear DIC / dash + ABS");
-    if (!gate.allowWrite) return;
+    if (!synthetic) {
+      const gate = await assertWritePrerequisites(scan, "Clear DIC / dash + ABS");
+      if (!gate.allowWrite) return;
+    }
     if (scan && typeof scan.dicDashClearHint === "function") log(scan.dicDashClearHint());
     log(
       "Clear DIC / dash + ABS for " +
@@ -2365,8 +2433,33 @@
         profile.label +
         " — repair does not need to be finished first."
     );
-    await resetFunctionalAddressing(scan);
+    if (!synthetic) await resetFunctionalAddressing(scan);
     const bcmCleared = await runBcmClearCore(scan, profile);
+    function recallLine(stage) {
+      const rows = stage && stage.irretractable;
+      if (!rows || !rows.length) return "";
+      return " Already transmitted and cannot be recalled: " + rows.map((row) => row.command).join(", ") + ".";
+    }
+    // Stage boundary: Stop during BCM must not verify further, start ABS, or success/reset prompts.
+    if (opCancelRequested || (bcmCleared && bcmCleared.cancelled)) {
+      log(
+        "Clear DIC / dash + ABS cancelled after BCM stage — ABS / EBCM clear not started. No further vehicle writes or reset/success prompts." +
+          recallLine(bcmCleared)
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during Clear DIC / dash + ABS. The BCM stage stopped; ABS / EBCM clear was not started. Tap Clear DIC / dash + ABS again only for a fresh user-initiated clear of both modules.",
+        autoStartReset: false,
+      });
+      return {
+        cancelled: true,
+        bcmCleared,
+        bcmVerified: null,
+        absCleared: null,
+        absVerified: null,
+      };
+    }
     let bcmVerified = null;
     if (!bcmCleared.clearedCount) {
       log("Clear BCM (DIC): no BCM accept on this adapter pass. Reporting BCM failure separately.");
@@ -2385,8 +2478,47 @@
       else if (bcmVerified.anyReturned) log("Clear BCM (DIC): codes returned — repair active faults first.");
       else log("Clear BCM (DIC): accept not verified on module re-read.");
     }
+    if (opCancelRequested) {
+      log(
+        "Clear DIC / dash + ABS cancelled after BCM verify — ABS / EBCM clear not started. No further vehicle writes or reset/success prompts." +
+          recallLine(bcmCleared)
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during Clear DIC / dash + ABS. ABS / EBCM clear was not started. Tap Clear DIC / dash + ABS again only for a fresh user-initiated clear of both modules.",
+        autoStartReset: false,
+      });
+      return {
+        cancelled: true,
+        bcmCleared,
+        bcmVerified,
+        absCleared: null,
+        absVerified: null,
+      };
+    }
     const absCleared = await runAbsClearCore(scan, profile);
     let absVerified = null;
+    if (opCancelRequested || (absCleared && absCleared.cancelled)) {
+      log(
+        "Clear DIC / dash + ABS cancelled during ABS / EBCM stage — not reporting overall success; no reset/success prompts." +
+          recallLine(bcmCleared) +
+          recallLine(absCleared)
+      );
+      showStabilitrakPanel({
+        reason: "clear-cancelled",
+        body:
+          "Stop was pressed during the ABS / EBCM stage of Clear DIC / dash + ABS. Not claiming overall success. Tap Clear DIC / dash + ABS again for a fresh operation.",
+        autoStartReset: false,
+      });
+      return {
+        cancelled: true,
+        bcmCleared,
+        bcmVerified,
+        absCleared,
+        absVerified: null,
+      };
+    }
     if (!absCleared.clearedCount) {
       log(absNoAnswerMessage(profile) + " Clear ABS / EBCM did not accept on this pass.");
       absVerified = {
@@ -2461,6 +2593,13 @@
         autoStartReset: false,
       });
     }
+    return {
+      cancelled: false,
+      bcmCleared,
+      bcmVerified,
+      absCleared,
+      absVerified,
+    };
   }
 
   async function camCrankRelearnLive() {
@@ -3507,12 +3646,22 @@
     reclassifyClearTargetsWithVerdicts: reclassifyClearTargetsWithVerdicts,
     clearModuleTargetsLive: clearModuleTargetsLive,
     verifyAcceptedClearsLive: verifyAcceptedClearsLive,
+    // Production two-stage DIC→ABS caller (SYNTHETIC via syntheticUseSendOptional).
+    clearDicDashLive: clearDicDashLive,
     syntheticUseSendOptional: function (fn) {
       syntheticSendOptional = typeof fn === "function" ? fn : null;
     },
     // SYNTHETIC / test: arm Stop without requiring busy UI (mirrors requestScanCancel).
     syntheticRequestCancel: function () {
       opCancelRequested = true;
+    },
+    // SYNTHETIC / test: clear cancel latch (mirrors bindClear / perform fresh-op reset).
+    syntheticResetCancel: function () {
+      opCancelRequested = false;
+    },
+    // SYNTHETIC / test: Bluetooth drop latches Stop the same way disconnect() does.
+    syntheticNotifyDisconnect: function () {
+      latchDisconnectCancel();
     },
     classifyClearTargetStatuses: function (options) {
       const helper = global.ATDDVerifiedClear;

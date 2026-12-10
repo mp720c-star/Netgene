@@ -45,6 +45,18 @@ Reads, live data, and the TPMS key-fob guide are not blocked by this gate.
 
 FIXD limits that stay in force: no FIXD reflash, no TPMS sensor ID programming, no steering-angle calibration write, no invented Mode AE Stabilitrak force-enable. An adapter `OK` or `NO DATA` is not an EBCM result.
 
+## Stop
+
+Clear DIC / dash + ABS keeps Stop across the BCM stage and the ABS stage. Entering the next module clear does not reset the latch. A fresh tap is what clears it.
+
+If Stop arrives before a clear byte, that byte is not sent. If the byte already left the adapter, the log names it `COMMAND_TRANSMITTED` and says it cannot be recalled. A GATT drop or an iPhone scanner disconnect latches the same Stop.
+
+Simulated fixtures cover Stop before transmission, during communication, between the dashboard and ABS stages, after a timeout, and during a Bluetooth disconnect. Those fixtures are not a result from the Sierra or from FIXD.
+
+## Build 66 — suspended
+
+Do not upload this IPA. It does not contain the Stop-across-stages correction. The signed file remains the run below and stays off TestFlight.
+
 ## Build 66 archive
 
 Compiled from `247864b0f34f23a14be70c02e1ab379016774840`. Workflow run 66 succeeded at 7:07–7:09 AM America/Chicago: https://github.com/mp720c-star/Netgene/actions/runs/48552776061

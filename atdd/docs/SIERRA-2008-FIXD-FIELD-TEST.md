@@ -49,6 +49,17 @@ Gates on this build: channel `testflight-field`. Mode 04 and module clears are e
 2. Confirm the clear. If you cancel, the report must not say CLEARED for a module that was not re-read. Modules that were not attempted stay NOT_ATTEMPTED.
 3. After each clear, re-read that module. Keep the export.
 
+## 4a. Stop during Clear DIC / dash + ABS
+
+Parked, engine off, FIXD connected, BCM and EBCM already confirmed. This section is a physical check. Simulated tests do not satisfy it.
+
+1. Before any clear byte: tap Clear DIC / dash + ABS, then Stop before the first clear command. The log must say nothing from that stage needs recall, and ABS / EBCM clear must not start.
+2. During communication: Stop while a command is on the adapter. If the log names a command as already transmitted, that command cannot be recalled. No later clear command, including the ABS stage, may be sent.
+3. Between BCM and ABS: Stop after the BCM stage and before ABS. The log must say ABS / EBCM clear was not started. Do not accept a success or lamp-reset prompt.
+4. After a timeout: if the BCM stage times out and you press Stop, ABS clear must not start.
+5. Pull the FIXD dongle or toggle Bluetooth off mid-clear. The log must latch Stop. A command already sent stays sent. No further clear command is sent.
+6. After Stop, tap Clear DIC / dash + ABS again. That fresh tap is the only way the next clear is allowed to start.
+
 ## 5. Relearn functions that this build supports
 
 | Control | On this build | What to do on the Sierra |

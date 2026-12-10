@@ -126,10 +126,30 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
 }
 
 {
-  const live = await nhtsa.decodeVin("2GTEK133081152274");
-  assert.equal(live.ok, true);
-  assert.equal(live.make, "GMC");
-  assert.ok(live.engine || live.engineModel);
+  const stub = async (url) => {
+    assert.match(String(url), /vpic\.nhtsa\.dot\.gov\/api\/vehicles\/DecodeVinValues\/2GTEK133081152274/);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        Results: [
+          {
+            ErrorCode: "0",
+            Make: "GMC",
+            Model: "Sierra",
+            ModelYear: "2008",
+            DisplacementL: "5.3",
+            EngineCylinders: "8",
+            EngineModel: "LC9",
+          },
+        ],
+      }),
+    };
+  };
+  const decoded = await nhtsa.decodeVin("2GTEK133081152274", stub);
+  assert.equal(decoded.ok, true);
+  assert.equal(decoded.make, "GMC");
+  assert.ok(decoded.engine || decoded.engineModel);
 }
 
 const report = caps.compatibilityReport(
