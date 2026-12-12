@@ -707,3 +707,26 @@ Apple rejected the first upload of build 69. Error 90474: an iPad-capable app ca
 | Connection | Owner report only. Not observed by this VM |
 | Current TF with RS2 speak | Build 73 uploading |
 | Installed TF without RS2 speak | Build 72 VALID (discovery only) |
+
+---
+
+## Entry — 2026-12-12 ~1:13 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Apple marked Dummy Diagnostics build 73 VALID. It includes the experimental Repair Sol 2 speak path.
+
+### Progress
+
+- [x] Actions run 48945283309 completed successfully
+- [x] Delivery UUID `7fa30a12-787b-4edc-be93-0d4a8800d207`
+- [x] `APPLE_PROCESSING_STATE=VALID` for build 73, marketing 1.2.0
+- [ ] Physical 3020RS VCI replies remain **NOT_TESTED** until Mike pastes GATT / RX lines
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Run | https://github.com/mp720c-star/Netgene/actions/runs/48945283309 |
+| Apple state | VALID |
+| Build | 73 · `com.netgene.atdd.ble` · 1.2.0 |
+| Source arm | `e387550` |
