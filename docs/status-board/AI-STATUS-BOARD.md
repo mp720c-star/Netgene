@@ -685,3 +685,25 @@ Apple rejected the first upload of build 69. Error 90474: an iPad-capable app ca
 | Branch | `cursor/atdd-repair-sol-2-37f1` |
 | Protocol source | Public Innova RS2 / VCI RE (sibling HHT family); 3020RS not yet field-confirmed |
 | Fake DTC decode | none |
+
+---
+
+## Entry — 2026-12-12 ~1:08 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine reported the scanner is connected. Record as owner report. Do not invent GATT UUIDs or Repair Sol 2 replies.
+
+### Progress
+
+- [x] Owner report: scanner connected
+- [ ] GATT service list from this session not received by this agent
+- [ ] Repair Sol 2 VCI probe replies not received by this agent
+- [ ] Apple build 73 still archiving (Actions 48945283309) — that IPA has the speak path
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Connection | Owner report only. Not observed by this VM |
+| Current TF with RS2 speak | Build 73 uploading |
+| Installed TF without RS2 speak | Build 72 VALID (discovery only) |
