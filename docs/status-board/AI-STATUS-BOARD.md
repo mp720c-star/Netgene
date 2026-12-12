@@ -661,3 +661,72 @@ Apple rejected the first upload of build 69. Error 90474: an iPad-capable app ca
 | Apple state | VALID |
 | Build | 69 · `com.netgene.atdd.ble` · 1.2.0 |
 | Source | `049df5e` |
+
+---
+
+## Entry — 2026-12-12 ~1:10 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Mike ordered: the app must learn to speak Repair Sol 2. Implement experimental Innova VCI / Repair Sol 2 speak path. Do not invent DTCs from encrypted HHT blocks.
+
+### Progress
+
+- [x] Public sibling-family VCI layout documented: GATT `FFE0` / notify `FFE4` / write `FFE9`, `0xAD` requests, `0xDA`/`0xDD` replies
+- [x] Driver `repair-sol-2` added for `innova-3020rs` with read-only probe + listen
+- [x] Encrypted report payloads stay logged as encrypted; Read/Clear buttons stay off for Innova
+- [x] `npm test` exit 0 (synthetic)
+- [ ] Physical 3020RS GATT confirm and live replies remain **NOT_TESTED**
+- [ ] TestFlight upload of this branch is requested next
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Branch | `cursor/atdd-repair-sol-2-37f1` |
+| Protocol source | Public Innova RS2 / VCI RE (sibling HHT family); 3020RS not yet field-confirmed |
+| Fake DTC decode | none |
+
+---
+
+## Entry — 2026-12-12 ~1:08 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Michael Paine reported the scanner is connected. Record as owner report. Do not invent GATT UUIDs or Repair Sol 2 replies.
+
+### Progress
+
+- [x] Owner report: scanner connected
+- [ ] GATT service list from this session not received by this agent
+- [ ] Repair Sol 2 VCI probe replies not received by this agent
+- [ ] Apple build 73 still archiving (Actions 48945283309) — that IPA has the speak path
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Connection | Owner report only. Not observed by this VM |
+| Current TF with RS2 speak | Build 73 uploading |
+| Installed TF without RS2 speak | Build 72 VALID (discovery only) |
+
+---
+
+## Entry — 2026-12-12 ~1:13 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Apple marked Dummy Diagnostics build 73 VALID. It includes the experimental Repair Sol 2 speak path.
+
+### Progress
+
+- [x] Actions run 48945283309 completed successfully
+- [x] Delivery UUID `7fa30a12-787b-4edc-be93-0d4a8800d207`
+- [x] `APPLE_PROCESSING_STATE=VALID` for build 73, marketing 1.2.0
+- [ ] Physical 3020RS VCI replies remain **NOT_TESTED** until Mike pastes GATT / RX lines
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Run | https://github.com/mp720c-star/Netgene/actions/runs/48945283309 |
+| Apple state | VALID |
+| Build | 73 · `com.netgene.atdd.ble` · 1.2.0 |
+| Source arm | `e387550` |

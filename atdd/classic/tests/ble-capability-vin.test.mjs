@@ -110,11 +110,12 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
   assert.equal(innova.catalogId, "innova-3020rs");
   assert.equal(innova.id, "investigate");
   assert.equal(innova.supportTier, "restricted");
-  assert.equal(innova.driverId, "discover-only");
+  assert.equal(innova.driverId, "repair-sol-2");
   assert.equal(innova.verified, false);
   assert.equal(innova.firmware, null);
   assert.equal(innova.hardwareRevision, null);
-  assert.equal(innova.serviceUuids.length, 0);
+  assert.equal(innova.serviceUuids.length, 1);
+  assert.equal(innova.serviceUuids[0], "0000ffe0-0000-1000-8000-00805f9b34fb");
   assert.equal(innova.companionApp, "Repair Sol 2");
   assert.equal(innova.pairsWithCompanionApp, "owner-reported");
   assert.equal(innova.pairingMethod, "button to phone via Bluetooth");
@@ -156,11 +157,11 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
     getItem(key) { return Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null; },
     setItem(key, value) { this.data[key] = value; },
   };
-  ble.rememberScanner(memory, { id: "abc", name: "INNOVA 3020RS", catalogId: "innova-3020rs", supportTier: "restricted", driverId: "discover-only" });
+  ble.rememberScanner(memory, { id: "abc", name: "INNOVA 3020RS", catalogId: "innova-3020rs", supportTier: "restricted", driverId: "repair-sol-2" });
   const saved = ble.readRemembered(memory);
   assert.equal(saved.length, 1);
   assert.equal(saved[0].id, "abc");
-  ble.rememberScanner(memory, { id: "abc", name: "INNOVA 3020RS", catalogId: "innova-3020rs", supportTier: "restricted", driverId: "discover-only" });
+  ble.rememberScanner(memory, { id: "abc", name: "INNOVA 3020RS", catalogId: "innova-3020rs", supportTier: "restricted", driverId: "repair-sol-2" });
   assert.equal(ble.readRemembered(memory).length, 1);
 }
 
@@ -171,7 +172,8 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
   assert.ok(guard > 0 && ati > guard, "ELM commands run only after the scanner is classified and a write/notify channel exists");
   assert.match(iphone, /discoverOnly: true/);
   assert.match(iphone, /enableElmChannel/);
-  assert.match(iphone, /No diagnostic command was sent/);
+  assert.match(iphone, /enableRepairSol2Channel/);
+  assert.match(iphone, /No diagnostic command was sent|No Repair Sol 2 command was sent/);
   assert.match(iphone, /DUMMY DIAGNOSTICS connection failed|explainConnectionFailure/);
   assert.match(iphone, /Repair Sol 2/);
   assert.doesNotMatch(iphone, /Connected to /);

@@ -8,6 +8,11 @@
 import { CANDIDATE_GATT_PROFILES } from "./fixd-protocol-probe.js";
 import { classifyAdapterName, pickCharacteristics } from "./web-bluetooth-transport.js";
 import { assertAllowedObdCommand } from "./obd-command-guard.js";
+import {
+  REPAIR_SOL_2_GATT,
+  createVciFrameParser,
+  matchRepairSol2Gatt,
+} from "./repair-sol-2-vci.js";
 
 function getCapacitor() {
   return typeof window !== "undefined" ? window.Capacitor : null;
@@ -236,6 +241,9 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
   let lastServices = [];
   let writeMode = "writeWithoutResponse";
   let notifyHandles = [];
+  let channelMode = "none";
+  let vciParser = createVciFrameParser();
+  const vciListeners = new Set();
 
   function finish(error, reply) {
     if (!pending) return;
@@ -248,17 +256,34 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
   }
 
   function onValue(value) {
-    if (!pending) return;
     try {
       const decoded = decodeBleNotification(value);
       if (typeof onRawPayload === "function") {
         try { onRawPayload(decoded); } catch { /* UI logging must not break the read */ }
       }
+      if (channelMode === "repair-sol-2") {
+        const frames = vciParser.push(decoded.bytes || []);
+        for (const frame of frames) {
+          for (const listener of vciListeners) {
+            try { listener(frame); } catch { /* UI logging must not break the stream */ }
+          }
+          if (pending && pending.mode === "vci") {
+            pending.frames.push(frame);
+            const expect = pending.expectResponseId;
+            if (expect == null || frame.responseId === expect || frame.kind === "status") {
+              const collected = pending.frames.slice();
+              finish(null, collected);
+            }
+          }
+        }
+        return;
+      }
+      if (!pending) return;
       buffer += decoded.text;
       if (buffer.length > 32768) throw new Error("Scanner reply exceeded the receive buffer.");
       if (buffer.includes(">")) finish(null, buffer);
     } catch (error) {
-      finish(error);
+      if (pending) finish(error);
     }
   }
 
@@ -536,6 +561,121 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
         service: notify.service,
         characteristic: notify.characteristic,
       });
+      channelMode = "elm-at";
+    },
+    /**
+     * Open Innova Repair Sol 2 / VCI notify+write on FFE0/FFE4/FFE9 when present.
+     * Does not send a command by itself.
+     */
+    async enableRepairSol2Channel() {
+      const ble = plugin();
+      if (!connected || !deviceId) {
+        throw new Error(
+          "DUMMY DIAGNOSTICS: Bluetooth link is not open, so Repair Sol 2 was not started.",
+        );
+      }
+      const matched = matchRepairSol2Gatt(lastServices);
+      if (!matched.found) {
+        const seen = lastServices.map((s) => s.uuid).join(", ") || "(none)";
+        throw new Error(
+          "DUMMY DIAGNOSTICS: Bluetooth link is open to " +
+            (deviceName || deviceId) +
+            ", but the Repair Sol 2 GATT channel (FFE0 / FFE4 / FFE9) was not found. Services: " +
+            seen +
+            ". No Repair Sol 2 command was sent.",
+        );
+      }
+      write = {
+        service: assertBleUuid(REPAIR_SOL_2_GATT.service, "Repair Sol 2 service"),
+        characteristic: assertBleUuid(REPAIR_SOL_2_GATT.write, "Repair Sol 2 write"),
+        properties: { writeWithoutResponse: true, write: true },
+      };
+      notify = {
+        service: assertBleUuid(REPAIR_SOL_2_GATT.service, "Repair Sol 2 service"),
+        characteristic: assertBleUuid(REPAIR_SOL_2_GATT.notify, "Repair Sol 2 notify"),
+        properties: { notify: true },
+      };
+      writeMode = "writeWithoutResponse";
+      vciParser.reset();
+      if (typeof ble.addListener === "function") {
+        for (const key of notificationEventKeys(deviceId, notify.service, notify.characteristic)) {
+          const handle = await ble.addListener(key, (event) => {
+            onValue(event?.value ?? event);
+          });
+          if (handle) notifyHandles.push(handle);
+        }
+      }
+      await ble.startNotifications({
+        deviceId,
+        service: notify.service,
+        characteristic: notify.characteristic,
+      });
+      channelMode = "repair-sol-2";
+      return { service: notify.service, notify: notify.characteristic, write: write.characteristic };
+    },
+    onVciFrame(listener) {
+      if (typeof listener !== "function") return () => {};
+      vciListeners.add(listener);
+      return () => vciListeners.delete(listener);
+    },
+    async sendVci(bytes, options = {}) {
+      if (channelMode !== "repair-sol-2") {
+        throw new Error("DUMMY DIAGNOSTICS: Repair Sol 2 channel is not open.");
+      }
+      const payload = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes || []);
+      if (!payload.length) throw new Error("Repair Sol 2 request was empty.");
+      const target = deviceId;
+      const ble = plugin();
+      const value = bytesToBleHex(payload);
+      const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 8000;
+      const expectResponseId =
+        options.expectResponseId != null
+          ? options.expectResponseId
+          : (payload[1] + 1) & 0xff;
+      const run = () =>
+        new Promise((resolve, reject) => {
+          if (!connected || !write || !target || target !== deviceId) {
+            reject(new Error("Scanner disconnected."));
+            return;
+          }
+          const command = {
+            resolve,
+            reject,
+            mode: "vci",
+            frames: [],
+            expectResponseId,
+          };
+          pending = command;
+          command.timeout = setTimeout(() => {
+            if (pending === command) {
+              if (command.frames.length) finish(null, command.frames.slice());
+              else {
+                finish(
+                  new Error(
+                    "Timed out waiting for a Repair Sol 2 reply. No complete VCI frame arrived.",
+                  ),
+                );
+              }
+            }
+          }, timeoutMs);
+          Promise.resolve()
+            .then(() =>
+              ble[writeMode]({
+                deviceId: target,
+                service: write.service,
+                characteristic: write.characteristic,
+                value,
+              }),
+            )
+            .catch((error) => {
+              if (pending === command) finish(error);
+            });
+        });
+      commandChain = commandChain.then(run, run);
+      return commandChain;
+    },
+    channelMode() {
+      return channelMode;
     },
     async inspectServices() {
       return lastServices;
@@ -599,6 +739,9 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
         notify = null;
         writeMode = "writeWithoutResponse";
         lastServices = [];
+        channelMode = "none";
+        vciParser.reset();
+        vciListeners.clear();
       }
     },
   };

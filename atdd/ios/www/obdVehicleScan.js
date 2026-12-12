@@ -223,10 +223,10 @@
         id: "investigate",
         classId: "investigate",
         catalogId: "innova-3020rs",
-        driverId: "discover-only",
+        driverId: "repair-sol-2",
         supportTier: "restricted",
         verified: false,
-        label: "Innova — discovery only; no diagnostic command is sent",
+        label: "Innova — Repair Sol 2 VCI probe/listen; encrypted reports not decoded",
         absCapable: false,
         ebcmReach: "unsupported"
       });

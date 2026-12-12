@@ -79,13 +79,15 @@ Parked, engine off, FIXD connected, BCM and EBCM already confirmed. This section
 
 ## Innova 3020RS
 
-Michael Paine reported the Innova connected at about 10:24 AM America/Chicago on December 10, 2026, named its phone app Repair Sol 2, and reported that it pairs with a button to the phone via Bluetooth. This computer has no Bluetooth radio and received no GATT log. That pairing is not a Dummy Diagnostics session and is not a verified read or clear. Dummy Diagnostics does not send Repair Sol 2 commands.
+Michael Paine reported the Innova connected at about 10:24 AM America/Chicago on December 10, 2026, named its phone app Repair Sol 2, and reported that it pairs with a button to the phone via Bluetooth. This computer has no Bluetooth radio and received no GATT log. That pairing is not a Dummy Diagnostics session and is not a verified read or clear.
 
-Apple build 67 is on TestFlight and failed field testing. It required an ELM327 write/notify channel and sent `ATI` and `ATDP`. Repair Sol 2 speaks a different protocol, so that session is not a scan.
+Apple build 67 failed field testing because it required an ELM327 channel and sent `ATI` / `ATDP`. Repair Sol 2 is a different protocol.
 
-Build 68 opens the Bluetooth link first, lists GATT services, and sends no command unless the scanner is classified as ELM327 and a write/notify channel exists. On the phone:
+Later builds open Bluetooth first. The Repair Sol 2 path (experimental) looks for GATT `FFE0` with notify `FFE4` and write `FFE9`, then sends only read-only VCI probes (`GET_USB_PRODUCT_ID`, `GET_GUID`, `GET_TOOL_SETTINGS`, `REGISTER_NOTIFICATION_QFREE`) and listens for push frames. Encrypted handheld report blocks are logged as encrypted and are **not** turned into DTCs. Verified compatibility stays 0 until a physical 3020RS probe confirms the channel and replies.
 
-1. Connect the 3020RS and leave the engine off.
-2. Confirm the log says `DUMMY DIAGNOSTICS Bluetooth link is open` and `No diagnostic command was sent`.
-3. Copy the `GATT:` line into the report. Service UUIDs stay blank in the catalog until that line exists.
-4. Leave every diagnostic button hidden. A Bluetooth link is not a successful read or clear.
+On the phone:
+
+1. Retrieve codes on the handheld first. Close the Repair Sol 2 app. Leave the tool in the vehicle with ignition on.
+2. Tap Connect. Confirm the log shows `Repair Sol 2` TX/RX lines or an honest failure if FFE0/FFE4/FFE9 are missing.
+3. Copy the `GATT:` line and any `Repair Sol 2 RX:` frames into the report.
+4. Leave ELM Read/Clear buttons hidden. A Repair Sol 2 listen is not an ELM Mode 03 scan and not a clear.

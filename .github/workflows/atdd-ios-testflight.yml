@@ -1,10 +1,10 @@
 name: atdd-ios-testflight
 
 on:
-  # Push trigger removed after run 48940189819 was queued.
-  # That run uploads Apple build 72 (tip PR #78 after Mike Allowed).
+  # Push trigger removed after run 48945283309 was queued.
+  # That run uploads Apple build 73 (Repair Sol 2 experimental speak path).
   # Further pushes must not start another archive or TestFlight upload.
-  # Build 66 through Build 71 must not be uploaded again.
+  # Build 66 through Build 72 must not be uploaded again.
   workflow_dispatch:
     inputs:
       upload:

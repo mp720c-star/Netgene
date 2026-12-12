@@ -179,20 +179,20 @@
       brand: "Innova",
       classId: "investigate",
       supportTier: "restricted",
-      driverId: "discover-only",
+      driverId: "repair-sol-2",
       match: /INNOVA[\s-]*3020|3020\s*RS|FIXASSIST/i,
       products: ["3020RS"],
       bluetoothType: "Bluetooth",
       hardwareRevision: null,
       firmware: null,
-      serviceUuids: [],
+      serviceUuids: ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       companionApp: "Repair Sol 2",
       pairsWithCompanionApp: "owner-reported",
       pairingMethod: "button to phone via Bluetooth",
       documentation:
-        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2. The scanner pairs with a button to the phone via Bluetooth. Innova's own guide says a Settings pairing hides the tool from an app scan, and the iOS Bluetooth plugin skips peripherals that are already connected. The product page calls this tool FixAssist 3020RS. A Bluetooth name containing Innova, 3020RS, or FixAssist is this row. No service UUID or command set was captured.",
+        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2. The scanner pairs with a button to the phone via Bluetooth. Innova's own guide says a Settings pairing hides the tool from an app scan, and the iOS Bluetooth plugin skips peripherals that are already connected. The product page calls this tool FixAssist 3020RS. A Bluetooth name containing Innova, 3020RS, or FixAssist is this row. Dummy Diagnostics speaks the public Repair Sol 2 / VCI wire format on GATT FFE0 (notify FFE4, write FFE9) as an experimental listen+probe path. Encrypted handheld report blocks are not decoded into DTCs.",
       limitations:
-        "Experimental GATT discovery and logging only. No ELM, clear, or relearn command is sent. Owner-reported pairing is not a Dummy Diagnostics connection.",
+        "Experimental Repair Sol 2 VCI probe only. No ELM AT, clear, or relearn. Encrypted HHT report payloads stay encrypted. Field-verified compatibility remains 0 until a 3020RS probe confirms GATT and replies.",
     },
     { id: "innova", brand: "Innova", classId: "proprietary", supportTier: "unsupported", match: /\bINNOVA\b/i, products: ["Innova"] },
     { id: "bosch", brand: "Bosch", classId: "proprietary", match: /\bBOSCH\b|ADS.?3/i, products: ["Bosch ADS", "Bosch BLE"] },
@@ -265,13 +265,14 @@
       fieldProof: "UNSUPPORTED for ATDD AT command path",
     }),
     investigate: Object.freeze({
-      protocol: "Undocumented for this app. GATT services are logged. No diagnostic command is sent.",
+      protocol:
+        "Repair Sol 2 / Innova VCI when the scanner is innova-3020rs (experimental). Otherwise GATT discovery only.",
       transportPreferred: "BLE",
       transportAlso: "not claimed",
-      ios: "Connect and list services only",
-      android: "Connect and list services only",
+      ios: "Connect; Innova opens Repair Sol 2 listen+probe when FFE0/FFE4/FFE9 exist",
+      android: "Connect; Innova opens Repair Sol 2 listen+probe when FFE0/FFE4/FFE9 exist",
       firmware: "Not recorded. This app does not read or write adapter firmware.",
-      fieldProof: "NOT_TESTED. Restricted to discovery logging.",
+      fieldProof: "NOT_TESTED on 3020RS. Sibling HHT VCI layout is public; encrypted reports stay undecoded.",
     }),
   });
 
@@ -468,7 +469,10 @@
     if (!f.clearBcm) unsupported.push("BCM clear on this scanner class");
     if (!f.clearEbcm) unsupported.push("ABS / EBCM clear on this scanner class");
     if (p.catalogId === "innova-3020rs" || /innova/i.test(p.brand || "")) {
-      unsupported.push("Repair Sol 2 protocol (not implemented; no service UUIDs or command set in this repository)");
+      unsupported.push(
+        "Repair Sol 2 encrypted HHT report decode (ciphertext is logged, not turned into DTCs)",
+      );
+      unsupported.push("Innova clear / relearn / live PID drive (not claimed on handheld RS2 path)");
     }
     return Object.freeze({
       profileId: id,
@@ -581,7 +585,7 @@
       experimental: counts.experimental,
       restricted: counts.restricted,
       unsupported: counts.unsupported,
-      implementedDrivers: Object.freeze(["elm-at", "discover-only", "refuse"]),
+      implementedDrivers: Object.freeze(["elm-at", "discover-only", "repair-sol-2", "refuse"]),
       note:
         "Each row is a catalog identifier. verifiedCompatibility stays 0 until a physical vehicle confirms a command. Null hardware, firmware, and service UUID fields are not documented here and are not guessed.",
       rows: Object.freeze(rows),
