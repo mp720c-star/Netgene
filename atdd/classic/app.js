@@ -1135,6 +1135,14 @@ function bindEvents(){
   if(byId('btnClearCodes')) byId('btnClearCodes').onclick = () => { byId('codes').value = ''; html('codeResults',''); showStatus(''); };
   if(byId('btnRunDiagnosis')) byId('btnRunDiagnosis').onclick = runDiagnosis;
   if(byId('btnRunDiagnosisTop')) byId('btnRunDiagnosisTop').onclick = runDiagnosis;
+  const connectTop = byId('btnConnectScanner');
+  if(connectTop) connectTop.onclick = () => {
+    showTab('scan', { scroll: false });
+    const card = byId('bluetoothCard');
+    if(card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const connect = byId('btnBtConnect');
+    if(connect && !connect.disabled) connect.click();
+  };
   const rebuildBtn = byId('btnRebuildTop');
   if(rebuildBtn) rebuildBtn.onclick = () => {
     showEl('lookupCard');

@@ -118,7 +118,7 @@
     if (btLog) btLog.textContent = IDLE_BT_LOG;
 
     const recBtn = byId("btnAudioRecord");
-    if (recBtn) recBtn.textContent = "Start listening";
+    if (recBtn) recBtn.textContent = "Start Audio Recording";
 
     ["photoPreview", "frameImage"].forEach((id) => {
       const el = byId(id);

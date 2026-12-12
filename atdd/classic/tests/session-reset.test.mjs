@@ -150,7 +150,7 @@ function fakeDom() {
   assert.equal(nodes.selectedVehiclePanel.hidden, true);
   assert.equal(nodes.selectedVehiclePanel.innerHTML, "");
   assert.equal(nodes.btLog.textContent, Reset.IDLE_BT_LOG);
-  assert.equal(nodes.btnAudioRecord.textContent, "Start listening");
+  assert.equal(nodes.btnAudioRecord.textContent, "Start Audio Recording");
   console.log("session-reset: current state is fully cleared and saved vehicles/history are kept by default");
 }
 

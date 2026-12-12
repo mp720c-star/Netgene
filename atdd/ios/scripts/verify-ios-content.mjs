@@ -13,7 +13,8 @@ const entry = fs.readFileSync(path.join(root, "index.html"), "utf8");
 // Official product branding — keep these assertions enabled; do not weaken validation.
 assert.match(entry, /<meta name="apple-mobile-web-app-title" content="DUMMY DIAGNOSTICS">/);
 assert.match(entry, /<title>DUMMY DIAGNOSTICS — Auto &amp; Truck Repair Made Easy<\/title>/);
-assert.match(entry, /<h1>DUMMY DIAGNOSTICS /);
+assert.match(entry, /<h1>ATDD <span class="ver"/);
+assert.match(entry, /DUMMY DIAGNOSTICS <span id="footerVersion">/);
 assert.match(
   entry,
   /class="brand-line"[^>]*>Auto &amp; Truck Repair Made Easy · Diagnose\. Troubleshoot\. Repair\. Maintain\./,
@@ -67,7 +68,9 @@ for (const label of ["Diagnose", "Listen", "Look", "Code"]) assert.ok(entry.incl
 assert.ok(!entry.includes('id="btnBluetoothTop"'));
 assert.ok(entry.includes('id="btnBtConnect"'));
 assert.ok(entry.includes('id="btnBtReadCodes"'));
-assert.ok(entry.indexOf('id="bluetoothCard"') < entry.indexOf('id="lookupCard"'));
+assert.ok(entry.includes('id="btnConnectScanner"'));
+assert.ok(entry.indexOf('id="lookupCard"') < entry.indexOf('id="bluetoothCard"'));
+assert.ok(entry.indexOf('id="bluetoothCard"') < entry.indexOf('id="scanReadoutCard"'));
 assert.ok(entry.includes('id="bonusAppsCard"'));
 assert.ok(entry.includes('id="btnBonusDummyDiagnostics"'));
 assert.match(entry, /data-external-url="https:\/\/www\.dummydiagnostics\.com\/"/);
