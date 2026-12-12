@@ -1,5 +1,6 @@
 import { capacitorBleAvailable, chooseScannerFromSurvey, createCapacitorBleTransport, formatBlePayloadDiagnostic, isInnovaAdvertisedName } from "../tools/js/capacitor-ble-transport.js";
 import { FIXD_COMPATIBILITY } from "../tools/js/obd-command-guard.js";
+import { describeVciFrame, repairSol2ProbeRequests } from "../tools/js/repair-sol-2-vci.js";
 import { storedCodes } from "./stored-codes.js";
 
 // Proven FIXD / ELM327-class setup from the last working TestFlight Mode 03 path.
@@ -3160,8 +3161,8 @@ function wireScannerUi() {
     lead,
     "(Mode 01/03 only). FIXD compatibility is " +
       FIXD_COMPATIBILITY +
-      ". Connect opens a Bluetooth link. ELM327-class adapters, including FIXD, can run diagnostics after the adapter answers. Innova 3020RS uses Repair Sol 2, which this app does not speak."
-  );
+      ". Connect opens a Bluetooth link. ELM327-class adapters, including FIXD, can run diagnostics after the adapter answers. Innova 3020RS uses Repair Sol 2; this app opens that VCI channel experimentally and does not decode encrypted report blocks into DTCs."
+    );
   setText(heading, "Scanner");
   setText(
     help,
@@ -3307,7 +3308,7 @@ async function choose() {
     active = scanner;
     log("Choose a scanner. Vehicle identification runs only after an ELM-class adapter answers.");
     log("FIXD compatibility is " + FIXD_COMPATIBILITY + ".");
-    log("Looking for an Innova 3020RS. Plug it into the vehicle, turn the ignition on, and close Repair Sol 2. Pairing the tool in iPhone Settings hides it from this scan.");
+    log("Looking for an Innova 3020RS. Scan codes on the handheld first, close the Repair Sol 2 app, keep the tool in the vehicle, then Connect here. Pairing the tool in iPhone Settings hides it from this scan.");
     const adapters = window.ATDDBleAdapters;
     let store = null;
     try {
@@ -3345,7 +3346,7 @@ async function choose() {
         choice.reason === "innova"
           ? "Recognized " +
               choice.device.name +
-              " as the Innova 3020RS. Opening that Bluetooth link. This is not a Repair Sol 2 session and not a completed scan."
+              " as the Innova 3020RS. Opening Bluetooth, then the Repair Sol 2 VCI channel when FFE0/FFE4/FFE9 are present."
           : "One known scanner is advertising: " + choice.device.name + "."
       );
       try {
@@ -3405,6 +3406,9 @@ async function choose() {
     const nameProfile = refreshAdapterProfile();
     const hasChannel = !!(opened && opened.write && opened.notify);
     const useElm = nameProfile.driverId === "elm-at" && hasChannel;
+    const useRepairSol2 =
+      nameProfile.driverId === "repair-sol-2" ||
+      /innova|3020/i.test(adapterDeviceName + " " + (nameProfile.catalogId || ""));
     const profile = refreshAdapterProfile();
     let caps = null;
     try {
@@ -3444,7 +3448,11 @@ async function choose() {
         }
         session.logEvent(
           "connect",
-          (useElm ? "ELM channel open on " : "Bluetooth link open on ") +
+          (useElm
+            ? "ELM channel open on "
+            : useRepairSol2
+              ? "Repair Sol 2 link open on "
+              : "Bluetooth link open on ") +
             (adapterDeviceName || "adapter") +
             " as " +
             profile.label
@@ -3470,6 +3478,48 @@ async function choose() {
         driverId: profile.driverId,
       });
     }
+    if (useRepairSol2 && !useElm) {
+      log(
+        "INNOVA path: opening Repair Sol 2 VCI (FFE0 notify FFE4 / write FFE9). This is experimental. Encrypted handheld report blocks are logged as encrypted, not turned into DTCs."
+      );
+      try {
+        await scanner.enableRepairSol2Channel();
+      } catch (err) {
+        log(explainConnectionFailure(err));
+        log("No Repair Sol 2 command was sent. This is not a successful diagnostic scan.");
+        setSessionVehicle((window.ATDDVehicleScan && window.ATDDVehicleScan.UNKNOWN_VEHICLE) || null);
+        buttons();
+        refreshDiagReportSummary();
+        return;
+      }
+      if (typeof scanner.onVciFrame === "function") {
+        scanner.onVciFrame(function (frame) {
+          log("Repair Sol 2 RX: " + describeVciFrame(frame));
+        });
+      }
+      const probes = repairSol2ProbeRequests();
+      for (let i = 0; i < probes.length; i += 1) {
+        const probe = probes[i];
+        log("Repair Sol 2 TX: " + probe.name);
+        try {
+          const frames = await scanner.sendVci(probe.bytes, { timeoutMs: 8000 });
+          (frames || []).forEach(function (frame) {
+            log("Repair Sol 2 RX: " + describeVciFrame(frame));
+          });
+        } catch (err) {
+          log("Repair Sol 2 probe " + probe.name + " failed: " + ((err && err.message) || err));
+        }
+      }
+      log(
+        "Repair Sol 2 listen window is open. If the handheld has a stored report, keep this link up and watch for push frames. Encrypted payloads are not decoded. This is not an ELM Mode 03 scan and not a clear."
+      );
+      adapterReady = false;
+      ready = false;
+      setSessionVehicle((window.ATDDVehicleScan && window.ATDDVehicleScan.UNKNOWN_VEHICLE) || null);
+      buttons();
+      refreshDiagReportSummary();
+      return;
+    }
     if (!useElm) {
       log(
         nameProfile.driverId !== "elm-at"
@@ -3478,11 +3528,6 @@ async function choose() {
               ". Dummy Diagnostics does not send ELM327 commands to it."
           : "Reason: no ELM327 write/notify channel was found. Dummy Diagnostics does not guess a proprietary command."
       );
-      if (/innova|3020/i.test(adapterDeviceName + " " + (profile.catalogId || ""))) {
-        log(
-          "INNOVA 3020RS uses Repair Sol 2. Dummy Diagnostics is not Repair Sol 2 and does not have that protocol. The pair button can pair the phone. Pairing is not a diagnostic session."
-        );
-      }
       log("No diagnostic command was sent. This is not a successful scan.");
       setSessionVehicle((window.ATDDVehicleScan && window.ATDDVehicleScan.UNKNOWN_VEHICLE) || null);
       buttons();

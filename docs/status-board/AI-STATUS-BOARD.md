@@ -661,3 +661,27 @@ Apple rejected the first upload of build 69. Error 90474: an iPad-capable app ca
 | Apple state | VALID |
 | Build | 69 · `com.netgene.atdd.ble` · 1.2.0 |
 | Source | `049df5e` |
+
+---
+
+## Entry — 2026-12-12 ~1:10 AM America/Chicago
+
+**Agent:** Cursor Cloud (this run)  
+**Action:** Mike ordered: the app must learn to speak Repair Sol 2. Implement experimental Innova VCI / Repair Sol 2 speak path. Do not invent DTCs from encrypted HHT blocks.
+
+### Progress
+
+- [x] Public sibling-family VCI layout documented: GATT `FFE0` / notify `FFE4` / write `FFE9`, `0xAD` requests, `0xDA`/`0xDD` replies
+- [x] Driver `repair-sol-2` added for `innova-3020rs` with read-only probe + listen
+- [x] Encrypted report payloads stay logged as encrypted; Read/Clear buttons stay off for Innova
+- [x] `npm test` exit 0 (synthetic)
+- [ ] Physical 3020RS GATT confirm and live replies remain **NOT_TESTED**
+- [ ] TestFlight upload of this branch is requested next
+
+### Evidence
+
+| Item | Result |
+| --- | --- |
+| Branch | `cursor/atdd-repair-sol-2-37f1` |
+| Protocol source | Public Innova RS2 / VCI RE (sibling HHT family); 3020RS not yet field-confirmed |
+| Fake DTC decode | none |

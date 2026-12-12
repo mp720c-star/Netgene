@@ -122,7 +122,7 @@
 
         <section class="card" id="bluetoothCard">
           <h2 class="visually-hidden">Scanner</h2>
-          <p class="lead" id="btLead">(Mode 01/03 only). FIXD compatibility is UNVERIFIED. Connect opens a Bluetooth link. ELM327-class adapters, including FIXD, can run diagnostics after the adapter answers. Innova 3020RS uses Repair Sol 2, which this app does not speak. A Bluetooth link is not a successful scan.</p>
+          <p class="lead" id="btLead">(Mode 01/03 only). FIXD compatibility is UNVERIFIED. Connect opens a Bluetooth link. ELM327-class adapters, including FIXD, can run diagnostics after the adapter answers. Innova 3020RS uses Repair Sol 2; this app opens that VCI channel experimentally and does not decode encrypted report blocks into DTCs. A Bluetooth link alone is not a successful scan.</p>
           <p class="small" id="btSupport">Checking Bluetooth…</p>
           <p class="small" id="btVehicleIdentity">Vehicle: Unknown vehicle — connect and identify first</p>
           <p class="small" id="btScannerCapability">Scanner: not connected</p>
@@ -138,7 +138,7 @@
             <button class="secondary" id="btnBtDisconnect" disabled>Disconnect</button>
           </div>
           <pre id="btLog" class="bt-log" aria-live="polite">Idle. DUMMY DIAGNOSTICS. Tap Connect with the scanner powered. Press the scanner pair button, then pick it in the iPhone list.</pre>
-          <p class="small mt-8" id="btHelp">A successful Mode 03 read lists decoded codes below this card. Press the scanner pair button, then pick it in the iPhone list. Diagnostic buttons appear only for an ELM327 channel on an identified vehicle. Innova 3020RS uses Repair Sol 2, which this app does not speak. No simulated scanner data is used.</p>
+          <p class="small mt-8" id="btHelp">A successful Mode 03 read lists decoded codes below this card. Press the scanner pair button, then pick it in the iPhone list. Diagnostic buttons appear only for an ELM327 channel on an identified vehicle. Innova 3020RS uses Repair Sol 2; Connect opens the experimental VCI listen/probe path when FFE0 is present. Encrypted reports are not decoded into DTCs. No simulated scanner data is used.</p>
           <h3 class="scanner-tools-title">Probe, clear, and relearn</h3>
           <div class="row secondary-actions scanner-tools">
             <button class="warn" id="btnBtCancelScan" hidden disabled>Stop scan</button>

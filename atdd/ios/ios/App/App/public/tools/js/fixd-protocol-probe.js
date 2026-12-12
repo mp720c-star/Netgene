@@ -27,6 +27,13 @@ export const CANDIDATE_GATT_PROFILES = [
     notify: "0000fff1-0000-1000-8000-00805f9b34fb",
     write: "0000fff2-0000-1000-8000-00805f9b34fb"
   },
+  // Innova Repair Sol 2 / VCI (sibling HHT family). Prefer before generic FFE0/FFE1 clones.
+  {
+    id: "innova-repair-sol-2",
+    service: "0000ffe0-0000-1000-8000-00805f9b34fb",
+    notify: "0000ffe4-0000-1000-8000-00805f9b34fb",
+    write: "0000ffe9-0000-1000-8000-00805f9b34fb"
+  },
   {
     id: "clone-ffe0",
     service: "0000ffe0-0000-1000-8000-00805f9b34fb",
@@ -41,7 +48,18 @@ export const CANDIDATE_GATT_PROFILES = [
   }
 ];
 
-export const ELM_PROBE_SEQUENCE = ["ATZ", "ATE0", "ATL0", "ATH1", "ATSP0", "0100"];
+/** Adapter identity + init. ATI / ATDP are logged for acceptance rows A3 / A4. */
+export const ELM_PROBE_SEQUENCE = [
+  "ATZ",
+  "ATI",
+  "ATE0",
+  "ATL0",
+  "ATS0",
+  "ATH0",
+  "ATSP0",
+  "ATDP",
+  "0100",
+];
 
 /**
  * Match discovered GATT services/characteristics to candidate profiles.
