@@ -105,6 +105,10 @@ assert.doesNotMatch(scan.PRIMARY_VEHICLE.label, /Sierra/);
   const innova = ble.classify("INNOVA 3020RS", "");
   assert.equal(ble.classify("FixAssist", "").catalogId, "innova-3020rs");
   assert.equal(ble.classify("3020RS", "").catalogId, "innova-3020rs");
+  // Build 73 Apple field export (diag-mxoosnlo): Innova Repair Sol 2 advertises CodeReader3AF.
+  assert.equal(ble.classify("CodeReader3AF", "").catalogId, "innova-3020rs");
+  assert.equal(ble.classify("CodeReader3AF", "").driverId, "repair-sol-2");
+  assert.match(ble.classify("CodeReader3AF", "").label, /Repair Sol 2/);
   assert.equal(ble.classify("INNOVA OBD", "").catalogId, "innova");
   assert.notEqual(ble.classify("INNOVA OBD", "").driverId, "elm-at");
   assert.equal(innova.catalogId, "innova-3020rs");
