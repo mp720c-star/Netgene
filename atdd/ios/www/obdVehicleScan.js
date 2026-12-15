@@ -218,7 +218,7 @@
         ebcmReach: "partial"
       });
     }
-    if (/INNOVA[\s-]*3020|3020\s*RS/.test(blob)) {
+    if (/INNOVA[\s-]*3020|3020\s*RS|FIXASSIST|CODEREADER/.test(blob)) {
       return Object.freeze({
         id: "investigate",
         classId: "investigate",

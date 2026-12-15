@@ -3308,7 +3308,7 @@ async function choose() {
     active = scanner;
     log("Choose a scanner. Vehicle identification runs only after an ELM-class adapter answers.");
     log("FIXD compatibility is " + FIXD_COMPATIBILITY + ".");
-    log("Looking for an Innova 3020RS. Scan codes on the handheld first, close the Repair Sol 2 app, keep the tool in the vehicle, then Connect here. Pairing the tool in iPhone Settings hides it from this scan.");
+    log("Looking for an Innova 3020RS (Apple may show CodeReader…). Scan codes on the handheld first, close the Repair Sol 2 app, keep the tool in the vehicle, then Connect here. Pairing the tool in iPhone Settings hides it from this scan.");
     const adapters = window.ATDDBleAdapters;
     let store = null;
     try {
@@ -3408,7 +3408,7 @@ async function choose() {
     const useElm = nameProfile.driverId === "elm-at" && hasChannel;
     const useRepairSol2 =
       nameProfile.driverId === "repair-sol-2" ||
-      /innova|3020/i.test(adapterDeviceName + " " + (nameProfile.catalogId || ""));
+      /innova|3020|codereader/i.test(adapterDeviceName + " " + (nameProfile.catalogId || ""));
     const profile = refreshAdapterProfile();
     let caps = null;
     try {

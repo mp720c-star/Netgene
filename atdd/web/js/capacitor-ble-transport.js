@@ -197,9 +197,13 @@ export function buildRequestDeviceOptions() {
   return {};
 }
 
-/** Innova sells the 3020RS as FixAssist. These are name checks, not a captured advertisement. */
+/**
+ * Innova 3020RS / Repair Sol 2 advertised names.
+ * FixAssist is the product page name. CodeReader* is the Apple BLE name
+ * captured on Build 73 (session diag-mxoosnlo: CodeReader3AF).
+ */
 export function isInnovaAdvertisedName(name) {
-  return /innova|3020\s*rs|fixassist/i.test(String(name || ""));
+  return /innova|3020\s*rs|fixassist|codereader/i.test(String(name || ""));
 }
 
 /**

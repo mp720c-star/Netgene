@@ -180,7 +180,7 @@
       classId: "investigate",
       supportTier: "restricted",
       driverId: "repair-sol-2",
-      match: /INNOVA[\s-]*3020|3020\s*RS|FIXASSIST/i,
+      match: /INNOVA[\s-]*3020|3020\s*RS|FIXASSIST|CODEREADER/i,
       products: ["3020RS"],
       bluetoothType: "Bluetooth",
       hardwareRevision: null,
@@ -190,7 +190,7 @@
       pairsWithCompanionApp: "owner-reported",
       pairingMethod: "button to phone via Bluetooth",
       documentation:
-        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2. The scanner pairs with a button to the phone via Bluetooth. Innova's own guide says a Settings pairing hides the tool from an app scan, and the iOS Bluetooth plugin skips peripherals that are already connected. The product page calls this tool FixAssist 3020RS. A Bluetooth name containing Innova, 3020RS, or FixAssist is this row. Dummy Diagnostics speaks the public Repair Sol 2 / VCI wire format on GATT FFE0 (notify FFE4, write FFE9) as an experimental listen+probe path. Encrypted handheld report blocks are not decoded into DTCs.",
+        "Owner report, 2026-12-10: the Innova companion app is Repair Sol 2. The scanner pairs with a button to the phone via Bluetooth. Innova's own guide says a Settings pairing hides the tool from an app scan, and the iOS Bluetooth plugin skips peripherals that are already connected. The product page calls this tool FixAssist 3020RS. Field capture Build 73 session diag-mxoosnlo (2026-12-15): Apple BLE advertised CodeReader3AF for this Innova Repair Sol 2 / 3020RS tool. A Bluetooth name containing Innova, 3020RS, FixAssist, or CodeReader is this row. Dummy Diagnostics speaks the public Repair Sol 2 / VCI wire format on GATT FFE0 (notify FFE4, write FFE9) as an experimental listen+probe path. Encrypted handheld report blocks are not decoded into DTCs.",
       limitations:
         "Experimental Repair Sol 2 VCI probe only. No ELM AT, clear, or relearn. Encrypted HHT report payloads stay encrypted. Field-verified compatibility remains 0 until a 3020RS probe confirms GATT and replies.",
     },
@@ -208,7 +208,7 @@
     "iCar", "ICAR", "vLinker", "VLinker", "Scan", "Android-Vlink", "IOS-Vlink",
     "V-Link", "CN100", "DUN", "Konnwei", "KONNWEI", "ANCEL", "Autophix",
     "NEXAS", "MOTOPOWER", "Panlong", "BlueDriver", "Thinkdiag", "Autel",
-    "LAUNCH", "Foxwell", "Innova", "Biafao", "OBDII", "Mini", "Viecar",
+    "LAUNCH", "Foxwell", "Innova", "CodeReader", "Biafao", "OBDII", "Mini", "Viecar",
     "WINGONEER", "OBDCheck", "TOPDON", "MUCAR", "XTOOL", "Bosch", "Eonon",
     "NaviSky", "OBDKey", "ScanXL", "Thinkcar", "AP200", "DBScar", "Carly",
   ]);
@@ -299,7 +299,9 @@
     var blob = raw.toUpperCase();
     // Innova is checked before the generic OBD/ELM row. A name such as
     // "INNOVA OBD" would otherwise become an ELM327 adapter.
-    if (/INNOVA[\s-]*3020|3020\s*RS|FIXASSIST/i.test(raw)) {
+    // CodeReader* is the Apple BLE advertisement seen for Repair Sol 2 / 3020RS
+    // (Build 73 field export: CodeReader3AF).
+    if (/INNOVA[\s-]*3020|3020\s*RS|FIXASSIST|CODEREADER/i.test(raw)) {
       for (var j = 0; j < CATALOG.length; j++) {
         if (CATALOG[j].id === "innova-3020rs") return CATALOG[j];
       }
@@ -366,8 +368,10 @@
           ? "FIXD-class (DUMMY DIAGNOSTICS ABS beyond FIXD app)"
           : classId === "proprietary"
             ? ((entry && entry.brand) || "Proprietary") + " — not ELM AT; ATDD cannot drive this tool"
-            : classId === "investigate"
-              ? ((entry && entry.brand) || "Unknown") + " — discovery only; no diagnostic command is sent"
+            :       classId === "investigate"
+              ? entry && entry.driverId === "repair-sol-2"
+                ? "Innova — Repair Sol 2 VCI probe/listen; encrypted reports not decoded"
+                : ((entry && entry.brand) || "Unknown") + " — discovery only; no diagnostic command is sent"
               : classId === "emissions"
                 ? ((entry && entry.brand) || "Emissions-only") + " BLE reader"
                 : "generic ELM-class" + (entry && entry.brand ? " (" + entry.brand + ")" : "");

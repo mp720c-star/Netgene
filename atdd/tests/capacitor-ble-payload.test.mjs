@@ -78,9 +78,14 @@ assert.throws(() => decodeBleNotification("not-hex-and-not-an-ELM-reply"), /not 
 
 assert.equal(isInnovaAdvertisedName("INNOVA 3020RS"), true);
 assert.equal(isInnovaAdvertisedName("FixAssist"), true);
+assert.equal(isInnovaAdvertisedName("CodeReader3AF"), true);
 assert.equal(isInnovaAdvertisedName("FIXD"), false);
 assert.equal(
   chooseScannerFromSurvey([{ id: "a", name: "INNOVA 3020RS", knownObd: false }]).reason,
+  "innova",
+);
+assert.equal(
+  chooseScannerFromSurvey([{ id: "cr", name: "CodeReader3AF", knownObd: false }]).reason,
   "innova",
 );
 assert.equal(

@@ -41,3 +41,7 @@ In-app: **Adapter reach (FIXD / chassis)** button explains these paths for the c
 ## Discovery (code)
 
 Web Bluetooth chooser prefers a multi-brand OBD/ELM name list (FIXD, Veepeak, Vgate/iCar, OBDLink, Konnwei, Kiwi, Carista, STN, generic OBD/ELM prefixes), then falls back to “scan all BLE devices.” Native Capacitor BLE still uses the OS device picker (no brand lock). Adapter profile detection in `obdVehicleScan.js` distinguishes FIXD-class vs chassis-capable (OBDLink/Vgate/STN) vs generic ELM — without inventing ECU data.
+
+## Innova Repair Sol 2 / 3020RS (Apple)
+
+Field capture on TestFlight Build 73 (session `diag-mxoosnlo`, 2026-12-15 America/Chicago): the tool advertised as **CodeReader3AF**. Catalog matching treats `CodeReader*` as `innova-3020rs` and opens the experimental Repair Sol 2 VCI path (GATT FFE0 / FFE4 / FFE9). Encrypted handheld report blocks are not decoded into DTCs. Verified vehicle diagnostics remain NOT_TESTED until a probe exchange succeeds.
