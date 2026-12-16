@@ -8,6 +8,7 @@
 import { CANDIDATE_GATT_PROFILES } from "./fixd-protocol-probe.js";
 import { classifyAdapterName, pickCharacteristics } from "./web-bluetooth-transport.js";
 import { assertAllowedObdCommand } from "./obd-command-guard.js";
+import { reassembleElmReply } from "./elm-reply.js";
 import {
   REPAIR_SOL_2_GATT,
   createVciFrameParser,
@@ -248,6 +249,8 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
   let channelMode = "none";
   let vciParser = createVciFrameParser();
   const vciListeners = new Set();
+  // After a prompt, wait this long for another row before accepting a short reply.
+  const PROMPT_SETTLE_MS = 1200;
 
   function finish(error, reply) {
     if (!pending) return;
@@ -255,8 +258,18 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
     pending = null;
     buffer = "";
     clearTimeout(command.timeout);
+    clearTimeout(command.settle);
     if (error) command.reject(error);
     else command.resolve(reply);
+  }
+
+  function armPromptSettle(command) {
+    clearTimeout(command.settle);
+    command.settle = setTimeout(() => {
+      if (pending !== command) return;
+      const settled = reassembleElmReply(buffer, command.command, { acceptPartial: true });
+      if (settled) finish(null, settled);
+    }, PROMPT_SETTLE_MS);
   }
 
   function onValue(value) {
@@ -285,7 +298,12 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
       if (!pending) return;
       buffer += decoded.text;
       if (buffer.length > 32768) throw new Error("Scanner reply exceeded the receive buffer.");
-      if (buffer.includes(">")) finish(null, buffer);
+      // Do not stop on the first ">". Multiline Mode 03 replies often prompt
+      // after each row; later notifications still belong to this command.
+      clearTimeout(pending.settle);
+      const reply = reassembleElmReply(buffer, pending.command);
+      if (reply) finish(null, reply);
+      else if (buffer.includes(">")) armPromptSettle(pending);
     } catch (error) {
       if (pending) finish(error);
     }
@@ -695,11 +713,16 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
           reject(new Error("Scanner disconnected."));
           return;
         }
-        const command = { resolve, reject };
+        const command = { resolve, reject, command: allowed };
         pending = command;
         buffer = "";
         command.timeout = setTimeout(() => {
           if (pending === command) {
+            const settled = reassembleElmReply(buffer, command.command, { acceptPartial: true });
+            if (settled) {
+              finish(null, settled);
+              return;
+            }
             const partial = buffer;
             const extra = partial
               ? " Partial reply:\n" + formatBlePayloadDiagnostic(new TextEncoder().encode(partial), partial)

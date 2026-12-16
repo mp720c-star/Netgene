@@ -1,6 +1,7 @@
 import { capacitorBleAvailable, chooseScannerFromSurvey, createCapacitorBleTransport, formatBlePayloadDiagnostic, isInnovaAdvertisedName } from "../tools/js/capacitor-ble-transport.js";
 import { FIXD_COMPATIBILITY } from "../tools/js/obd-command-guard.js";
 import { describeVciFrame, repairSol2ProbeRequests } from "../tools/js/repair-sol-2-vci.js";
+import { liveCommands, readingFromReply, supportBitmap, unsupportedSummary } from "./live-readings.js";
 import { storedCodes } from "./stored-codes.js";
 
 // Proven FIXD / ELM327-class setup from the last working TestFlight Mode 03 path.
@@ -41,6 +42,7 @@ let adapterProfile = null;
 let adapterIdentity = "";
 let adapterDeviceName = "";
 let gmlanConfirmedRoles = Object.create(null);
+let liveAttempted = false;
 
 function scanApi() {
   const api = window.ATDDVehicleScan;
@@ -138,6 +140,41 @@ function currentUiFeatures() {
 
 function setText(node, value) {
   if (node) node.textContent = value;
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function showLive(model) {
+  const card = el("liveReadoutCard");
+  const target = el("liveReadout");
+  if (!card || !target) return;
+  card.hidden = false;
+  if (!model.ok) {
+    target.innerHTML =
+      '<p class="scan-readout-error">' + escapeHtml(model.message) + "</p>" +
+      (model.raw ? '<pre class="scan-readout-raw">' + escapeHtml(model.raw) + "</pre>" : "");
+    return;
+  }
+  if (!model.items.length) {
+    target.innerHTML = '<p class="scan-readout-empty">' + escapeHtml(model.message) + "</p>";
+    return;
+  }
+  target.innerHTML = model.items.map((item) =>
+    '<div class="scan-code"><span class="code">' + escapeHtml(item.name) + '</span><span class="meta">' + escapeHtml(item.display) + "</span></div>"
+  ).join("");
+}
+
+function clearLive() {
+  const card = el("liveReadoutCard");
+  const target = el("liveReadout");
+  if (target) target.innerHTML = "";
+  if (card) card.hidden = true;
 }
 
 function readout() {
@@ -360,6 +397,7 @@ async function release(scanner) {
     adapterProfile = null;
     adapterIdentity = "";
     adapterDeviceName = "";
+    liveAttempted = false;
   }
   if (scanner) await scanner.disconnect();
 }
@@ -962,9 +1000,70 @@ async function probeAbsShort(scanner, sections, options) {
   return answered;
 }
 
+async function readLiveOnce(scanner) {
+  if (liveAttempted || active !== scanner) return;
+  liveAttempted = true;
+  log("Requesting live data (Mode 01). Only PIDs the vehicle marks as supported are read. A missing reply is left blank.");
+  let supportReply = "";
+  try {
+    supportReply = await sendOptional(scanner, "0100", 8000);
+    if (!String(supportReply || "").trim()) {
+      showLive({
+        ok: false,
+        message: "The vehicle did not reply to Mode 0100. " + unsupportedSummary(),
+        raw: "",
+      });
+      return;
+    }
+    const supported = supportBitmap(supportReply, "00");
+    const commands = liveCommands(supported);
+    if (supported.includes("20") && active === scanner) {
+      try {
+        const mapReply = await sendOptional(scanner, "0140", 8000);
+        if (String(mapReply || "").trim()) {
+          for (const command of liveCommands(supportBitmap(mapReply, "40"))) {
+            if (!commands.includes(command)) commands.push(command);
+          }
+        }
+      } catch (error) {
+        log("Mode 0140 was not read: " + (error?.message || error));
+      }
+    }
+    const items = [];
+    for (const command of commands) {
+      if (active !== scanner) return;
+      const pid = command.slice(2);
+      try {
+        const reply = await sendOptional(scanner, command, 8000);
+        if (!String(reply || "").trim()) {
+          log(command + " was not read: empty reply");
+          continue;
+        }
+        const item = readingFromReply(pid, reply);
+        items.push(item);
+        log(command + " → " + item.display);
+      } catch (error) {
+        log(command + " was not read: " + (error?.message || error));
+      }
+    }
+    showLive({
+      ok: true,
+      items,
+      message: items.length
+        ? ""
+        : "The vehicle did not report any live data item this app can decode.",
+    });
+  } catch (error) {
+    const message = (error?.message || String(error)) + " " + unsupportedSummary();
+    showLive({ ok: false, message, raw: String(supportReply || "") });
+    log(message);
+  }
+}
+
 /** Default Read codes: emissions only. Stops before the bus thrash that was cranking/upsetting the truck. */
 async function readVehicle() {
   if (!ready) return;
+  liveAttempted = false;
   await perform(async () => {
     const scanner = active;
     log("Quick emissions read for " + primaryVehicleLabel() + ". Key on, engine off. ABS is a separate button.");
@@ -997,6 +1096,8 @@ async function readVehicle() {
           : "Engine / MIL status: off on answering computers."
       );
     }
+
+    await readLiveOnce(scanner);
 
     await restoreFunctional(scanner);
     log("Emissions read finished. Truck bus left at functional OBD address — no deep module sweep.");
@@ -3161,12 +3262,12 @@ function wireScannerUi() {
     lead,
     "(Mode 01/03 only). FIXD compatibility is " +
       FIXD_COMPATIBILITY +
-      ". Connect opens a Bluetooth link. ELM327-class adapters, including FIXD, can run diagnostics after the adapter answers. Innova 3020RS uses Repair Sol 2; this app opens that VCI channel experimentally and does not decode encrypted report blocks into DTCs."
+      ". Connect opens a Bluetooth link. ELM327-class adapters, including FIXD, can run diagnostics after the adapter answers. Live data is Mode 01 and only appears when the vehicle replies. Innova 3020RS uses Repair Sol 2; this app opens that VCI channel experimentally and does not decode encrypted report blocks into DTCs."
     );
   setText(heading, "Scanner");
   setText(
     help,
-    "A successful Mode 03 read lists decoded codes below this card. Press the scanner pair button, then pick it in the iPhone list. Diagnostic buttons appear only for an ELM327 channel on an identified vehicle. " +
+    "A successful Mode 03 read lists decoded codes below this card. Live data is listed under that. Press the scanner pair button, then pick it in the iPhone list. Diagnostic buttons appear only for an ELM327 channel on an identified vehicle. " +
       (writes
         ? "Clears and resets stay off until that vehicle and scanner support them. No simulated data."
         : "Vehicle-changing writes are DISABLED on this App Store candidate until field-verified.")
@@ -3581,6 +3682,7 @@ async function choose() {
 window.ATDDIphoneScanner = {
   async resetSession() {
     await release(active);
+    clearLive();
     if (output) output.textContent = "Idle. DUMMY DIAGNOSTICS. Tap Connect with the scanner powered. Press the scanner pair button, then pick it in the iPhone list.";
   },
   ELM_ADAPTER_INIT,

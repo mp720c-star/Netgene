@@ -130,6 +130,8 @@ assert.match(scannerText, /ELM327|OBDLink|Vgate|FIXD/);
 assert.match(scannerText, /DUMMY DIAGNOSTICS/);
 assert.doesNotMatch(scannerText, /ATDD's|ATDD Connect/);
 assert.match(scannerText, /from\s+"\.\/stored-codes\.js"/);
+assert.match(scannerText, /from\s+"\.\/live-readings\.js"/);
+assert.match(scannerText, /scanner\.send\("0100"|sendOptional\(scanner,\s*"0100"/);
 assert.match(scannerText, /readModeFamily\(scanner,\s*"03"/);
 assert.match(scannerText, /readModeFamily\(scanner,\s*"07"/);
 assert.match(scannerText, /readModeFamily\(scanner,\s*"0A"/);
@@ -185,8 +187,18 @@ assert.match(vehicleScan, /request:\s*"241"/);
 assert.match(vehicleScan, /adapterHeaderSoft/);
 assert.match(entry, /id="scanReadoutCard"/);
 assert.match(entry, /id="scanReadout"/);
+assert.match(entry, /id="liveReadoutCard"/);
+assert.match(entry, /id="liveReadout"/);
+assert.ok(
+  fs.readFileSync(path.join(root, "scanner/live-readings.js")).equals(fs.readFileSync(path.join(ios, "scanner/live-readings.js"))),
+  "www live-readings must match ios/scanner source",
+);
+assert.ok(
+  fs.readFileSync(path.join(root, "tools/js/elm-reply.js")).equals(fs.readFileSync(path.join(ios, "../web/js/elm-reply.js"))),
+  "www elm-reply must match web source",
+);
 
-for (const file of ["capacitor-ble-transport.js", "fixd-protocol-probe.js", "obd-command-guard.js", "obd-protocol-v3-frame-aware.js", "web-bluetooth-transport.js"]) {
+for (const file of ["capacitor-ble-transport.js", "elm-reply.js", "fixd-protocol-probe.js", "obd-command-guard.js", "obd-protocol-v3-frame-aware.js", "web-bluetooth-transport.js"]) {
   assert.ok(fs.readFileSync(path.join(root, "tools/js", file)).equals(fs.readFileSync(path.join(ios, "../web/js", file))), file);
 }
 const data = fs.readFileSync(path.join(root, "data/dtc-db.js"));
