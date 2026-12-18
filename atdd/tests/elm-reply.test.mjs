@@ -13,7 +13,9 @@ assert.deepEqual(storedCodes(joined), ["P0300", "P0420"]);
 const perLinePrompt = "006\r>\r0: 43 02 03 00\r>\r1: 04 20\r>";
 assert.deepEqual(storedCodes(reassembleElmReply(perLinePrompt, "03")), ["P0300", "P0420"]);
 
-assert.equal(reassembleElmReply("03\r>", "03"), null);
+assert.equal(reassembleElmReply("03\r>", "03"), ">");
+assert.equal(reassembleElmReply("ATZ\r>", "ATZ"), ">");
+assert.equal(reassembleElmReply(">", "ATI"), ">");
 assert.equal(reassembleElmReply("43 01 03 00\r>", "03"), "43 01 03 00\r>");
 assert.equal(reassembleElmReply("OK\r>", "ATE0"), "OK\r>");
 

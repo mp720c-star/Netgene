@@ -214,8 +214,16 @@ export function isInnovaAdvertisedName(name) {
 export function chooseScannerFromSurvey(devices) {
   const named = (devices || []).filter((device) => device && device.id && String(device.name || "").trim());
   const innova = named.filter((device) => isInnovaAdvertisedName(device.name));
-  if (innova.length === 1) return { action: "connect", device: innova[0], reason: "innova" };
+  // Auto-pick Innova only when it is the sole named scanner. If FIXD (or
+  // another OBD name) is also advertising / already connected, open the
+  // chooser — otherwise Connect silently takes Innova and FIXD never opens.
+  if (innova.length === 1 && named.length === 1) {
+    return { action: "connect", device: innova[0], reason: "innova" };
+  }
   if (innova.length > 1) return { action: "picker", reason: "multiple-innova" };
+  if (innova.length === 1 && named.length > 1) {
+    return { action: "picker", reason: "choose" };
+  }
   if (named.length === 1 && named[0].knownObd) return { action: "connect", device: named[0], reason: "single-known" };
   return { action: "picker", reason: named.length ? "choose" : "none" };
 }

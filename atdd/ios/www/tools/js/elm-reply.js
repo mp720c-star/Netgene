@@ -36,8 +36,8 @@ function hexBytes(text) {
  * @param {string} buffer Notifications concatenated so far.
  * @param {string} [command] Command just written, so its echo is not a finished reply.
  * @param {{ acceptPartial?: boolean }} [options] When acceptPartial is set, a prompt
- *   with a short row list is returned instead of waiting. An echo with no vehicle
- *   body stays open. SEARCHING plus a prompt always closes.
+ *   with a short row list is returned instead of waiting. An echo with only ">" is
+ *   a finished empty reply. SEARCHING plus a prompt always closes.
  * @returns {string|null} One reply ending in ">", or null while bytes are still missing.
  */
 export function reassembleElmReply(buffer, command, options = {}) {
@@ -50,7 +50,11 @@ export function reassembleElmReply(buffer, command, options = {}) {
 
   function normalized() {
     const payload = lines.filter((line) => line.toUpperCase() !== echo);
-    if (!payload.length) return searching ? "SEARCHING...\r>" : null;
+    // Prompt with only the command echo (or bare ">") is a finished empty
+    // reply — common on ATZ/ATI/ATE0. Leaving it open hung Connect / init
+    // until the command timeout (Build 74 field failure). Incomplete
+    // multiline still has a count or ISO-TP first frame in payload.
+    if (!payload.length) return searching ? "SEARCHING...\r>" : ">";
     return payload.join("\r") + "\r>";
   }
 

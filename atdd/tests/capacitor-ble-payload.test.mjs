@@ -96,8 +96,15 @@ assert.equal(
   chooseScannerFromSurvey([
     { id: "a", name: "INNOVA 3020RS", knownObd: false },
     { id: "b", name: "FIXD", knownObd: true },
+  ]).action,
+  "picker",
+);
+assert.equal(
+  chooseScannerFromSurvey([
+    { id: "a", name: "CodeReader3AF", knownObd: false },
+    { id: "b", name: "FIXD", knownObd: true },
   ]).reason,
-  "innova",
+  "choose",
 );
 assert.equal(chooseScannerFromSurvey([]).reason, "none");
 assert.equal(
