@@ -32,12 +32,17 @@ function hexBytes(text) {
   return parts.map((part) => Number.parseInt(part, 16));
 }
 
+function isAtCommand(command) {
+  return /^AT/i.test(String(command || "").trim());
+}
+
 /**
  * @param {string} buffer Notifications concatenated so far.
  * @param {string} [command] Command just written, so its echo is not a finished reply.
  * @param {{ acceptPartial?: boolean }} [options] When acceptPartial is set, a prompt
- *   with a short row list is returned instead of waiting. An echo with only ">" is
- *   a finished empty reply. SEARCHING plus a prompt always closes.
+ *   with a short row list is returned instead of waiting. Bare ">" finishes at once
+ *   for AT commands; vehicle commands wait for settle (acceptPartial) so a late data
+ *   row is not cut off. SEARCHING plus a prompt always closes.
  * @returns {string|null} One reply ending in ">", or null while bytes are still missing.
  */
 export function reassembleElmReply(buffer, command, options = {}) {
@@ -50,11 +55,14 @@ export function reassembleElmReply(buffer, command, options = {}) {
 
   function normalized() {
     const payload = lines.filter((line) => line.toUpperCase() !== echo);
-    // Prompt with only the command echo (or bare ">") is a finished empty
-    // reply — common on ATZ/ATI/ATE0. Leaving it open hung Connect / init
-    // until the command timeout (Build 74 field failure). Incomplete
-    // multiline still has a count or ISO-TP first frame in payload.
-    if (!payload.length) return searching ? "SEARCHING...\r>" : ">";
+    // ATZ/ATI/ATE0 often reply with echo + ">" only — finish those immediately.
+    // Mode 03/07/04 may prompt before the data row arrives; stay open until
+    // settle (acceptPartial) so a late row is not stolen by the next command.
+    if (!payload.length) {
+      if (searching) return "SEARCHING...\r>";
+      if (acceptPartial || isAtCommand(command)) return ">";
+      return null;
+    }
     return payload.join("\r") + "\r>";
   }
 
