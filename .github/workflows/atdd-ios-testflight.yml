@@ -1,13 +1,10 @@
 name: atdd-ios-testflight
 
 on:
-  # One upload of Apple build 74: FIXD Mode 01 live readouts + multiline BLE (PR #81).
-  # Mike OK 2026-12-17: build the next working TestFlight. Remove this push
-  # trigger after the run is queued.
+  # Push trigger removed after run 50197405560 was queued.
+  # That run uploads Apple build 74 (FIXD Mode 01 live readouts / PR #81).
+  # Further pushes must not start another archive or TestFlight upload.
   # Build 66 through Build 73 must not be uploaded again.
-  push:
-    branches:
-      - cursor/atdd-fixd-live-readouts-c0a5
   workflow_dispatch:
     inputs:
       upload:
@@ -37,8 +34,6 @@ concurrency:
 
 env:
   # Build the branch selected in Run workflow. That branch holds the ATDD Connect source.
-  ATDD_UPLOAD: "true"
-  ATDD_BUILD_NUMBER: "74"
   BUNDLE_ID: com.netgene.atdd.ble
   EXPECTED_PROFILE_UUID: ce2e5ad5-a404-44da-9d64-18e53beb419b
   WORKSPACE: atdd/ios/ios/App/App.xcworkspace
