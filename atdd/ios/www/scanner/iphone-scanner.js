@@ -783,7 +783,7 @@ async function readModeFamily(scanner, command, label, timeoutMs) {
   const reply = await sendOptional(scanner, command, timeoutMs || 12000);
   if (!reply) return { codes: [], reply: "" };
   try {
-    const codes = storedCodes(reply);
+    const codes = storedCodes(reply, command);
     return { codes, reply };
   } catch (error) {
     log(label + " parse: " + (error?.message || error));

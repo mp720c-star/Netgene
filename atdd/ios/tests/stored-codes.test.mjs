@@ -26,4 +26,10 @@ const rejected = [
   "006\r0: 43 02 03 00\r2: 04 20\r>", "43 00\r7E9 02 43\r>", "43 00\rCAN ERROR\r>",
 ];
 for (const reply of rejected) assert.throws(() => storedCodes(reply), String(reply));
+assert.deepEqual(storedCodes("43 01 03 00\r>", "03"), ["P0300"]);
+assert.deepEqual(storedCodes("47 01 03 00\r>", "07"), ["P0300"]);
+assert.deepEqual(storedCodes("4A 01 03 00\r>", "0A"), ["P0300"]);
+assert.throws(() => storedCodes("43 01 03 00\r>", "07"), /does not match the requested code mode/);
+assert.throws(() => storedCodes("47 01 03 00\r>", "03"), /does not match the requested code mode/);
+assert.throws(() => storedCodes("006\r0: 43 02 03 00\r>", "07"), /does not match the requested code mode/);
 console.log(accepted.length + " known replies decoded, " + rejected.length + " invalid/incomplete replies rejected (fixtures).");

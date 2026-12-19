@@ -14,6 +14,8 @@
  * that command is finished. A short row list after that prompt will not grow.
  * Waiting for the declared byte count freezes the app on SEARCHING. Close the
  * reply instead, so the scan can decode the lines it has or show the error.
+ * SEARCHING plus a prompt with no data row is not finished: the row can still
+ * arrive, and closing early gives that row to the next command.
  */
 
 function linesOf(buffer) {
@@ -39,10 +41,12 @@ function isAtCommand(command) {
 /**
  * @param {string} buffer Notifications concatenated so far.
  * @param {string} [command] Command just written, so its echo is not a finished reply.
- * @param {{ acceptPartial?: boolean }} [options] When acceptPartial is set, a prompt
- *   with a short row list is returned instead of waiting. Bare ">" finishes at once
- *   for AT commands. A bare vehicle prompt stays open past settle so a late data
- *   row is not cut off. SEARCHING plus a prompt always closes.
+ * @param {{ acceptPartial?: boolean, final?: boolean }} [options] When acceptPartial
+ *   is set, a prompt with a short row list is returned instead of waiting. Bare ">"
+ *   finishes at once for AT commands. A bare vehicle prompt stays open past settle
+ *   so a late data row is not cut off. SEARCHING plus a prompt with no data row
+ *   stays open the same way. Pass final at the command timeout so that empty
+ *   SEARCHING reply can close.
  * @returns {string|null} One reply ending in ">", or null while bytes are still missing.
  */
 export function reassembleElmReply(buffer, command, options = {}) {
@@ -58,10 +62,11 @@ export function reassembleElmReply(buffer, command, options = {}) {
     // ATZ/ATI/ATE0 often reply with echo + ">" only — finish those immediately.
     // A bare vehicle prompt is not a finished reply. The data row can arrive
     // after the 1.2s settle; closing here gives that row to the next command.
-    // Stay open until the command timeout. SEARCHING plus a prompt still closes.
+    // Stay open until the command timeout. A SEARCHING prompt with no data row
+    // is the same case: the row can still arrive after the 1.2s settle.
     if (!payload.length) {
-      if (searching) return "SEARCHING...\r>";
-      if (isAtCommand(command)) return ">";
+      if (isAtCommand(command)) return searching ? "SEARCHING...\r>" : ">";
+      if (searching && options.final === true) return "SEARCHING...\r>";
       return null;
     }
     return payload.join("\r") + "\r>";

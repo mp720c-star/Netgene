@@ -730,7 +730,7 @@ export function createCapacitorBleTransport({ onDisconnect, onRawPayload, requir
         buffer = "";
         command.timeout = setTimeout(() => {
           if (pending === command) {
-            const settled = reassembleElmReply(buffer, command.command, { acceptPartial: true });
+            const settled = reassembleElmReply(buffer, command.command, { acceptPartial: true, final: true });
             if (settled) {
               finish(null, settled);
               return;
