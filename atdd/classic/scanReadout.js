@@ -78,13 +78,62 @@
   }
 
   function buildScanReadout(result, lookupFn) {
-    if (!result || result.ok === false) {
+    const readKind = result && result.readKind ? String(result.readKind) : "";
+    const phase = result && result.phase ? String(result.phase) : "";
+    if (result && result.ok === false) {
+      // Propagate incomplete / timed-out / comm-failure kinds to the final UI —
+      // never present them as the empty "No stored codes" success path.
+      if (readKind === "INCOMPLETE_SCAN") {
+        return {
+          status: "incomplete",
+          title: "Incomplete scan — not zero codes",
+          message:
+            "Incomplete or timed-out scan — not a genuine zero-code result. Partial codes may be listed separately.",
+          raw: String(result.reply || result.raw || ""),
+          readKind,
+          phase,
+          items: Array.isArray(result.codes)
+            ? result.codes
+                .map((code) => String(code || "").trim().toUpperCase())
+                .filter(Boolean)
+                .map((code) => codeItem(code, lookupFn))
+            : [],
+          error: result.error ? String(result.error) : ""
+        };
+      }
+      if (readKind === "COMM_FAILURE" || readKind === "UNSUPPORTED_OR_NO_DATA") {
+        return {
+          status: "comm-failure",
+          title:
+            readKind === "UNSUPPORTED_OR_NO_DATA"
+              ? "Unsupported / no data from module"
+              : "Communication failure — not a clear / empty list",
+          message: "Not a genuine zero-code result.",
+          raw: String(result.reply || result.raw || ""),
+          readKind,
+          phase,
+          items: [],
+          error: result.error ? String(result.error) : ""
+        };
+      }
       return {
         status: "parse-error",
         title: COULD_NOT_PARSE,
         message: COULD_NOT_PARSE,
         raw: String(result && (result.reply || result.raw) || ""),
         error: result && result.error ? String(result.error) : "",
+        readKind: readKind || undefined,
+        phase: phase || undefined,
+        items: []
+      };
+    }
+    if (!result) {
+      return {
+        status: "parse-error",
+        title: COULD_NOT_PARSE,
+        message: COULD_NOT_PARSE,
+        raw: "",
+        error: "",
         items: []
       };
     }
@@ -251,7 +300,7 @@
         return codeButton(item);
       }).join("") + "</section>";
     } else {
-      html += '<p class="scan-note">No ABS / chassis codes in this reply. Tap Probe ABS / EBCM so FIXD can try CAN SP6/SP7 headers before Clear.</p>';
+      html += '<p class="scan-note">No ABS / chassis codes in this reply. Tap Probe ABS / EBCM so the adapter can try CAN SP6/SP7 headers before Clear.</p>';
     }
     modules.forEach((module) => {
       const rows = [

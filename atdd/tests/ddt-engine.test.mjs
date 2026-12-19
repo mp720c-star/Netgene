@@ -4,9 +4,14 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const engine = await import(pathToFileURL(join(root, '../web/js/ddtEngine.js')).href);
+const engine = await import(
+  pathToFileURL(join(root, '../archive/cdi-genius/active-export/tools-cdi-ports/ddtEngine.js')).href
+);
 const models = JSON.parse(
-  readFileSync(join(root, '../source-import/cdi-genius/src/data/sample-models.json'), 'utf8')
+  readFileSync(
+    join(root, '../archive/cdi-genius/trees/source-import-cdi-genius/src/data/sample-models.json'),
+    'utf8'
+  )
 ).models;
 
 function assert(cond, msg) {
@@ -50,6 +55,7 @@ console.log(
   JSON.stringify(
     {
       ok: true,
+      archive_only: true,
       tests: [
         'continuity_fail',
         'yamaha_full_pass_path',

@@ -4,8 +4,8 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const sourceRoot = join(root, '../cdi-genius');
-const importRoot = join(root, 'source-import/cdi-genius');
+const sourceRoot = join(root, 'archive/cdi-genius/trees/cdi-genius');
+const importRoot = join(root, 'archive/cdi-genius/trees/source-import-cdi-genius');
 const EXPECTED_SAMPLE_SHA =
   '7df7c0858b3d7bf6e323cc30d73fd4ba2a9971b1a548c50ce68371d0c6ed39ee';
 
@@ -37,13 +37,13 @@ const sourceText = sourceManifest.join('\n');
 const importText = importManifest.join('\n');
 
 if (sourceText !== importText) {
-  console.error('FAIL: source-import checksums do not match cdi-genius/');
+  console.error('FAIL: archived source-import checksums do not match archived cdi-genius/');
   process.exit(1);
 }
 
 const sampleSha = sha256File(join(importRoot, 'src/data/sample-models.json'));
 if (sampleSha !== EXPECTED_SAMPLE_SHA) {
-  console.error('FAIL: source-import sample-models.json changed', { sampleSha });
+  console.error('FAIL: archived sample-models.json changed', { sampleSha });
   process.exit(1);
 }
 
@@ -56,7 +56,8 @@ console.log(
       checksum_match: true,
       sample_models_sha256: sampleSha,
       sample_models_shipped_in_atdd: false,
-      note: 'source-import and cdi-genius sample models stay on disk for tests and are not shipped or shown in ATDD'
+      archive_root: 'atdd/archive/cdi-genius/',
+      note: 'CDI Genius trees are archived and preserved; they are not shipped in active Dummy Diagnostics'
     },
     null,
     2

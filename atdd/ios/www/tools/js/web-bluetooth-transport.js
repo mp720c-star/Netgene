@@ -1,10 +1,62 @@
 /**
- * Web Bluetooth transport for ATDD live Connect Scanner (FIXD / ELM-class adapters).
+ * Web Bluetooth transport for ATDD live Connect Scanner (ELM-class BLE adapters).
  * Connection = GATT link + UART-like write/notify chars.
- * FIXD application protocol remains UNVERIFIED until Mode 03 (or vendor) round-trip evidence exists.
+ * Supports FIXD, Veepeak, Vgate, OBDLink, and other ELM327-style BLE scanners by name + GATT.
+ * FIXD / brand protocol claims remain UNVERIFIED until Mode 03 (or vendor) round-trip evidence exists.
  */
 
 import { CANDIDATE_GATT_PROFILES } from "./fixd-protocol-probe.js";
+
+/** Name prefixes used by common BLE OBD-II / ELM327-class adapters (not FIXD-only). */
+export const KNOWN_OBD_NAME_PREFIXES = Object.freeze([
+  "FIXD",
+  "Fixd",
+  "fixd",
+  "OBD",
+  "OBDII",
+  "OBD2",
+  "ELM",
+  "ELM327",
+  "VEEPEAK",
+  "Veepeak",
+  "V-LINK",
+  "VLINK",
+  "VGATE",
+  "Vgate",
+  "iCar",
+  "ICAR",
+  "OBDLINK",
+  "OBDLink",
+  "LELINK",
+  "LeLink",
+  "KIWI",
+  "Kiwi",
+  "KONNWEI",
+  "Konnwei",
+  "BIAFAO",
+  "Carista",
+  "CARISTA",
+  "VLINKER",
+  "Viecar",
+  "VIECAR",
+  "ScanTool",
+  "STN",
+]);
+
+const KNOWN_OBD_NAME_RE =
+  /fixd|obd\s*i?i?|elm|veepeak|v-?link|vgate|icar|obdlink|lelink|kiwi|konnwei|biafao|carista|vlinker|viecar|scantool|\bstn\b/i;
+
+export function classifyAdapterName(name) {
+  const n = String(name || "");
+  return {
+    isFixdName: /\bfixd\b/i.test(n) || /^fixd/i.test(n),
+    isKnownObdName: KNOWN_OBD_NAME_RE.test(n),
+  };
+}
+
+export function knownObdNameFilters() {
+  return KNOWN_OBD_NAME_PREFIXES.map((namePrefix) => ({ namePrefix }));
+}
 
 /** Services we may open after the chooser. Chrome only exposes listed optionalServices. */
 export const OPTIONAL_SERVICES = [
@@ -89,19 +141,19 @@ function describeBleError(err) {
   const name = err?.name || "";
   const msg = err?.message || String(err);
   if (name === "NotFoundError" || /no.*device|chooser.*cancel|user cancelled/i.test(msg)) {
-    return "No adapter selected (chooser closed). Keep FIXD powered/plugged in, then tap Connect FIXD again and pick the FIXD device.";
+    return "No adapter selected (chooser closed). Keep the Bluetooth OBD scanner powered in the OBD port, then tap Connect Scanner again and pick it.";
   }
   if (name === "SecurityError") {
-    return "Browser blocked Bluetooth (needs HTTPS + user gesture). Reload over HTTPS and tap Connect FIXD again.";
+    return "Browser blocked Bluetooth (needs HTTPS + user gesture). Reload over HTTPS and tap Connect Scanner again.";
   }
   if (name === "NetworkError" || /gatt|connect/i.test(msg)) {
-    return `Bluetooth link failed: ${msg}. Unplug/replug FIXD, forget it in system Bluetooth settings, then retry.`;
+    return `Bluetooth link failed: ${msg}. Unplug/replug the adapter, forget it in system Bluetooth settings, then retry.`;
   }
   return msg;
 }
 
 /**
- * Create a live Web Bluetooth transport aimed at FIXD-named and ELM-class adapters.
+ * Create a live Web Bluetooth transport for ELM-class BLE OBD adapters (multi-brand).
  */
 export function createWebBluetoothTransport() {
   const decoder = new TextDecoder();
@@ -208,25 +260,16 @@ export function createWebBluetoothTransport() {
     return { write: null, notify: null, inspected };
   }
 
-  async function openChooser({ preferFixdName } = { preferFixdName: true }) {
+  async function openChooser({ preferKnownObdNames } = { preferKnownObdNames: true }) {
     const block = webBluetoothBlockReason();
     if (block) throw new Error(block);
 
     const optionalServices = OPTIONAL_SERVICES;
-    // Prefer FIXD-named devices so the chooser surfaces the real scanner first.
-    if (preferFixdName) {
+    // Prefer known OBD/ELM adapter names (multi-brand), then fall back to accept-all.
+    if (preferKnownObdNames) {
       try {
         return await navigator.bluetooth.requestDevice({
-          filters: [
-            { namePrefix: "FIXD" },
-            { namePrefix: "Fixd" },
-            { namePrefix: "fixd" },
-            { namePrefix: "OBD" },
-            { namePrefix: "ELM" },
-            { namePrefix: "V-LINK" },
-            { namePrefix: "VLINK" },
-            { namePrefix: "VEEPEAK" },
-          ],
+          filters: knownObdNameFilters(),
           optionalServices,
         });
       } catch (err) {
@@ -243,16 +286,19 @@ export function createWebBluetoothTransport() {
   return {
     kind: "web-bluetooth",
     async scan(options = {}) {
+      const preferKnownObdNames =
+        options.preferKnownObdNames !== false && options.preferFixdName !== false;
       try {
-        device = await openChooser({ preferFixdName: options.preferFixdName !== false });
+        device = await openChooser({ preferKnownObdNames });
       } catch (err) {
         throw new Error(describeBleError(err));
       }
       const name = device.name || "BLE adapter";
-      return [{ id: device.id, name, isFixdName: /fixd/i.test(name) }];
+      const classified = classifyAdapterName(name);
+      return [{ id: device.id, name, ...classified }];
     },
     async connect(_deviceId) {
-      if (!device) throw new Error("No device selected — tap Connect FIXD first.");
+      if (!device) throw new Error("No device selected — tap Connect Scanner first.");
       device.addEventListener("gattserverdisconnected", () => {
         server = null;
         writeChar = null;
@@ -269,7 +315,7 @@ export function createWebBluetoothTransport() {
       if (!found.write || !found.notify) {
         const seen = lastServices.map((s) => s.uuid).join(", ") || "(none visible)";
         throw new Error(
-          `GATT connected to ${device.name || device.id}, but no write/notify UART characteristics were found. Visible services: ${seen}. If this is a FIXD unit with a private service UUID, Web Bluetooth cannot talk to it until that UUID is known — native iOS BLE may still work.`,
+          `GATT connected to ${device.name || device.id}, but no write/notify UART characteristics were found. Visible services: ${seen}. If this adapter uses a private service UUID, Web Bluetooth cannot talk to it until that UUID is known — native iOS BLE may still work.`,
         );
       }
       writeChar = found.write;
@@ -301,7 +347,7 @@ export function createWebBluetoothTransport() {
               if (partial) {
                 pendingResolve?.(partial);
               } else {
-                pendingReject(new Error("Adapter response timeout (no data). FIXD may not speak ELM AT commands."));
+                pendingReject(new Error("Adapter response timeout (no data). This adapter may not speak ELM AT commands."));
               }
               pendingResolve = null;
               pendingReject = null;

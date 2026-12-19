@@ -25,7 +25,7 @@ What you can do:
 
 • Connect a compatible Bluetooth Low Energy OBD-II adapter and read diagnostic trouble codes  
 • Work through Diagnose, Listen, Look, and Code workflows with on-device guidance  
-• Use Ignition & Electrical diagnostics with cited pinout references when available  
+• Follow automotive ignition / electrical troubleshooting guidance for cars and light trucks  
 • Keep vehicle notes and service history on your device  
 • Open Car Care for Kids and family beginner guides on dummydiagnostics.com  
 

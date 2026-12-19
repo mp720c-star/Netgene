@@ -66,8 +66,12 @@ assert.equal(mil.tier, "cited");
 assert.ok(mil.sources.some((s) => /EPA/i.test(s.name)));
 const blink = S.byDtc("P0300");
 assert.ok(blink.some((e) => e.id === "mis-flashing-mil" || e.id === "mis-random"));
+// Powersports/CDI symptom rows remain in the shared DB for preservation, but active
+// Dummy Diagnostics vehicles resolve to the automotive audience only.
 const cdi = S.search("no spark CDI", { audience: "powersports" });
 assert.ok(cdi.some((e) => e.cdi_workflow));
+assert.equal(S.audienceForVehicle({ type: "car_truck", workflow: "generic_automotive" }), "automotive");
+assert.equal(S.audienceForVehicle({ type: "dirt_bike", has_cdi_pinout: true }), "powersports");
 const bounce = mil; // just to keep a handle
 const shock = S.byId("sus-weak-shocks");
 assert.ok(shock.causes.some((c) => c.tests.some((t) => /more than one rebound/i.test(t.spec) || /more than one rebound/i.test(t.check) || /more than one rebound/i.test(t.bad))));

@@ -1,11 +1,15 @@
 /**
- * Capacitor BLE transport for native iPhone/Android ATDD Connect FIXD.
+ * Capacitor BLE transport for native iPhone/Android ATDD Connect Scanner.
  * Uses @capacitor-community/bluetooth-le when running inside the Capacitor shell.
- * FIXD application protocol remains UNVERIFIED.
+ * Multi-brand BLE OBD / ELM327-class adapters (not FIXD-only). Brand claims UNVERIFIED.
  */
 
 import { CANDIDATE_GATT_PROFILES } from "./fixd-protocol-probe.js";
-import { OPTIONAL_SERVICES, pickCharacteristics } from "./web-bluetooth-transport.js";
+import {
+  OPTIONAL_SERVICES,
+  classifyAdapterName,
+  pickCharacteristics,
+} from "./web-bluetooth-transport.js";
 
 function getCapacitor() {
   return typeof window !== "undefined" ? window.Capacitor : null;
@@ -175,16 +179,43 @@ export function createCapacitorBleTransport() {
       deviceId = device.deviceId || device.device?.deviceId || device.id;
       deviceName = device.name || device.device?.name || "BLE adapter";
       if (!deviceId) throw new Error("Capacitor BLE chooser returned no deviceId");
-      return [{ id: deviceId, name: deviceName, isFixdName: /fixd/i.test(deviceName) }];
+      return [{ id: deviceId, name: deviceName, ...classifyAdapterName(deviceName) }];
     },
-    async connect(id) {
+    async connect(id, meta) {
       const ble = plugin();
+      const options = meta && typeof meta === "object" ? meta : {};
       deviceId = id || deviceId;
-      if (!deviceId) throw new Error("No device selected — tap Connect FIXD first.");
-      await ble.connect({ deviceId });
+      if (options.name) deviceName = options.name;
+      if (!deviceId) throw new Error("No device selected — tap Connect Scanner first.");
+      let recovering = false;
+      const handle = await ble.addListener("disconnected|" + deviceId, async () => {
+        connected = false;
+        if (recovering) return;
+        recovering = true;
+        try {
+          await ble.connect({ deviceId, timeout: 15000 });
+          connected = true;
+          recovering = false;
+          return;
+        } catch (_err) {
+          recovering = false;
+        }
+      });
+      notifyHandles.push(handle);
+      try {
+        await ble.connect({ deviceId, timeout: 20000, options: { enableAutoReconnect: true } });
+      } catch (_err) {
+        await ble.connect({ deviceId, timeout: 20000 });
+      }
+      connected = true;
       const found = await discover(ble);
       lastServices = found.inspected || [];
       this._lastServices = lastServices;
+      if (options.discoverOnly) {
+        write = found.write || null;
+        notify = found.notify || null;
+        return { services: lastServices, write: !!write, notify: !!notify };
+      }
       if (!found.write || !found.notify) {
         const seen = lastServices.map((s) => s.uuid).join(", ") || "(none)";
         throw new Error(

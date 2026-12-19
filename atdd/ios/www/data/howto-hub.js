@@ -130,6 +130,48 @@
             ]
           ),
           article(
+            "tpms-relearn-sierra",
+            "TPMS — Tire Pressure Sensor Relearn (2008 Sierra)",
+            "Relearn matches existing sensors with the key fob or DIC. Programming brand-new sensors needs a TPMS tool — FIXD / ELM327 cannot write sensor IDs.",
+            [
+              "Tap TPMS — Tire Pressure Sensor Relearn on the scanner card. The tire map shows LF → RF → RR → LR.",
+              "Key fob: ignition ON, engine off; hold LOCK + UNLOCK ~5s until two horn honks and TIRE LEARNING ACTIVE.",
+              "Raise or lower each tire’s pressure until one chirp confirms that corner. After Left Rear, two honks end the learn.",
+              "Confirm success in the app only after the horn sequence finishes. ABS clear does not fix TPMS."
+            ],
+            [
+              { kind: "scroll", target: "bluetoothCard", label: "TPMS relearn" }
+            ]
+          ),
+          article(
+            "chassis-aid-resets",
+            "Reset ABS / Traction / StabiliTrak (verified)",
+            "These three buttons share the EBCM clear path but require clear-accept (54), re-probe chassis codes, and auto troubleshooting — they never claim success from Mode 04 alone.",
+            [
+              "Connect, then tap Reset ABS, Reset Traction, or Reset StabiliTrak.",
+              "The app probes EBCM first, clears over J1850 + CAN, then re-checks codes.",
+              "Success is logged only after clear-accept. Active C-codes / U0121 keep the result as a failure with repair steps.",
+              "Finish key off → door → 60s → drive >10 mph so lamps can drop after a real clear."
+            ],
+            [
+              { kind: "scroll", target: "bluetoothCard", label: "Chassis resets" }
+            ]
+          ),
+          article(
+            "adapter-reach-not-reflash",
+            "Adapter reach — configure, teach, or swap (not reflash FIXD)",
+            "We cannot reprogram FIXD firmware. Improve EBCM reach by runtime AT reconfigure (already built in), teaching the official FIXD ABS dialect from a capture, or using an OBDLink/STN adapter.",
+            [
+              "Tap Adapter reach (FIXD / chassis) on the scanner card for the exact paths for the connected profile.",
+              "Runtime reconfigure is what Probe / Clear / Reset already do (ATSP2/6/7, ATSH/ATCRA, J1850 + CAN EBCM).",
+              "To teach FIXD’s proprietary ABS path: capture the official FIXD app clearing ABS, then run fixd-capture/analyze-capture.mjs.",
+              "OBDLink/STN firmware updates use the vendor STN updater on a computer — not inside this app. FIXD has no public bootloader."
+            ],
+            [
+              { kind: "scroll", target: "bluetoothCard", label: "Adapter reach" }
+            ]
+          ),
+          article(
             "fixd-abs-capture",
             "Capture FIXD app ABS traffic",
             "FIXD ABS clear for DUMMY DIAGNOSTICS needs a BLE capture of the official FIXD app talking ABS on your Sierra. Drop the export in atdd/fixd-capture/inbox/ and run the analyzer.",

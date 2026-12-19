@@ -78,7 +78,8 @@ assert.doesNotMatch(scannerUi, /Demo only/);
 
 const webApp = fs.readFileSync(path.join(atdd, "web/js/app.js"), "utf8");
 assert.doesNotMatch(webApp, /fetch\('\.\/data\/cdi-models\.json'/);
-assert.match(webApp, /Sample and demo CDI models are not shipped/);
+assert.doesNotMatch(webApp, /import ddtEngine|renderCdi\(/);
+assert.match(webApp, /CDI Genius[\s\S]*archived|archived under/);
 
 const engineSrc = fs.readFileSync(path.join(classic, "diagnosticsEngine.js"), "utf8");
 assert.doesNotMatch(engineSrc, /Math\.max\(35,/);

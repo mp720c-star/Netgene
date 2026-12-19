@@ -63,7 +63,7 @@ function fakeDom() {
     "flagRodKnock", "flagLowCompression", "flagBurnsOil", "flagMetalInOil", "flagNeedRebuild",
     "sym_0", "sym_1",
     "codeResults", "results", "fluidOut", "audioSummary", "imageSummary",
-    "selectedVehiclePanel", "cdiPinoutView", "symptomEntryView", "btLog",
+    "selectedVehiclePanel", "symptomEntryView", "btLog",
     "btnAudioRecord", "photoPreview", "frameImage", "audioPreview", "videoPreview",
     "audioFile", "photoFile", "videoFile"
   ].forEach((id) => make(id));
@@ -150,7 +150,7 @@ function fakeDom() {
   assert.equal(nodes.selectedVehiclePanel.hidden, true);
   assert.equal(nodes.selectedVehiclePanel.innerHTML, "");
   assert.equal(nodes.btLog.textContent, Reset.IDLE_BT_LOG);
-  assert.equal(nodes.btnAudioRecord.textContent, "Start listening");
+  assert.equal(nodes.btnAudioRecord.textContent, "Start Audio Recording");
   console.log("session-reset: current state is fully cleared and saved vehicles/history are kept by default");
 }
 
@@ -237,11 +237,11 @@ function fakeDom() {
   assert.match(scanner, /probeAbsShort|Probe ABS \/ EBCM|FIXD_EBCM_PROTOCOLS|CHASSIS_EBCM|classifyAdapter/);
   assert.match(scanner, /SIERRA_ABS_PROBE_NODES|MODULE_READS_SAFE/);
   assert.match(scanner, /FIXD_EBCM_PROTOCOLS|ebcmHeaderAttempts|ebcmProtocolsFor/);
-  assert.match(scanner, /PRIMARY_VEHICLE|Sierra/);
+  assert.match(scanner, /UNKNOWN_VEHICLE|identifyVehicleLive|Mode 09/);
   assert.match(scanner, /wireScannerUi/);
   assert.match(scanner, /CLEAR_EMISSIONS|Mode 04/);
   assert.match(scanner, /prepareAdapter\(scanner\)/);
-  assert.match(scanner, /J1850|beyond the FIXD app|OBDLink/);
+  assert.match(scanner, /J1850|ELM327|OBDLink|scanner-supported/);
   assert.doesNotMatch(scanner, /btnBluetoothTop/);
   assert.doesNotMatch(scanner, /probeRemainingModules/);
   assert.match(scanner, /btnBtClearVehicle/);

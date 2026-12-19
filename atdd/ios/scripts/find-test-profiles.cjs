@@ -23,11 +23,16 @@ async function main() {
     route = next.pathname + next.search;
   }
   console.log("Apple reported " + total + " active ad hoc profiles for this ATDD bundle.");
-  if (!total) {
-    const devices = await asc("/v1/devices?filter[platform]=IOS&filter[status]=ENABLED&limit=200&fields[devices]=model,deviceClass", token());
-    const phones = devices.data.filter((row) => row.attributes.deviceClass === "IPHONE");
-    console.log("Registered iPhones visible to the signing team: " + phones.length + (devices.links?.next ? " on the first page." : "."));
-  }
+  const devices = await asc("/v1/devices?filter[platform]=IOS&filter[status]=ENABLED&limit=200&fields[devices]=name,model,deviceClass,udid", token());
+  const phones = devices.data
+    .filter((row) => row.attributes.deviceClass === "IPHONE")
+    .map((row) => ({
+      udid: row.attributes.udid,
+      name: row.attributes.name || "",
+      model: row.attributes.model || "",
+    }));
+  fs.writeFileSync(path.join(process.env.RUNNER_TEMP, "atdd-registered-iphones.json"), JSON.stringify(phones), { mode: 0o600 });
+  console.log("Registered enabled iPhones visible to the signing team: " + phones.length + (devices.links?.next ? " on the first page." : "."));
 }
 
 main().catch((error) => {

@@ -206,9 +206,9 @@ export default function HomePage() {
             <strong>Vehicle Genius</strong>
             <span>Offline symptom helper</span>
           </a>
-          <a className={styles.appLink} href="/apps/cdi-genius">
-            <strong>CDI Genius</strong>
-            <span>Expo CDI diagnostic landing</span>
+          <a className={styles.appLink} href="https://github.com/mp720c-star/Netgene/tree/main/atdd/archive/cdi-genius">
+            <strong>CDI Genius (archived)</strong>
+            <span>Preserved offline — not active in Dummy Diagnostics</span>
           </a>
         </div>
       </section>

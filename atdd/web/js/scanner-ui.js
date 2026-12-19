@@ -18,7 +18,7 @@ function escapeHtml(str) {
 }
 
 /**
- * Live FIXD / BLE only. This UI does not invent demo or simulated scan results.
+ * Live BLE OBD only (multi-brand ELM-class). This UI does not invent demo or simulated scan results.
  * A failed live connect does not invent codes.
  */
 export function mountScannerUi(root, options = {}) {
@@ -29,7 +29,8 @@ export function mountScannerUi(root, options = {}) {
 
   root.innerHTML = `
     <div class="scanner-ui">
-      <p><strong>Connect Scanner</strong> pairs your real <strong>FIXD</strong> over Bluetooth.
+      <p><strong>Connect Scanner</strong> pairs a real Bluetooth OBD-II adapter
+        (FIXD, Veepeak, Vgate, OBDLink, generic ELM327-class, and other compatible BLE scanners).
         The app does not invent demo or simulated scan results.</p>
       <p id="btSupport" class="note"></p>
       <div id="iphoneInstallGate" class="warn" hidden></div>
@@ -62,9 +63,9 @@ export function mountScannerUi(root, options = {}) {
   const blockReason = !bleOk ? webBluetoothBlockReason() : null;
   const installGate = root.querySelector("#iphoneInstallGate");
   supportEl.textContent = capOk
-    ? "Native Bluetooth ready. Tap Connect Scanner with FIXD powered in the OBD port."
+    ? "Native Bluetooth ready. Tap Connect Scanner with your BLE OBD adapter powered in the OBD port."
     : webOk
-      ? "Web Bluetooth ready. Tap Connect Scanner, pick your FIXD device."
+      ? "Web Bluetooth ready. Tap Connect Scanner, pick your BLE OBD adapter."
       : blockReason || "Bluetooth unavailable.";
   if (!bleOk) {
     connectBtn.disabled = true;
@@ -76,9 +77,9 @@ export function mountScannerUi(root, options = {}) {
         "Bluetooth is not available in this screen. Open the DUMMY DIAGNOSTICS app from the Home Screen or TestFlight, then tap Connect Scanner.";
     }
     outEl.textContent =
-      "Live FIXD connect is blocked in this web shell.\n\n" +
+      "Live Bluetooth OBD connect is blocked in this web shell.\n\n" +
       (blockReason || "") +
-      "\n\nConnect Scanner cannot reach FIXD until native Bluetooth is available.\n" +
+      "\n\nConnect Scanner cannot reach an adapter until native Bluetooth is available.\n" +
       "No simulated or demo codes are invented.\n";
   }
 
@@ -93,7 +94,7 @@ export function mountScannerUi(root, options = {}) {
   function bindSession(nextSession) {
     session = nextSession;
     session.subscribe((s) => {
-      const sim = s.provenance === "simulated" ? " (SIMULATED — not FIXD)" : "";
+      const sim = s.provenance === "simulated" ? " (SIMULATED — not a live adapter)" : "";
       const ble =
         s.provenance === "web-bluetooth"
           ? " (live Web Bluetooth)"
@@ -121,7 +122,7 @@ export function mountScannerUi(root, options = {}) {
     outEl.textContent =
       `Live GATT connected to ${name}.\n` +
       `Services discovered: ${(state.services || []).map((s) => s.uuid).join(", ") || "(see probe)"}\n` +
-      "Running protocol probe (FIXD claim stays UNVERIFIED until this succeeds)...\n";
+      "Running protocol probe (brand claims stay UNVERIFIED until this succeeds)...\n";
     try {
       const report = await session.probeProtocol();
       outEl.textContent =
@@ -132,14 +133,14 @@ export function mountScannerUi(root, options = {}) {
     } catch (err) {
       outEl.textContent =
         `GATT is connected to ${name}, but protocol probe failed: ${err.message || err}\n` +
-        "The radio link worked; FIXD may not speak ELM AT commands. Connection is still live — try Read DTCs or Disconnect.\n";
+        "The radio link worked; this adapter may not speak ELM AT commands. Connection is still live — try Read DTCs or Disconnect.\n";
     }
   }
 
-  async function startLive({ preferFixdName = true } = {}) {
+  async function startLive({ preferKnownObdNames = true } = {}) {
     if (!bleOk) {
       outEl.textContent =
-        "Cannot connect FIXD here.\n" + (blockReason || "Bluetooth unavailable.") + "\n";
+        "Cannot connect a Bluetooth OBD adapter here.\n" + (blockReason || "Bluetooth unavailable.") + "\n";
       statusEl.textContent = "Status: blocked — no Bluetooth API";
       return;
     }
@@ -147,13 +148,16 @@ export function mountScannerUi(root, options = {}) {
     transportKind = transport.kind;
     bindSession(createScannerSession(transport));
     outEl.textContent = capOk
-      ? "Opening native Bluetooth chooser for FIXD…\nPower the FIXD in the vehicle OBD port, then select it.\n"
-      : preferFixdName
-        ? "Opening Web Bluetooth chooser (FIXD / OBD named devices first)…\nPower the FIXD in the vehicle OBD port, then select it.\n"
-        : "Opening Web Bluetooth chooser (all BLE devices)…\nSelect your FIXD adapter.\n";
+      ? "Opening native Bluetooth chooser…\nPower any compatible BLE OBD adapter in the vehicle OBD port, then select it.\n"
+      : preferKnownObdNames
+        ? "Opening Web Bluetooth chooser (known OBD / ELM names first)…\nPower FIXD, Veepeak, Vgate, OBDLink, or another BLE OBD adapter in the OBD port, then select it.\n"
+        : "Opening Web Bluetooth chooser (all BLE devices)…\nSelect your Bluetooth OBD adapter.\n";
     listEl.innerHTML = "";
     // Live path only: a failed connect does not invent codes.
-    const devices = await session.scan({ preferFixdName });
+    const devices = await session.scan({
+      preferKnownObdNames,
+      preferFixdName: preferKnownObdNames,
+    });
     listEl.innerHTML = devices
       .map(
         (d) =>
@@ -172,7 +176,7 @@ export function mountScannerUi(root, options = {}) {
       await fn();
     } catch (err) {
       const msg = err?.message || String(err);
-      outEl.textContent = `FIXD/live connect failed:\n${msg}\n\nNo codes were invented. Fix the Bluetooth issue above, then tap Connect Scanner again.\n`;
+      outEl.textContent = `Bluetooth OBD connect failed:\n${msg}\n\nNo codes were invented. Fix the Bluetooth issue above, then tap Connect Scanner again.\n`;
       statusEl.textContent = `Status: error — ${msg}`;
     } finally {
       setBusy(false);
@@ -180,16 +184,16 @@ export function mountScannerUi(root, options = {}) {
   }
 
   connectBtn.addEventListener("click", () => {
-    void run(() => startLive({ preferFixdName: true }));
+    void run(() => startLive({ preferKnownObdNames: true }));
   });
   scanAllBtn.addEventListener("click", () => {
-    void run(() => startLive({ preferFixdName: false }));
+    void run(() => startLive({ preferKnownObdNames: false }));
   });
   probeBtn.addEventListener("click", async () => {
     if (!session) return;
     try {
       const report = await session.probeProtocol();
-      const banner = "Live probe (FIXD protocol claim still UNVERIFIED)\n";
+      const banner = "Live probe (brand protocol claims still UNVERIFIED)\n";
       outEl.textContent = banner + JSON.stringify(report, null, 2);
     } catch (err) {
       outEl.textContent = `Probe failed: ${err.message || err}\n`;
@@ -204,7 +208,7 @@ export function mountScannerUi(root, options = {}) {
         outEl.textContent = "No data – this adapter path is not a live vehicle reading. No result was shown as a diagnosis.\n";
         return;
       }
-      const banner = "Live adapter payload (FIXD protocol claim still UNVERIFIED)\n";
+      const banner = "Live adapter payload (brand protocol claims still UNVERIFIED)\n";
       outEl.textContent = banner + JSON.stringify(dtcs, null, 2);
     } catch (err) {
       outEl.textContent = `Read DTCs failed: ${err.message || err}\n`;
@@ -224,7 +228,7 @@ export function mountScannerUi(root, options = {}) {
   // autoStart is only set from a button tap. Page load leaves it false so iOS
   // does not present the Bluetooth sheet before the view controller is ready.
   if (autoStart && bleOk) {
-    void run(() => startLive({ preferFixdName: true }));
+    void run(() => startLive({ preferKnownObdNames: true }));
   } else if (bleOk) {
     statusEl.textContent = "Status: ready — tap Connect Scanner";
   } else if (autoStart) {

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { capacitorBleAvailable, resolveNativeBlePlugin } from "../web/js/capacitor-ble-transport.js";
 
@@ -88,5 +89,9 @@ import { capacitorBleAvailable, resolveNativeBlePlugin } from "../web/js/capacit
     else globalThis.window = previous;
   }
 }
+
+const sourceTransport = fs.readFileSync(new URL("../ble/capacitor-ble-transport.js", import.meta.url), "utf8");
+assert.match(sourceTransport, /enableAutoReconnect/);
+assert.match(sourceTransport, /disconnected\|/);
 
 console.log("capacitor-ble-available: ok");

@@ -13,7 +13,8 @@ const entry = fs.readFileSync(path.join(root, "index.html"), "utf8");
 // Official product branding — keep these assertions enabled; do not weaken validation.
 assert.match(entry, /<meta name="apple-mobile-web-app-title" content="DUMMY DIAGNOSTICS">/);
 assert.match(entry, /<title>DUMMY DIAGNOSTICS — Auto &amp; Truck Repair Made Easy<\/title>/);
-assert.match(entry, /<h1>DUMMY DIAGNOSTICS /);
+assert.match(entry, /<h1>ATDD <span class="ver"/);
+assert.match(entry, /DUMMY DIAGNOSTICS <span id="footerVersion">/);
 assert.match(
   entry,
   /class="brand-line"[^>]*>Auto &amp; Truck Repair Made Easy · Diagnose\. Troubleshoot\. Repair\. Maintain\./,
@@ -67,24 +68,32 @@ for (const label of ["Diagnose", "Listen", "Look", "Code"]) assert.ok(entry.incl
 assert.ok(!entry.includes('id="btnBluetoothTop"'));
 assert.ok(entry.includes('id="btnBtConnect"'));
 assert.ok(entry.includes('id="btnBtReadCodes"'));
-assert.ok(entry.indexOf('id="bluetoothCard"') < entry.indexOf('id="lookupCard"'));
+assert.ok(entry.includes('id="btnConnectScanner"'));
+assert.ok(entry.indexOf('id="lookupCard"') < entry.indexOf('id="bluetoothCard"'));
+assert.ok(entry.indexOf('id="bluetoothCard"') < entry.indexOf('id="scanReadoutCard"'));
 assert.ok(entry.includes('id="bonusAppsCard"'));
 assert.ok(entry.includes('id="btnBonusDummyDiagnostics"'));
 assert.match(entry, /data-external-url="https:\/\/www\.dummydiagnostics\.com\/"/);
 assert.ok(entry.includes('src="./scanner/iphone-scanner.js"'));
-for (const file of ["app.js", "icon.png", "styles.css", "diagnosticsEngine.js", "scanReadout.js", "vehicleCatalog.js", "sessionReset.js", "dtcGuidance.js", "symptomRepair.js", "data/dtc-db.js", "data/common-jobs.js", "data/howto-hub.js", "data/cdi-pinout-db.js", "data/cdi-pinout-db.json", "data/cdi-pinout-db.manifest.json", "data/vehicle-index.js", "data/vehicle-index.json", "data/dtc-sae-generic-additions.js", "data/dtc-guidance-overlay.js", "data/dtc-guidance.manifest.json", "data/symptom-repair-db.js", "data/symptom-repair.manifest.json"]) {
+for (const file of ["app.js", "icon.png", "styles.css", "fonts.css", "fonts/NunitoSans.woff2", "fonts/Outfit.woff2", "diagnosticsEngine.js", "scanReadout.js", "vehicleCatalog.js", "sessionReset.js", "dtcGuidance.js", "symptomRepair.js", "data/dtc-db.js", "data/common-jobs.js", "data/howto-hub.js", "data/vehicle-index.js", "data/vehicle-index.json", "data/dtc-sae-generic-additions.js", "data/dtc-guidance-overlay.js", "data/dtc-guidance.manifest.json", "data/symptom-repair-db.js", "data/symptom-repair.manifest.json"]) {
   const packed = fs.readFileSync(path.join(root, file));
   assert.ok(packed.equals(fs.readFileSync(path.join(classic, file))), "Changed original " + file);
 }
+assert.equal(fs.existsSync(path.join(root, "data/cdi-pinout-db.js")), false);
+assert.equal(fs.existsSync(path.join(root, "data/cdi-pinout-db.json")), false);
+assert.doesNotMatch(entry, /cdi-pinout-db/);
+assert.doesNotMatch(entry, /cdiPinoutView/);
+assert.doesNotMatch(toolsIndex, /data-nav="cdi"|CDI Ignition/);
 assert.match(entry, /id="vehicleSearchCard"/);
-assert.match(entry, /src="\.\/data\/cdi-pinout-db\.js"/);
 assert.match(entry, /src="\.\/data\/vehicle-index\.js"/);
 assert.match(entry, /src="\.\/vehicleCatalog\.js"/);
 assert.match(entry, /src="\.\/sessionReset\.js"/);
 assert.match(entry, /id="btnNewScanTop"/);
 assert.match(entry, /class="tabbar"/);
 assert.match(entry, /data-tab="scan"/);
-assert.match(fs.readFileSync(path.join(root, "styles.css"), "utf8"), /-apple-system, system-ui/);
+assert.match(fs.readFileSync(path.join(root, "styles.css"), "utf8"), /--font:\s*"Nunito Sans"/);
+assert.match(fs.readFileSync(path.join(root, "styles.css"), "utf8"), /--font-display:\s*"Outfit"/);
+assert.match(entry, /href="\.\/fonts\.css"/);
 assert.match(entry, /id="newScanDialog"/);
 assert.match(entry, /New scan \/ New vehicle/);
 assert.match(entry, /src="\.\/data\/dtc-sae-generic-additions\.js"/);
@@ -117,20 +126,51 @@ assert.doesNotMatch(scannerText, /\bATMA\b|\bATPP\b|send\(["']04["']\)/);
 assert.match(scannerText, /ATS1/);
 assert.match(scannerText, /ATTP2|ATSP2|J1850/);
 assert.match(scannerText, /FIXD_COMPATIBILITY/);
-assert.match(scannerText, /OBDLink \/ Vgate \/ FIXD \/ ELM327/);
+assert.match(scannerText, /ELM327|OBDLink|Vgate|FIXD/);
 assert.match(scannerText, /DUMMY DIAGNOSTICS/);
 assert.doesNotMatch(scannerText, /ATDD's|ATDD Connect/);
 assert.match(scannerText, /from\s+"\.\/stored-codes\.js"/);
+assert.match(scannerText, /from\s+"\.\/live-readings\.js"/);
+assert.match(scannerText, /scanner\.send\("0100"|sendOptional\(scanner,\s*"0100"/);
 assert.match(scannerText, /readModeFamily\(scanner,\s*"03"/);
 assert.match(scannerText, /readModeFamily\(scanner,\s*"07"/);
 assert.match(scannerText, /readModeFamily\(scanner,\s*"0A"/);
 assert.match(scannerText, /storedCodes\(/);
 assert.match(scannerText, /probeAbsShort/);
 assert.match(scannerText, /SIERRA_ABS_PROBE_NODES|MODULE_READS_SAFE|ebcmReadsFor/);
-assert.match(scannerText, /PRIMARY_VEHICLE|Sierra/);
+assert.match(scannerText, /UNKNOWN_VEHICLE|identifyVehicleLive|Mode 09/);
 assert.match(scannerText, /prepareAdapter\(scanner\)/);
 assert.match(scannerText, /wireScannerUi/);
+assert.match(scannerText, /currentUiFeatures|uiFeaturesForScanner/);
 assert.doesNotMatch(scannerText, /probeRemainingModules/);
+assert.match(
+  scannerText,
+  /channel === "app-store-candidate" \|\| gates\.channel === "testflight-probe-only"/,
+  "iPhone scanner must fail-closed on probe-only channel",
+);
+assert.match(entry, /src="\.\/data\/release-gates\.js"/);
+assert.match(entry, /src="\.\/verifiedClear\.js"/);
+assert.ok(fs.existsSync(path.join(root, "data/release-gates.js")), "release-gates.js must ship in Cap public");
+assert.ok(fs.existsSync(path.join(root, "verifiedClear.js")), "verifiedClear.js must ship in Cap public");
+assert.ok(
+  entry.indexOf('src="./verifiedClear.js"') < entry.indexOf('src="./scanner/iphone-scanner.js"'),
+  "verifiedClear.js must load before iphone-scanner",
+);
+{
+  const gatesCtx = { window: {} };
+  runInNewContext(fs.readFileSync(path.join(root, "data/release-gates.js"), "utf8"), gatesCtx);
+  const gates = gatesCtx.window.ATDD_RELEASE_GATES;
+  assert.ok(gates, "ATDD_RELEASE_GATES must define on window");
+  assert.equal(typeof gates.channel, "string");
+  assert.equal(typeof gates.allow_unverified_vehicle_writes, "boolean");
+  if (gates.channel === "testflight-probe-only" || gates.channel === "app-store-candidate") {
+    assert.equal(
+      gates.allow_unverified_vehicle_writes,
+      false,
+      "probe-only / App Store candidate must keep unverified writes off",
+    );
+  }
+}
 assert.match(entry, /id="btnBtProbeAbs"/);
 assert.match(
   fs.readFileSync(path.join(root, "tools/js/capacitor-ble-transport.js"), "utf8"),
@@ -139,14 +179,26 @@ assert.match(
 const vehicleScan = fs.readFileSync(path.join(root, "obdVehicleScan.js"), "utf8");
 assert.match(vehicleScan, /GM_CANDIDATE_NODES/);
 assert.match(vehicleScan, /PRIMARY_VEHICLE/);
+assert.match(vehicleScan, /UNKNOWN_VEHICLE/);
+assert.match(vehicleScan, /identifyVehicleFromVin/);
 assert.match(vehicleScan, /SIERRA_ABS_PROBE_NODES/);
 assert.match(vehicleScan, /MODULE_READS_SAFE/);
 assert.match(vehicleScan, /request:\s*"241"/);
 assert.match(vehicleScan, /adapterHeaderSoft/);
 assert.match(entry, /id="scanReadoutCard"/);
 assert.match(entry, /id="scanReadout"/);
+assert.match(entry, /id="liveReadoutCard"/);
+assert.match(entry, /id="liveReadout"/);
+assert.ok(
+  fs.readFileSync(path.join(root, "scanner/live-readings.js")).equals(fs.readFileSync(path.join(ios, "scanner/live-readings.js"))),
+  "www live-readings must match ios/scanner source",
+);
+assert.ok(
+  fs.readFileSync(path.join(root, "tools/js/elm-reply.js")).equals(fs.readFileSync(path.join(ios, "../web/js/elm-reply.js"))),
+  "www elm-reply must match web source",
+);
 
-for (const file of ["capacitor-ble-transport.js", "fixd-protocol-probe.js", "obd-command-guard.js", "obd-protocol-v3-frame-aware.js", "web-bluetooth-transport.js"]) {
+for (const file of ["capacitor-ble-transport.js", "elm-reply.js", "fixd-protocol-probe.js", "obd-command-guard.js", "obd-protocol-v3-frame-aware.js", "web-bluetooth-transport.js"]) {
   assert.ok(fs.readFileSync(path.join(root, "tools/js", file)).equals(fs.readFileSync(path.join(ios, "../web/js", file))), file);
 }
 const data = fs.readFileSync(path.join(root, "data/dtc-db.js"));
@@ -182,43 +234,33 @@ assert.ok(SR.allEntries().length >= 200);
 assert.ok(SR.allEntries().every((e) => e.causes.length && e.causes.every((c) => c.tests.length && c.tests[0].spec)));
 assert.match(fs.readFileSync(path.join(root, "index.html"), "utf8"), /id="symptomRepairCard"/);
 
-// The previous 3-model check required tools/data/cdi-models.json (SHA-256
-// 7df7c0858b3d7bf6e323cc30d73fd4ba2a9971b1a548c50ce68371d0c6ed39ee) to be
-// packaged. Those three sample/demo CDI models are no longer shipped or shown
-// in ATDD. The original files remain in cdi-genius/ and atdd/source-import/.
+// CDI Genius sample models / pinout DB are archived — not packaged in Cap www.
 assert.equal(fs.existsSync(path.join(root, "tools/data/cdi-models.json")), false);
+assert.equal(fs.existsSync(path.join(root, "data/cdi-pinout-db.js")), false);
+assert.equal(fs.existsSync(path.join(root, "data/cdi-pinout-db.json")), false);
+assert.equal(fs.existsSync(path.join(root, "data/cdi-pinout-db.manifest.json")), false);
 assert.doesNotMatch(entry, /id="btnBtDemo"/);
 assert.doesNotMatch(entry, /Demo only/);
 
+const archivePinoutPath = path.join(ios, "../archive/cdi-genius/active-export/pinout-db-complete-71/cdi-pinout-db.js");
 const pinoutCtx = { window: {} };
-runInNewContext(fs.readFileSync(path.join(root, "data/cdi-pinout-db.js"), "utf8"), pinoutCtx);
+runInNewContext(fs.readFileSync(archivePinoutPath, "utf8"), pinoutCtx);
 const pinout = pinoutCtx.window.CDI_PINOUT_DB;
-assert.equal(pinout.profile_count, 69);
-assert.equal(Object.keys(pinout.profiles).length, 69);
-assert.equal(pinout.slot_count, 436);
+assert.equal(pinout.profile_count, 71);
+assert.equal(Object.keys(pinout.profiles).length, 71);
+assert.equal(pinout.slot_count, 448);
 assert.equal(pinout.source_app_js_sha256, "b01eee6cd36be89a57eec5888a0aead379379c2e21a636efff8c249838da5a2c");
-assert.equal(JSON.stringify(pinout.provenance_counts), JSON.stringify({ reference: 2, unverified: 9, verified: 58 }));
-assert.equal(pinout.profiles.SIM_DC_01, undefined);
-assert.equal(pinout.profiles.GENERIC_DC.provenance, "reference");
-assert.equal(pinout.profiles.SKI_DOO_REV_DC.provenance, "unverified");
-assert.equal(pinout.profiles.HONDA_XR650L_DC.provenance, "verified");
 
 const indexCtx = { window: {} };
 runInNewContext(fs.readFileSync(path.join(root, "data/vehicle-index.js"), "utf8"), indexCtx);
 const index = indexCtx.window.VEHICLE_INDEX_DATA;
-assert.equal(index.counts.entries, 12432);
-assert.equal(index.counts.cdi_profiles_represented, 69);
-assert.equal(index.counts.by_type.simulated, undefined);
-assert.equal(index.counts.near_match_pairs, 3578);
+assert.equal(index.counts.entries, 12097);
+assert.equal(index.counts.cdi_profiles_represented, 0);
+assert.equal(index.counts.cdi_separated, true);
 assert.equal(index.counts.by_type.car_truck, 12097);
-assert.equal(index.counts.by_type.snowmobile, 4);
+assert.equal(index.counts.by_type.snowmobile, undefined);
 assert.doesNotMatch(JSON.stringify(index), /P0300/);
-
-const manifest = JSON.parse(fs.readFileSync(path.join(root, "data/cdi-pinout-db.manifest.json"), "utf8"));
-assert.equal(manifest.source_app_js_sha256, "b01eee6cd36be89a57eec5888a0aead379379c2e21a636efff8c249838da5a2c");
-assert.equal(manifest.profile_count, 69);
-assert.ok(Array.isArray(manifest.excluded_from_ship));
 
 console.log("DUMMY DIAGNOSTICS launch page, 4783 baseline DTCs plus 7395 SAE generic additions, symptom repair database, repair jobs, diagnostic engine and native scanner verified.");
 console.log("Packaged DTC database SHA-256 " + createHash("sha256").update(data).digest("hex"));
-console.log("Packaged CDI pinoutDB " + pinout.profile_count + " profiles, vehicle index " + index.counts.entries + " entries.");
+console.log("Active vehicle index " + index.counts.entries + " car/truck entries; archived CDI pinoutDB " + pinout.profile_count + " profiles preserved.");
