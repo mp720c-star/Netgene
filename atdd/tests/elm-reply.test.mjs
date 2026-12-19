@@ -14,7 +14,11 @@ const perLinePrompt = "006\r>\r0: 43 02 03 00\r>\r1: 04 20\r>";
 assert.deepEqual(storedCodes(reassembleElmReply(perLinePrompt, "03")), ["P0300", "P0420"]);
 
 assert.equal(reassembleElmReply("03\r>", "03"), null);
-assert.equal(reassembleElmReply("03\r>", "03", { acceptPartial: true }), ">");
+// Settle must not close a bare vehicle prompt. A Mode 03/07/04 row can arrive
+// after 1.2s; returning ">" here hands that row to the next command.
+assert.equal(reassembleElmReply("03\r>", "03", { acceptPartial: true }), null);
+assert.equal(reassembleElmReply("04\r>", "04", { acceptPartial: true }), null);
+assert.equal(reassembleElmReply("07\r>", "07", { acceptPartial: true }), null);
 assert.equal(reassembleElmReply("ATZ\r>", "ATZ"), ">");
 assert.equal(reassembleElmReply(">", "ATI"), ">");
 assert.equal(reassembleElmReply("43 01 03 00\r>", "03"), "43 01 03 00\r>");

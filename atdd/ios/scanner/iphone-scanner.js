@@ -1841,15 +1841,16 @@ async function clearEcm() {
     await restoreFunctional(scanner);
     const beforeStored = await readModeFamily(scanner, "03", "stored codes before Clear ECM", 10000);
     const beforePending = await readModeFamily(scanner, "07", "pending codes before Clear ECM", 8000);
-    let emissions = await sendOptional(scanner, api.CLEAR_EMISSIONS, 8000);
-    if (!clearAccepted(emissions)) {
-      await prepareAdapter(scanner);
-      await restoreFunctional(scanner);
-      emissions = await sendLogged(scanner, api.CLEAR_EMISSIONS, 8000);
-    }
+    // Send Mode 04 once. A second automatic 04 can clear again after the first
+    // accept was missed, or after the vehicle already refused. Re-read 03/07 next.
+    const emissions = await sendOptional(scanner, api.CLEAR_EMISSIONS, 8000);
     const ecmAccept = clearAccepted(emissions);
     if (ecmAccept) log("Clear ECM accepted (Mode 04).");
-    else log("Clear ECM inconclusive — no attributed Mode 04 accept.");
+    else if (/7F\s*04/i.test(String(emissions || "")) || /7F04/i.test(String(emissions || "").replace(/[^0-9A-Fa-f]/g, ""))) {
+      log("Clear ECM refused by the vehicle (Mode 04). Not sending 04 again.");
+    } else {
+      log("Clear ECM result unknown — no attributed Mode 04 accept. Not sending 04 again.");
+    }
     log("Rescanning emissions after Clear ECM (same Mode 03/07 path).");
     await prepareAdapter(scanner);
     const afterStored = await readModeFamily(scanner, "03", "stored codes after clear", 10000);

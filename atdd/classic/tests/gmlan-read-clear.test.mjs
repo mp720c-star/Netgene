@@ -209,6 +209,9 @@ await assert.rejects(() => G.clearModule(fakeTruck().send, { request: "7E0", rol
   assert.match(src, /gmlan\.isGmlanA9Node\(node\)/, "verified-clear A9 path gated on GMLAN nodes only");
   assert.match(src, /Never leave ATCAF0 sticky/, "verified-clear restores ATCAF1 after A9");
   assert.match(src, /recordEngineCodesIntoSession\(mergeUnique\(beforeStored/, "Clear ECM writes codes before into the report");
+  const clearEcm = src.slice(src.indexOf("async function clearEcm()"), src.indexOf("async function clearEcm()") + 1800);
+  assert.equal((clearEcm.match(/CLEAR_EMISSIONS/g) || []).length, 1, "Clear ECM sends Mode 04 once");
+  assert.match(clearEcm, /Not sending 04 again/, "Clear ECM does not auto-resend Mode 04");
   assert.match(src, /recordEngineCodesIntoSession\(codes\)/, "Read codes writes codes into the report");
   assert.ok(!/ATCAF0"\s*\]/.test(src) && !/ATCAF0", "ATSTFF"/.test(src), "iPhone EBCM fallbacks must not force ATCAF0");
   assert.deepEqual(
